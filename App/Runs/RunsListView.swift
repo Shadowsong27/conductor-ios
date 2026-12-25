@@ -56,67 +56,86 @@ struct RunsListView: View {
     }
 
     var body: some View {
-        Group {
-            if !model.hasLoaded && model.error == nil {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                listContent
+        contentWithLifecycle
+            .confirmationDialog(
+                pendingAction?.title ?? "",
+                isPresented: isConfirmingAction,
+                titleVisibility: .visible,
+                presenting: pendingAction
+            ) { action in
+                dialogActions(for: action)
+            } message: { action in
+                dialogMessage(for: action)
             }
+    }
+
+    @ViewBuilder
+    private var contentArea: some View {
+        if !model.hasLoaded && model.error == nil {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            listContent
         }
-        .background(Theme.background.ignoresSafeArea())
-        .onAppear {
-            isVisible = true
-            ensurePoller()
-            poller?.setActive(scenePhase == .active)
-            poller?.setVisible(true)
-        }
-        .onDisappear {
-            isVisible = false
-            poller?.setVisible(false)
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            poller?.setActive(newPhase == .active)
-        }
-        .onChange(of: session.refreshInterval) { _, _ in
-            guard isVisible else {
-                return
+    }
+
+    private var contentWithLifecycle: some View {
+        contentArea
+            .background(Theme.background.ignoresSafeArea())
+            .onAppear {
+                isVisible = true
+                ensurePoller()
+                poller?.setActive(scenePhase == .active)
+                poller?.setVisible(true)
             }
-            poller?.setVisible(false)
-            poller?.setVisible(true)
-        }
-        .onChange(of: session.runsWindow) { _, _ in
-            reloadAfterChange()
-        }
-        .onChange(of: model.credentialsRevision) { _, _ in
-            reloadAfterChange()
-        }
-        .confirmationDialog(
-            pendingAction?.title ?? "",
-            isPresented: Binding(
-                get: { pendingAction != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        pendingAction = nil
-                    }
+            .onDisappear {
+                isVisible = false
+                poller?.setVisible(false)
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                poller?.setActive(newPhase == .active)
+            }
+            .onChange(of: session.refreshInterval) { _, _ in
+                guard isVisible else {
+                    return
                 }
-            ),
-            titleVisibility: .visible,
-            presenting: pendingAction
-        ) { action in
-            Button(
-                action.confirmTitle,
-                role: action.kind == .stop ? ButtonRole.destructive : nil
-            ) {
-                pendingAction = nil
-                perform(action)
+                poller?.setVisible(false)
+                poller?.setVisible(true)
             }
-            Button("Cancel", role: .cancel) {
-                pendingAction = nil
+            .onChange(of: session.runsWindow) { _, _ in
+                reloadAfterChange()
             }
-        } message: { action in
-            Text(action.message)
+            .onChange(of: model.credentialsRevision) { _, _ in
+                reloadAfterChange()
+            }
+    }
+
+    private var isConfirmingAction: Binding<Bool> {
+        Binding(
+            get: { pendingAction != nil },
+            set: { isPresented in
+                if !isPresented {
+                    pendingAction = nil
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func dialogActions(for action: PendingAction) -> some View {
+        let role: ButtonRole? = action.kind == .stop ? .destructive : nil
+        Button(action.confirmTitle, role: role) {
+            pendingAction = nil
+            perform(action)
         }
+        Button("Cancel", role: .cancel) {
+            pendingAction = nil
+        }
+    }
+
+    @ViewBuilder
+    private func dialogMessage(for action: PendingAction) -> some View {
+        Text(action.message)
     }
 
     private var listContent: some View {
@@ -134,33 +153,9 @@ struct RunsListView: View {
                     .listRowSeparator(.hidden)
             }
             serviceHealthRow
-            if !model.needsYou.isEmpty {
-                Section {
-                    ForEach(model.needsYou) { run in
-                        runRow(run)
-                    }
-                } header: {
-                    sectionHeader("Needs you")
-                }
-            }
-            if !model.running.isEmpty {
-                Section {
-                    ForEach(model.running) { run in
-                        runRow(run)
-                    }
-                } header: {
-                    sectionHeader("Running")
-                }
-            }
-            if !model.recent.isEmpty {
-                Section {
-                    ForEach(model.recent) { run in
-                        runRow(run)
-                    }
-                } header: {
-                    sectionHeader("Recent")
-                }
-            }
+            runSection("Needs you", model.needsYou)
+            runSection("Running", model.running)
+            runSection("Recent", model.recent)
             if model.hasLoaded && allEmpty && model.error == nil {
                 emptyStateRow
             }
@@ -266,6 +261,19 @@ struct RunsListView: View {
         Text(title)
             .font(.footnote)
             .foregroundStyle(Theme.mutedForeground)
+    }
+
+    @ViewBuilder
+    private func runSection(_ title: String, _ runs: [RunRow]) -> some View {
+        if !runs.isEmpty {
+            Section {
+                ForEach(runs) { run in
+                    runRow(run)
+                }
+            } header: {
+                sectionHeader(title)
+            }
+        }
     }
 
     private func runRow(_ run: RunRow) -> some View {
