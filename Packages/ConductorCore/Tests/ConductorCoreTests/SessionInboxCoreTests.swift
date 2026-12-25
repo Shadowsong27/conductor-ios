@@ -4,6 +4,14 @@ import FoundationNetworking
 #endif
 import ConductorCore
 
+private final class TestClock {
+    var now: Date
+
+    init(_ now: Date) {
+        self.now = now
+    }
+}
+
 final class SessionInboxCoreTests: XCTestCase {
     private func credentials(
         origin: String,
@@ -197,6 +205,7 @@ final class SessionInboxCoreTests: XCTestCase {
         XCTAssertTrue(transport.respondJSON(at: reloadIndices.external, Fixtures.externalListJSON))
         await successStop.value
         XCTAssertNil(core.state.error)
+        XCTAssertNil(core.state.stopError)
         XCTAssertEqual(core.state.sessions.count, 2)
         XCTAssertFalse(core.state.isLoading)
 
@@ -215,6 +224,7 @@ final class SessionInboxCoreTests: XCTestCase {
         XCTAssertTrue(transport.respondJSON(at: secondIndices.external, Fixtures.externalListJSON))
         await notFoundStop.value
         XCTAssertNil(core.state.error)
+        XCTAssertNil(core.state.stopError)
         XCTAssertEqual(core.state.sessions.count, 2)
         XCTAssertFalse(core.state.isLoading)
 
@@ -230,8 +240,9 @@ final class SessionInboxCoreTests: XCTestCase {
         await failedStop.value
         XCTAssertEqual(transport.requests.count, 9)
         XCTAssertEqual(core.state.sessions.count, 2)
+        XCTAssertNil(core.state.error)
         XCTAssertEqual(
-            core.state.error,
+            core.state.stopError,
             AppSessionCore.message(
                 for: ConductorAPIError.server(
                     status: 502,
@@ -240,7 +251,216 @@ final class SessionInboxCoreTests: XCTestCase {
                 )
             )
         )
-        XCTAssertEqual(core.state.error, "Server error 502: fixture reason.")
+        XCTAssertEqual(core.state.stopError, "Server error 502: fixture reason.")
+    }
+
+    @MainActor
+    func testStopErrorSurvivesLoadAndClearsOnNewStopAndDismiss() async throws {
+        let store = InMemoryCredentialStore(credentials: try credentials(origin: "https://stop-error.example.test"))
+        let transport = ControlledTransport()
+        let core = SessionInboxCore(store: store, transport: transport)
+        try await loadBoth(core: core, transport: transport, startCount: 0)
+
+        let failedStop = Task { await core.stop(id: "a1b2c3d4") }
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 2,
+                status: 502,
+                "{\"code\":\"upstream_down\",\"error\":\"fixture reason\"}"
+            )
+        )
+        await failedStop.value
+        XCTAssertEqual(core.state.stopError, "Server error 502: fixture reason.")
+        XCTAssertNil(core.state.error)
+
+        let reload = Task { await core.load() }
+        let reloadRequests = await transport.waitForRequestCount(5)
+        let reloadIndices = try requestIndices(in: reloadRequests, range: 3..<5)
+        XCTAssertTrue(transport.respondJSON(at: reloadIndices.conductor, Fixtures.terminalListJSON))
+        XCTAssertTrue(transport.respondJSON(at: reloadIndices.external, Fixtures.externalListJSON))
+        await reload.value
+        XCTAssertEqual(core.state.stopError, "Server error 502: fixture reason.")
+        XCTAssertNil(core.state.error)
+        XCTAssertEqual(core.state.sessions.count, 2)
+
+        let nextStop = Task { await core.stop(id: "a1b2c3d4") }
+        _ = await transport.waitForRequestCount(6)
+        XCTAssertNil(core.state.stopError)
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 5,
+                status: 404,
+                "{\"detail\":{\"code\":\"unknown_terminal\",\"reason\":\"gone\"}}"
+            )
+        )
+        let nextReload = await transport.waitForRequestCount(8)
+        let nextIndices = try requestIndices(in: nextReload, range: 6..<8)
+        XCTAssertTrue(transport.respondJSON(at: nextIndices.conductor, Fixtures.terminalListJSON))
+        XCTAssertTrue(transport.respondJSON(at: nextIndices.external, Fixtures.externalListJSON))
+        await nextStop.value
+        XCTAssertNil(core.state.stopError)
+        XCTAssertNil(core.state.error)
+
+        let secondFailedStop = Task { await core.stop(id: "a1b2c3d4") }
+        _ = await transport.waitForRequestCount(9)
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 8,
+                status: 502,
+                "{\"code\":\"upstream_down\",\"error\":\"fixture reason\"}"
+            )
+        )
+        await secondFailedStop.value
+        XCTAssertEqual(core.state.stopError, "Server error 502: fixture reason.")
+
+        core.dismissStopError()
+        XCTAssertNil(core.state.stopError)
+        XCTAssertNil(core.state.error)
+    }
+
+    @MainActor
+    func testCredentialChangeClearsStopError() async throws {
+        let old = try credentials(origin: "https://old-stop.example.test", token: "old-token")
+        let new = try credentials(origin: "https://new-stop.example.test", token: "new-token")
+        let store = InMemoryCredentialStore(credentials: old)
+        let transport = ControlledTransport()
+        let core = SessionInboxCore(store: store, transport: transport)
+        try await loadBoth(core: core, transport: transport, startCount: 0)
+
+        let failedStop = Task { await core.stop(id: "a1b2c3d4") }
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 2,
+                status: 502,
+                "{\"code\":\"upstream_down\",\"error\":\"fixture reason\"}"
+            )
+        )
+        await failedStop.value
+        XCTAssertEqual(core.state.stopError, "Server error 502: fixture reason.")
+
+        try store.save(new)
+        let reload = Task { await core.load() }
+        let reloadRequests = await transport.waitForRequestCount(5)
+        let reloadIndices = try requestIndices(in: reloadRequests, range: 3..<5)
+        XCTAssertEqual(reloadRequests[3].value(forHTTPHeaderField: "Authorization"), "Bearer new-token")
+        XCTAssertTrue(transport.respondJSON(at: reloadIndices.conductor, Fixtures.terminalListJSON))
+        XCTAssertTrue(transport.respondJSON(at: reloadIndices.external, Fixtures.externalListJSON))
+        await reload.value
+
+        XCTAssertNil(core.state.stopError)
+        XCTAssertNil(core.state.error)
+        XCTAssertEqual(core.state.credentials, new)
+        XCTAssertEqual(core.state.sessions.count, 2)
+    }
+
+    @MainActor
+    func testPollSkipsAfter401UntilCredentialsChange() async throws {
+        let store = InMemoryCredentialStore(credentials: try credentials(origin: "https://poll.example.test", token: "old-token"))
+        let transport = ControlledTransport()
+        let core = SessionInboxCore(store: store, transport: transport)
+
+        let firstLoad = Task { await core.load() }
+        let firstRequests = await transport.waitForRequestCount(2)
+        let firstIndices = try requestIndices(in: firstRequests, range: 0..<2)
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: firstIndices.conductor,
+                status: 401,
+                "{\"detail\":{\"code\":\"unauthorized\",\"message\":\"bad token\"}}"
+            )
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: firstIndices.external,
+                status: 401,
+                "{\"detail\":{\"code\":\"unauthorized\",\"message\":\"bad token\"}}"
+            )
+        )
+        await firstLoad.value
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(
+            core.state.error,
+            AppSessionCore.message(for: ConductorAPIError.unauthorized)
+        )
+
+        await core.poll()
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(
+            core.state.error,
+            AppSessionCore.message(for: ConductorAPIError.unauthorized)
+        )
+
+        try store.save(try credentials(origin: "https://poll.example.test", token: "new-token"))
+        let poll = Task { await core.poll() }
+        let pollRequests = await transport.waitForRequestCount(4)
+        let pollIndices = try requestIndices(in: pollRequests, range: 2..<4)
+        XCTAssertEqual(pollRequests[2].value(forHTTPHeaderField: "Authorization"), "Bearer new-token")
+        XCTAssertTrue(transport.respondJSON(at: pollIndices.conductor, Fixtures.terminalListJSON))
+        XCTAssertTrue(transport.respondJSON(at: pollIndices.external, Fixtures.externalListJSON))
+        await poll.value
+        XCTAssertNil(core.state.error)
+        XCTAssertEqual(core.state.sessions.count, 2)
+    }
+
+    @MainActor
+    func testPollWaitsOut429RetryAfterWithInjectedClock() async throws {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let clock = TestClock(start)
+        let store = InMemoryCredentialStore(credentials: try credentials(origin: "https://limited.example.test"))
+        let transport = ControlledTransport()
+        let core = SessionInboxCore(store: store, transport: transport, now: { clock.now })
+
+        let firstLoad = Task { await core.load() }
+        let firstRequests = await transport.waitForRequestCount(2)
+        let firstIndices = try requestIndices(in: firstRequests, range: 0..<2)
+        let limited = jsonResponse(429, "{\"error\":\"slow down\"}", headers: ["Retry-After": "30"])
+        XCTAssertTrue(transport.respond(at: firstIndices.conductor, with: limited))
+        XCTAssertTrue(transport.respond(at: firstIndices.external, with: limited))
+        await firstLoad.value
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(
+            core.state.error,
+            AppSessionCore.message(for: ConductorAPIError.rateLimited(retryAfter: 30))
+        )
+
+        clock.now = start.addingTimeInterval(29)
+        await core.poll()
+        XCTAssertEqual(transport.requests.count, 2)
+
+        clock.now = start.addingTimeInterval(31)
+        let poll = Task { await core.poll() }
+        let pollRequests = await transport.waitForRequestCount(4)
+        let pollIndices = try requestIndices(in: pollRequests, range: 2..<4)
+        XCTAssertTrue(transport.respondJSON(at: pollIndices.conductor, Fixtures.terminalListJSON))
+        XCTAssertTrue(transport.respondJSON(at: pollIndices.external, Fixtures.externalListJSON))
+        await poll.value
+        XCTAssertNil(core.state.error)
+        XCTAssertEqual(core.state.sessions.count, 2)
+    }
+
+    @MainActor
+    func testLoadStillRequestsWhilePausedAfter401() async throws {
+        let store = InMemoryCredentialStore(credentials: try credentials(origin: "https://paused.example.test"))
+        let transport = ControlledTransport()
+        let core = SessionInboxCore(store: store, transport: transport)
+
+        let firstLoad = Task { await core.load() }
+        let firstRequests = await transport.waitForRequestCount(2)
+        let firstIndices = try requestIndices(in: firstRequests, range: 0..<2)
+        XCTAssertTrue(transport.respondJSON(at: firstIndices.conductor, status: 401, "{\"error\":\"no\"}"))
+        XCTAssertTrue(transport.respondJSON(at: firstIndices.external, status: 401, "{\"error\":\"no\"}"))
+        await firstLoad.value
+        XCTAssertEqual(transport.requests.count, 2)
+
+        let reload = Task { await core.load() }
+        let reloadRequests = await transport.waitForRequestCount(4)
+        let reloadIndices = try requestIndices(in: reloadRequests, range: 2..<4)
+        XCTAssertTrue(transport.respondJSON(at: reloadIndices.conductor, status: 401, "{\"error\":\"no\"}"))
+        XCTAssertTrue(transport.respondJSON(at: reloadIndices.external, status: 401, "{\"error\":\"no\"}"))
+        await reload.value
+        XCTAssertEqual(transport.requests.count, 4)
     }
 
     @MainActor

@@ -8,6 +8,7 @@ final class SessionInboxModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var error: String? = nil
+    @Published private(set) var stopError: String? = nil
 
     private let core: SessionInboxCore
 
@@ -27,8 +28,16 @@ final class SessionInboxModel: ObservableObject {
         await core.load()
     }
 
+    func poll() async {
+        await core.poll()
+    }
+
     func stop(id: String) async {
         await core.stop(id: id)
+    }
+
+    func dismissStopError() {
+        core.dismissStopError()
     }
 
     func create(
@@ -44,5 +53,6 @@ final class SessionInboxModel: ObservableObject {
         isLoading = state.isLoading
         hasLoaded = state.hasLoaded
         error = state.error
+        stopError = state.stopError
     }
 }

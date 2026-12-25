@@ -35,13 +35,13 @@ struct SessionInboxView: View {
             guard scenePhase == .active else {
                 return
             }
-            await model.load()
+            await model.poll()
             while !Task.isCancelled {
                 try? await Task<Never, Never>.sleep(nanoseconds: 5_000_000_000)
                 guard !Task.isCancelled else {
                     return
                 }
-                await model.load()
+                await model.poll()
             }
         }
         .sheet(isPresented: $showingNewSession) {
@@ -86,8 +86,14 @@ struct SessionInboxView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
+            if let stopError = model.stopError {
+                InlineErrorLine(text: stopError)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if model.sessions.isEmpty {
-                if !model.isLoading {
+                if model.hasLoaded {
                     emptyStateRow
                 }
             } else {
@@ -100,6 +106,7 @@ struct SessionInboxView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background.ignoresSafeArea())
         .refreshable {
+            model.dismissStopError()
             await model.load()
         }
     }

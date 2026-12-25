@@ -25,32 +25,57 @@ public final class SessionInboxCore {
         public var isLoading: Bool
         public var hasLoaded: Bool
         public var error: String?
+        public var stopError: String?
 
         public init(
             credentials: ServerCredentials? = nil,
             sessions: [InboxSession] = [],
             isLoading: Bool = false,
             hasLoaded: Bool = false,
-            error: String? = nil
+            error: String? = nil,
+            stopError: String? = nil
         ) {
             self.credentials = credentials
             self.sessions = sessions
             self.isLoading = isLoading
             self.hasLoaded = hasLoaded
             self.error = error
+            self.stopError = stopError
         }
+    }
+
+    private struct ListFailure: Sendable {
+        enum Kind: Sendable {
+            case unauthorized
+            case rateLimited(retryAfter: TimeInterval?)
+            case other
+        }
+
+        let message: String
+        let kind: Kind
     }
 
     private enum ListResult<Value: Sendable>: Sendable {
         case success(Value)
-        case failure(String)
+        case failure(ListFailure)
         case cancelled
+    }
+
+    private struct PollPause {
+        enum Reason {
+            case unauthorized
+            case rateLimited(until: Date)
+        }
+
+        let credentials: ServerCredentials
+        let reason: Reason
     }
 
     private static let allowedLabelCharacters = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 . _ : / @ + -"
     )
     private static let maxLabelLength = 64
+    private static let defaultRateLimitDelay: TimeInterval = 60
 
     public private(set) var state: State {
         didSet {
@@ -65,13 +90,20 @@ public final class SessionInboxCore {
     public let store: CredentialStore
     public let transport: HTTPTransport
 
+    private let now: () -> Date
     private var conductorRecords: [TerminalRecord] = []
     private var externalRecords: [ExternalTerminal] = []
     private var refreshGeneration = 0
+    private var pollPause: PollPause?
 
-    public init(store: CredentialStore, transport: HTTPTransport) {
+    public init(
+        store: CredentialStore,
+        transport: HTTPTransport,
+        now: @escaping () -> Date = { Date() }
+    ) {
         self.store = store
         self.transport = transport
+        self.now = now
         var initial = State()
         do {
             initial.credentials = try store.load()
@@ -80,6 +112,34 @@ public final class SessionInboxCore {
             initial.error = AppSessionCore.loadErrorMessage(for: error)
         }
         self.state = initial
+    }
+
+    public func poll() async {
+        let storedCredentials: ServerCredentials?
+        do {
+            storedCredentials = try store.load()
+        } catch {
+            await load()
+            return
+        }
+
+        if let pause = pollPause {
+            if pause.credentials != storedCredentials {
+                pollPause = nil
+            } else {
+                switch pause.reason {
+                case .unauthorized:
+                    return
+                case .rateLimited(let until):
+                    guard now() >= until else {
+                        return
+                    }
+                    pollPause = nil
+                }
+            }
+        }
+
+        await load()
     }
 
     public func load() async {
@@ -98,6 +158,8 @@ public final class SessionInboxCore {
             clearRows()
             state.credentials = loadedCredentials
             state.error = nil
+            state.stopError = nil
+            pollPause = nil
         }
 
         guard let usedCredentials = loadedCredentials else {
@@ -105,6 +167,8 @@ public final class SessionInboxCore {
             clearRows()
             state.credentials = nil
             state.error = nil
+            state.stopError = nil
+            pollPause = nil
             state.isLoading = false
             state.hasLoaded = true
             return
@@ -144,6 +208,8 @@ public final class SessionInboxCore {
                 clearRows()
                 state.credentials = currentCredentials
                 state.error = nil
+                state.stopError = nil
+                pollPause = nil
                 state.isLoading = false
                 state.hasLoaded = true
             }
@@ -151,21 +217,37 @@ public final class SessionInboxCore {
         }
 
         var failureMessage: String?
+        var unauthorized = false
+        var maxRateLimitDelay: TimeInterval?
+
+        func recordFailure(_ failure: ListFailure) {
+            if failureMessage == nil {
+                failureMessage = failure.message
+            }
+            switch failure.kind {
+            case .unauthorized:
+                unauthorized = true
+            case .rateLimited(let retryAfter):
+                let delay = retryAfter ?? Self.defaultRateLimitDelay
+                maxRateLimitDelay = max(maxRateLimitDelay ?? 0, delay)
+            case .other:
+                break
+            }
+        }
+
         switch conductorResult {
         case .success(let records):
             conductorRecords = records
-        case .failure(let message):
-            failureMessage = message
+        case .failure(let failure):
+            recordFailure(failure)
         case .cancelled:
             break
         }
         switch externalResult {
         case .success(let records):
             externalRecords = records
-        case .failure(let message):
-            if failureMessage == nil {
-                failureMessage = message
-            }
+        case .failure(let failure):
+            recordFailure(failure)
         case .cancelled:
             break
         }
@@ -177,11 +259,23 @@ public final class SessionInboxCore {
         state.error = failureMessage
         state.isLoading = false
         state.hasLoaded = true
+
+        if unauthorized {
+            pollPause = PollPause(credentials: usedCredentials, reason: .unauthorized)
+        } else if let delay = maxRateLimitDelay {
+            pollPause = PollPause(
+                credentials: usedCredentials,
+                reason: .rateLimited(until: now().addingTimeInterval(delay))
+            )
+        } else {
+            pollPause = nil
+        }
     }
 
     public func stop(id: String) async {
+        state.stopError = nil
         guard let credentials = try? store.load() else {
-            state.error = AppSessionCore.message(for: SessionInboxError.notConnected)
+            state.stopError = AppSessionCore.message(for: SessionInboxError.notConnected)
             return
         }
         let client = ConductorAPIClient(
@@ -194,10 +288,14 @@ public final class SessionInboxCore {
         } catch is CancellationError {
             return
         } catch {
-            state.error = AppSessionCore.message(for: error)
+            state.stopError = AppSessionCore.message(for: error)
             return
         }
         await load()
+    }
+
+    public func dismissStopError() {
+        state.stopError = nil
     }
 
     public func create(
@@ -247,6 +345,21 @@ public final class SessionInboxCore {
         }
     }
 
+    private nonisolated static func listFailure(for error: any Error) -> ListFailure {
+        let message = AppSessionCore.message(for: error)
+        guard let apiError = error as? ConductorAPIError else {
+            return ListFailure(message: message, kind: .other)
+        }
+        switch apiError {
+        case .unauthorized:
+            return ListFailure(message: message, kind: .unauthorized)
+        case .rateLimited(let retryAfter):
+            return ListFailure(message: message, kind: .rateLimited(retryAfter: retryAfter))
+        default:
+            return ListFailure(message: message, kind: .other)
+        }
+    }
+
     private nonisolated static func fetchConductor(
         _ client: ConductorAPIClient
     ) async -> ListResult<[TerminalRecord]> {
@@ -255,7 +368,7 @@ public final class SessionInboxCore {
         } catch is CancellationError {
             return .cancelled
         } catch {
-            return .failure(AppSessionCore.message(for: error))
+            return .failure(listFailure(for: error))
         }
     }
 
@@ -267,7 +380,7 @@ public final class SessionInboxCore {
         } catch is CancellationError {
             return .cancelled
         } catch {
-            return .failure(AppSessionCore.message(for: error))
+            return .failure(listFailure(for: error))
         }
     }
 }

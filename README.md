@@ -53,7 +53,7 @@ The **Terminals** tab is the primary operator screen.
   - **Peek** attaches as an observer (`observe=1`, `ignore-size`) and asks for a 1000×1000 replay so the phone can view a wide desktop session without resizing the desktop's tmux window. A session that already has a client attached opens in Peek.
   - **Fit** is phone control: it claims the pane at the phone's grid so the session fits the screen. Newly created sessions and sessions with no attached client open in Fit, and switching from Peek to Fit sends `mode {observe: false}` followed by `claim` with the phone's grid.
 
-Two limits are known and accepted: if the desktop is resized while the phone is peeking, no server frame reports the new pane size, so the picture stays stale until a mode switch, Reconnect, or foreground wake reloads it. After switching from Peek to Fit, a plain shell can show earlier wrapping because tmux sends no redraw; programs that redraw on resize fix it themselves, otherwise press `^L` or use Reconnect.
+Two limits are known and accepted: if the desktop is resized while the phone is peeking, no server frame reports the new pane size, so the picture stays stale until a mode switch, Reconnect, or a wake that reconnects reloads it. After switching from Peek to Fit, a plain shell can show earlier wrapping because tmux sends no redraw; programs that redraw on resize fix it themselves, otherwise press `^L` or use Reconnect.
 
 ## Signing
 

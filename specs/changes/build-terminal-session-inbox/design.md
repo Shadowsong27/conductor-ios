@@ -123,7 +123,7 @@ The menu's Reconnect and a tap on an ended pill call `reconnect()`, which starts
 **D11 [planner-decided, H3] `SessionInboxCore` loads both lists together.**
 - Each list updates its own rows. When one fails, its last rows stay and one error line shows.
 - An answer for old credentials is dropped, as `AppSessionCore` does. Changed credentials clear the list.
-- `stop(id)` calls `DELETE`, then reloads. A 404 counts as stopped.
+- `stop(id)` calls `DELETE`, then reloads. A 404 counts as stopped. A failed stop keeps its own error line, apart from the refresh error.
 - `create` checks the label rule (64 characters, `A-Z a-z 0-9 space . _ : / @ + -`) and that `cwd` starts with `/`. Empty fields are omitted. Other server refusals show as text.
 - Error text comes from `AppSessionCore.message(for:)`.
 
@@ -142,7 +142,7 @@ The menu's Reconnect and a tap on an ended pill call `reconnect()`, which starts
 
 **D14 [planner-decided, H3] Gate and refresh.**
 - `ServerGatedContent` in `RootTabView.swift` mixes the unpaired state with the placeholder list. Split it: `ServerGate` keeps the unpaired state, and `PlaceholderList` keeps the rest for Desk, Conductor and Runs. `TerminalsPanel` goes.
-- The inbox reloads when it appears, on wake, on pull, and every 5 s while it is visible and the app is active. The short interval keeps the Peek default in D9 honest.
+- The inbox reloads when it appears, on wake, on pull, and every 5 s while it is visible and the app is active. Automatic reloads stop after a 401 until the credentials change, and wait out a 429. The short interval keeps the Peek default in D9 honest.
 
 **D15 [planner-decided, board waived] Session Inbox.** One sorted list on `background`, with `card` rows, 1 pt hairlines and 8 pt radius.
 
