@@ -529,4 +529,74 @@ final class SessionInboxCoreTests: XCTestCase {
         XCTAssertEqual(Set(object.keys), ["preset"])
         XCTAssertEqual(object["preset"] as? String, "shell")
     }
+
+    @MainActor
+    func testCancelledFirstLoadLeavesStateUnloaded() async throws {
+        let store = InMemoryCredentialStore(
+            credentials: try credentials(origin: "https://cancel-first.example.test")
+        )
+        let transport = ControlledTransport()
+        let core = SessionInboxCore(store: store, transport: transport)
+
+        let load = Task { await core.load() }
+        let requests = await transport.waitForRequestCount(2)
+        let indices = try requestIndices(in: requests, range: 0..<2)
+        XCTAssertTrue(transport.fail(at: indices.conductor, with: CancellationError()))
+        XCTAssertTrue(transport.fail(at: indices.external, with: CancellationError()))
+        await load.value
+
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertFalse(core.state.hasLoaded)
+        XCTAssertNil(core.state.error)
+        XCTAssertFalse(core.state.isLoading)
+        XCTAssertTrue(core.state.sessions.isEmpty)
+    }
+
+    @MainActor
+    func testCancelledReloadKeepsErrorAndRows() async throws {
+        let store = InMemoryCredentialStore(
+            credentials: try credentials(origin: "https://cancel-reload.example.test")
+        )
+        let transport = ControlledTransport()
+        let core = SessionInboxCore(store: store, transport: transport)
+        try await loadBoth(core: core, transport: transport, startCount: 0)
+        XCTAssertEqual(core.state.sessions.count, 2)
+        XCTAssertNil(core.state.error)
+
+        let failedLoad = Task { await core.load() }
+        let failedRequests = await transport.waitForRequestCount(4)
+        let failedIndices = try requestIndices(in: failedRequests, range: 2..<4)
+        XCTAssertTrue(
+            transport.fail(at: failedIndices.conductor, with: URLError(.notConnectedToInternet))
+        )
+        XCTAssertTrue(
+            transport.fail(at: failedIndices.external, with: URLError(.notConnectedToInternet))
+        )
+        await failedLoad.value
+        let failureMessage = AppSessionCore.message(
+            for: ConductorAPIError.transport(.notConnectedToInternet)
+        )
+        XCTAssertEqual(core.state.error, failureMessage)
+        XCTAssertEqual(
+            core.state.sessions.map(\.id),
+            ["external:fixture-external", "conductor:a1b2c3d4"]
+        )
+        XCTAssertFalse(core.state.isLoading)
+
+        let cancelledLoad = Task { await core.load() }
+        let cancelledRequests = await transport.waitForRequestCount(6)
+        let cancelledIndices = try requestIndices(in: cancelledRequests, range: 4..<6)
+        XCTAssertTrue(transport.fail(at: cancelledIndices.conductor, with: CancellationError()))
+        XCTAssertTrue(transport.fail(at: cancelledIndices.external, with: CancellationError()))
+        await cancelledLoad.value
+
+        XCTAssertEqual(transport.requests.count, 6)
+        XCTAssertEqual(core.state.error, failureMessage)
+        XCTAssertEqual(
+            core.state.sessions.map(\.id),
+            ["external:fixture-external", "conductor:a1b2c3d4"]
+        )
+        XCTAssertTrue(core.state.hasLoaded)
+        XCTAssertFalse(core.state.isLoading)
+    }
 }

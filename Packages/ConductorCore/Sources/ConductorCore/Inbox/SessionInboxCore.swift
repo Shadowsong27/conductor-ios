@@ -216,6 +216,15 @@ public final class SessionInboxCore {
             return
         }
 
+        if case .cancelled = conductorResult {
+            state.isLoading = false
+            return
+        }
+        if case .cancelled = externalResult {
+            state.isLoading = false
+            return
+        }
+
         var failureMessage: String?
         var unauthorized = false
         var maxRateLimitDelay: TimeInterval?

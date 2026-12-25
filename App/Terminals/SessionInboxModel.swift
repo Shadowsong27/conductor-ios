@@ -5,7 +5,6 @@ import ConductorCore
 @MainActor
 final class SessionInboxModel: ObservableObject {
     @Published private(set) var sessions: [InboxSession] = []
-    @Published private(set) var isLoading = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var error: String? = nil
     @Published private(set) var stopError: String? = nil
@@ -54,7 +53,6 @@ final class SessionInboxModel: ObservableObject {
 
     private func apply(_ state: SessionInboxCore.State) {
         sessions = state.sessions
-        isLoading = state.isLoading
         hasLoaded = state.hasLoaded
         error = state.error
         stopError = state.stopError
