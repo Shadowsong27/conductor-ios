@@ -68,7 +68,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `Settings/AppPreferences.swift` with the `PreferenceStore` protocol, the `UserDefaults` conformance, `refresh.intervalSeconds` and `runs.window` (D7)
+- [x] 2.1 Add `Settings/AppPreferences.swift` with the `PreferenceStore` protocol, the `UserDefaults` conformance, `refresh.intervalSeconds` and `runs.window` (D7)
 <!-- opsx:tdd:2.1:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter AppPreferencesTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
@@ -77,7 +77,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: set `refreshInterval` 15 and `runsWindow` `7d`, then read through a new `AppPreferences` on the same store → 15 and `7d`; set Off → reads Off
     - TC2: stored values outside their sets (`refresh.intervalSeconds` = 45, `runs.window` = `30d`) → read as 30 and `24h`
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Add `Refresh/ForegroundPoller.swift` with `PollClock`, active and visible gating, wake refresh, the Low Power Mode doubling and no overlap (D6)
+- [x] 2.2 Add `Refresh/ForegroundPoller.swift` with `PollClock`, active and visible gating, wake refresh, the Low Power Mode doubling and no overlap (D6)
 <!-- opsx:tdd:2.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ForegroundPollerTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
@@ -88,7 +88,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC3: becoming active again 10 s after the last run → one immediate run; becoming active 1 s after the last run → no immediate run
     - TC4: an action that is still running when the interval passes or a wake arrives → no second concurrent run; the next run starts after it finishes
 <!-- opsx:tdd:2.2:end -->
-- [ ] 2.3 Add `Runs/RunsCore.swift`: joint reload of runs and state, the three sections, stop and hand-over with in-flight guard and result texts (D4)
+- [x] 2.3 Add `Runs/RunsCore.swift`: joint reload of runs and state, the three sections, stop and hand-over with in-flight guard and result texts (D4)
 <!-- opsx:tdd:2.3:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter RunsCoreTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
@@ -101,7 +101,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC5: action answers 404 → `HARN-1 has no live run any more.` and a reload; 409 with a message → that message; 500 → `AppSessionCore.message(for:)` text
     - TC6: a second `stop` or `handOver` for `HARN-1` while the first is in flight → only one POST is sent
 <!-- opsx:tdd:2.3:end -->
-- [ ] 2.4 Add `Runs/ProjectsCore.swift`: projects by title, epics per project split into open by rank and closed (D5)
+- [x] 2.4 Add `Runs/ProjectsCore.swift`: projects by title, epics per project split into open by rank and closed (D5)
 <!-- opsx:tdd:2.4:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ProjectsCoreTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
@@ -111,7 +111,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC2: `loadEpics(id)` with epics of ranks 3, 1, 2 where rank 2 is `done` and one is `cancelled` → open epics by rank, closed epics in `closed`; a failing load keeps the last epics and sets the error line
     - TC3: credentials change while epics load → the late answer is dropped
 <!-- opsx:tdd:2.4:end -->
-- [ ] 2.5 Add `Settings/PushTestCore.swift` with the D9 states and texts
+- [x] 2.5 Add `Settings/PushTestCore.swift` with the D9 states and texts
 <!-- opsx:tdd:2.5:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter PushTestCoreTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
