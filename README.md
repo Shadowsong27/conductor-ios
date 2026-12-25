@@ -5,7 +5,7 @@ Native SwiftUI + SwiftTerm iOS operator app for Agentic Conductor.
 The repository contains:
 
 - `Packages/ConductorCore/` — pure Swift package with the REST client, wire models, terminal control frames, Session Inbox sorter, credential store protocol and pairing verifier. It has no UIKit, SwiftUI or Security dependency.
-- `App/` — the SwiftUI app shell (`ConductorMobile`): dark/zinc theme, four tabs (`Terminals`, `Desk`, `Conductor`, `Runs`) and the Server Pairing & Settings sheet.
+- `App/` — the SwiftUI app shell (`ConductorMobile`): dark/zinc theme, four tabs (`Terminals`, `Desk`, `Conductor`, `Runs`) and the Settings sheet (pairing, capabilities, push test and preferences).
 - `project.yml` — the XcodeGen source of truth for `ConductorMobile.xcodeproj`. Never commit the generated `.xcodeproj`.
 - `Config/Base.xcconfig` — neutral bundle identifier; `Config/LocalSigning.xcconfig` (gitignored) holds personal signing values.
 - `.github/workflows/ci.yml` — macOS CI for package tests, the unsigned simulator build and the sideload build.
@@ -55,6 +55,24 @@ The **Terminals** tab is the primary operator screen.
 
 Two limits are known and accepted: if the desktop is resized while the phone is peeking, no server frame reports the new pane size, so the picture stays stale until a mode switch, Reconnect, or a wake that reconnects reloads it. After switching from Peek to Fit, a plain shell can show earlier wrapping because tmux sends no redraw; programs that redraw on resize fix it themselves, otherwise press `^L` or use Reconnect.
 
+## Runs & Projects tab
+
+The **Runs** tab has a segmented switch between **Runs** and **Projects**.
+
+- **Runs:** lists runs in three sections: **Needs you** (escalated runs or runs waiting on input, oldest first), **Running** (newest first) and **Recent** (newest finished first). A paused dispatch shows a yellow-bordered **Dispatch paused** banner with the reason. Service health is one compact line (`All services OK`, or the first degraded/offline service); tap it to see each service's `label · status · reason`. Tap a row with a pull request to open it in Safari.
+- **Stop and Hand over:** only a live running row offers these actions, through a trailing swipe or a long-press menu. Each asks for confirmation first. **Stop** ends the attempt and holds the item in the Inbox; **Hand over** lets the server choose another host for the next attempt (`target_host: null`). The result appears as one line under the banner and clears on the next reload.
+- **Projects:** lists projects by title with their key. Tap a project to see its epics, open epics first in rank order and closed epics in a collapsed **Closed (n)** section. Status capsules are amber for `waiting_on_you`, `your_hands` and `blocked`, green for `running` and `in_progress`, and muted otherwise. Both lists pull to refresh; Projects do not auto-poll.
+- **Refresh:** Runs polls only while the tab is visible and the app is active, using the **Auto-refresh** interval (default 30 s). Coming back to the tab or app refreshes at once (unless a refresh started under 2 s ago), Low Power Mode doubles the interval, and polling stops in the background. Pull to refresh also works.
+
+## Settings
+
+The gear button opens the **Settings** sheet. While paired it shows:
+
+- **Connection:** server version, chat engine and **Forget server**.
+- **Capabilities:** whether auth is required and whether the server supports terminal observe, the ready frame and agent state.
+- **Notifications:** **Test Push Alert** calls `POST /api/v1/notifications/test` and shows the result. The server needs a push webhook configured (ntfy or Discord) for the alert to arrive; otherwise it reports that no push webhook is set.
+- **Preferences:** **Auto-refresh** (`Off`, `15 s`, `30 s`, `60 s`) and **Runs window** (`24 hours`, `7 days`), stored in `UserDefaults`. Polling pauses in the background and slows in Low Power Mode.
+
 ## Signing
 
 Copy the example signing file and fill in your personal team and bundle identifier:
@@ -96,6 +114,8 @@ DEVELOPMENT_TEAM=YOURTEAMID PRODUCT_BUNDLE_IDENTIFIER=com.yourname.conductormobi
 ```
 
 Writes `build/ConductorMobile-signed.ipa`. Set `DEVICE_ID` to install the signed app on a connected device with `xcrun devicectl`.
+
+After a build the script prints the `.ipa` path, its size, the next steps and a reminder that free Apple ID signatures expire after **7 days**; re-sign and reinstall before then to keep the app running.
 
 ## Notes
 

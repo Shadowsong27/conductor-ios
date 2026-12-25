@@ -100,6 +100,21 @@ EXPORT_DIR="$BUILD_DIR/signed-export"
 EXPORT_OPTIONS="$BUILD_DIR/ExportOptions.plist"
 IPA_STAGING="$BUILD_DIR/ipa-staging"
 
+print_build_summary() {
+  local ipa="$1"
+  local relative_path="${ipa#"$REPO_ROOT"/}"
+  local size
+  size="$(du -h "$ipa" | cut -f1 | tr -d '[:space:]')"
+  echo "Wrote $relative_path"
+  echo "IPA size: $size"
+  if [[ "$SIGNED" -eq 0 ]]; then
+    echo "Next: Import into SideStore, or re-sign with your own tools."
+  else
+    echo 'Next: Install with Xcode › Devices or `DEVICE_ID=… ./scripts/build-sideload.sh --signed`.'
+  fi
+  echo "Reminder: free Apple ID signatures expire after 7 days; re-sign and reinstall to keep the app running."
+}
+
 xcodegen generate
 
 XCODE_ARGS=(
@@ -139,7 +154,6 @@ if [[ "$SIGNED" -eq 0 ]]; then
     zip -qry "$UNSIGNED_IPA" Payload
   )
   rm -rf "$IPA_STAGING"
-  echo "Wrote $UNSIGNED_IPA"
 else
   rm -rf "$ARCHIVE_PATH" "$EXPORT_DIR"
   rm -f "$SIGNED_IPA"
@@ -190,10 +204,15 @@ EOF
     exit 1
   fi
   cp "$EXPORTED_IPA" "$SIGNED_IPA"
-  echo "Wrote $SIGNED_IPA"
 
   if [[ -n "${DEVICE_ID:-}" ]]; then
     echo "Installing signed app on device $DEVICE_ID"
     xcrun devicectl device install app --device "$DEVICE_ID" "$ARCHIVE_APP"
   fi
+fi
+
+if [[ "$SIGNED" -eq 0 ]]; then
+  print_build_summary "$UNSIGNED_IPA"
+else
+  print_build_summary "$SIGNED_IPA"
 fi

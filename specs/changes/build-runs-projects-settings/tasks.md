@@ -174,13 +174,13 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Make `scripts/build-sideload.sh` print the `.ipa` size, the next steps and the 7-day free Apple ID reminder after a build (D14)
+- [x] 4.1 Make `scripts/build-sideload.sh` print the `.ipa` size, the next steps and the 7-day free Apple ID reminder after a build (D14)
 <!-- opsx:tdd:4.1:begin -->
   - **Input**: bash -n scripts/build-sideload.sh && ./scripts/build-sideload.sh --help, then the CI sideload job (`./scripts/build-sideload.sh`)
   - **Expected Output**: Syntax check exits 0; the CI log ends with `Wrote build/ConductorMobile-unsigned.ipa`, the size line, the next steps and the 7-day reminder
   - **Validation**: CI sideload job green; build arguments unchanged in `git diff`
 <!-- opsx:tdd:4.1:end -->
-- [ ] 4.2 Update `README.md` with the Runs and Projects views, the push test, the preferences, the polling rules and sideload upkeep (D15)
+- [x] 4.2 Update `README.md` with the Runs and Projects views, the push test, the preferences, the polling rules and sideload upkeep (D15)
 - [x] 4.3 Compare each view with D10, D11 and D12 by reading the code and fix differences; write `## UI evidence` in the pull request: no render was made and why, the differences kept, and the R6 list for the operator's first sideload
 <!-- opsx:tdd:4.3:begin -->
   - **Input**: Read App/Runs/*.swift and App/PairingSettingsSheet.swift against design.md D10, D11, D12
