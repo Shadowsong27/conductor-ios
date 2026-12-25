@@ -207,6 +207,193 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertThrowsError(try decode(TerminalRecord.self, from: json))
     }
 
+    func testDecodesRunsDocumentWithNeedsInputAndFinishedRow() throws {
+        let document = try decode(RunsDocument.self, from: Fixtures.runsDocumentJSON)
+
+        XCTAssertEqual(document.window, "24h")
+        XCTAssertEqual(document.generatedAt, ConductorJSON.parseDate("2026-01-02T03:10:00Z"))
+        XCTAssertEqual(document.runs.count, 2)
+
+        let running = document.runs[0]
+        XCTAssertEqual(running.issueIdentifier, "HARN-1")
+        XCTAssertEqual(running.id, "HARN-1")
+        XCTAssertEqual(running.title, "Build the fixture")
+        XCTAssertEqual(running.workflow, "build")
+        XCTAssertEqual(running.agent, "claude")
+        XCTAssertTrue(running.running)
+        XCTAssertEqual(running.status, "running")
+        XCTAssertEqual(running.phase, "implement")
+        XCTAssertEqual(
+            running.startedAt,
+            ConductorJSON.parseDate("2026-01-02T03:04:05.123456Z")
+        )
+        XCTAssertNil(running.finishedAt)
+        XCTAssertNil(running.durationSeconds)
+        XCTAssertEqual(running.heartbeatSeconds ?? 0, 12.5, accuracy: 0.0001)
+        XCTAssertEqual(running.tokens, 1234)
+        XCTAssertEqual(running.host, "macbookpro-13")
+        XCTAssertEqual(running.prURL, "https://github.com/org/repo/pull/7")
+        XCTAssertFalse(running.escalated)
+        XCTAssertEqual(running.activity, .working)
+        XCTAssertEqual(running.needsInput, RunNeedsInput(count: 2, reason: "permission_prompt"))
+        XCTAssertFalse(running.prWait)
+        XCTAssertTrue(running.isNeedsYou)
+
+        let finished = document.runs[1]
+        XCTAssertEqual(finished.issueIdentifier, "HARN-2")
+        XCTAssertEqual(finished.title, "Finished fixture")
+        XCTAssertEqual(finished.workflow, "build")
+        XCTAssertEqual(finished.agent, "codex")
+        XCTAssertFalse(finished.running)
+        XCTAssertEqual(finished.status, "done")
+        XCTAssertEqual(finished.phase, "done")
+        XCTAssertEqual(finished.startedAt, ConductorJSON.parseDate("2026-01-02T01:00:00Z"))
+        XCTAssertEqual(finished.finishedAt, ConductorJSON.parseDate("2026-01-02T01:30:00Z"))
+        XCTAssertEqual(finished.durationSeconds ?? 0, 1800, accuracy: 0.0001)
+        XCTAssertNil(finished.heartbeatSeconds)
+        XCTAssertEqual(finished.tokens, 99)
+        XCTAssertEqual(finished.host, "devmachine")
+        XCTAssertNil(finished.prURL)
+        XCTAssertTrue(finished.escalated)
+        XCTAssertEqual(finished.activity, .unknown)
+        XCTAssertNil(finished.needsInput)
+        XCTAssertTrue(finished.prWait)
+        XCTAssertTrue(finished.isNeedsYou)
+    }
+
+    func testDecodesRunRowsTolerantlyAndSkipsRowsWithoutIdentifier() throws {
+        let json = """
+        {
+          "window": "24h",
+          "runs": [
+            {
+              "issue_identifier": "HARN-10",
+              "activity": "sleeping"
+            },
+            {
+              "title": "Missing identifier"
+            },
+            {
+              "issue_identifier": "HARN-11",
+              "needs_input": {"count": 1, "reason": "future_reason"}
+            }
+          ]
+        }
+        """
+        let document = try decode(RunsDocument.self, from: json)
+        XCTAssertEqual(document.runs.map(\.issueIdentifier), ["HARN-10", "HARN-11"])
+
+        let sparse = document.runs[0]
+        XCTAssertNil(sparse.title)
+        XCTAssertNil(sparse.workflow)
+        XCTAssertNil(sparse.agent)
+        XCTAssertFalse(sparse.running)
+        XCTAssertNil(sparse.status)
+        XCTAssertNil(sparse.phase)
+        XCTAssertNil(sparse.startedAt)
+        XCTAssertNil(sparse.finishedAt)
+        XCTAssertNil(sparse.durationSeconds)
+        XCTAssertNil(sparse.heartbeatSeconds)
+        XCTAssertNil(sparse.tokens)
+        XCTAssertNil(sparse.host)
+        XCTAssertNil(sparse.prURL)
+        XCTAssertFalse(sparse.escalated)
+        XCTAssertEqual(sparse.activity, .unknown)
+        XCTAssertNil(sparse.needsInput)
+        XCTAssertFalse(sparse.prWait)
+        XCTAssertFalse(sparse.isNeedsYou)
+
+        let unknownReason = document.runs[1]
+        XCTAssertEqual(unknownReason.needsInput?.count, 1)
+        XCTAssertEqual(unknownReason.needsInput?.reason, "future_reason")
+        XCTAssertTrue(unknownReason.isNeedsYou)
+    }
+
+    func testDecodesDaemonStateSummaryAndServiceHealthStatuses() throws {
+        let summary = try decode(DaemonStateSummary.self, from: Fixtures.daemonStateJSON)
+
+        XCTAssertTrue(summary.paused)
+        XCTAssertEqual(summary.pausedReason, "maintenance window")
+        XCTAssertEqual(summary.pausedAt, ConductorJSON.parseDate("2026-01-02T03:00:00Z"))
+        XCTAssertEqual(
+            summary.serviceHealth.map(\.id),
+            ["daemon", "tracker", "webhook", "chat", "future"]
+        )
+        XCTAssertEqual(
+            summary.serviceHealth.map(\.status),
+            [.ok, .degraded, .offline, .unconfigured, .unknown]
+        )
+
+        let daemon = summary.serviceHealth[0]
+        XCTAssertEqual(daemon.label, "Conductor daemon")
+        XCTAssertTrue(daemon.required)
+        XCTAssertTrue(daemon.configured)
+        XCTAssertNil(daemon.reason)
+        XCTAssertNil(daemon.impact)
+        XCTAssertEqual(daemon.since, ConductorJSON.parseDate("2026-01-02T02:00:00Z"))
+
+        let tracker = summary.serviceHealth[1]
+        XCTAssertEqual(tracker.reason, "slow queries")
+        XCTAssertEqual(tracker.impact, "slower lists")
+        XCTAssertNil(tracker.since)
+
+        let future = summary.serviceHealth[4]
+        XCTAssertEqual(future.status, .unknown)
+        XCTAssertEqual(future.status.rawValue, "unknown")
+        XCTAssertNil(future.label)
+
+        let empty = try decode(DaemonStateSummary.self, from: "{}")
+        XCTAssertFalse(empty.paused)
+        XCTAssertNil(empty.pausedReason)
+        XCTAssertNil(empty.pausedAt)
+        XCTAssertTrue(empty.serviceHealth.isEmpty)
+    }
+
+    func testDecodesTrackerItemsAndStatusIsClosed() throws {
+        let list = try decode(TrackerItemList.self, from: Fixtures.trackerItemsJSON)
+
+        XCTAssertEqual(list.total, 4)
+        XCTAssertEqual(list.items.count, 4)
+        XCTAssertEqual(
+            list.items.map(\.status),
+            [.running, .done, .waitingOnYou, .unknown]
+        )
+
+        let first = list.items[0]
+        XCTAssertEqual(first.id, "item-1")
+        XCTAssertEqual(first.level, "epic")
+        XCTAssertEqual(first.key, "FIX-1")
+        XCTAssertEqual(first.title, "Running epic")
+        XCTAssertEqual(first.rank ?? 0, 1, accuracy: 0.0001)
+        XCTAssertEqual(first.updatedAt, ConductorJSON.parseDate("2026-01-02T03:04:05Z"))
+
+        let waiting = list.items[2]
+        XCTAssertEqual(waiting.status, .waitingOnYou)
+        XCTAssertEqual(waiting.status.rawValue, "waiting_on_you")
+        XCTAssertNil(waiting.updatedAt)
+
+        let projects = try decode([TrackerItem].self, from: Fixtures.trackerProjectsJSON)
+        XCTAssertEqual(projects.count, 2)
+        XCTAssertEqual(projects[0].key, "FIX")
+        XCTAssertEqual(projects[0].title, "Fixture Project")
+        XCTAssertNil(projects[1].key)
+        XCTAssertEqual(projects[1].status, .unknown)
+
+        for status in [TrackerItemStatus.done, .cancelled, .failed, .split, .closed] {
+            XCTAssertTrue(status.isClosed, "\(status) should be closed")
+        }
+        for status in [
+            TrackerItemStatus.running,
+            .waitingOnYou,
+            .yourHands,
+            .blocked,
+            .inProgress,
+            .unknown,
+        ] {
+            XCTAssertFalse(status.isClosed, "\(status) should be open")
+        }
+    }
+
     func testEncodesTerminalCreateRequestWithOnlySetSnakeCaseKeys() throws {
         let presetOnly = TerminalCreateRequest(preset: .claude)
         let presetData = try ConductorJSON.encoder().encode(presetOnly)

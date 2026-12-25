@@ -35,7 +35,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add `Models/LossyArray.swift`, `Models/RunModels.swift` (`RunsDocument`, `RunRow`, `RunNeedsInput`, `RunActivity`, `RunStopResult`, `RunHandOverResult`), `Models/DaemonStateSummary.swift` (`DaemonStateSummary`, `ServiceHealthEntry`, `ServiceHealthStatus`) and `Models/TrackerModels.swift` (`TrackerItem`, `TrackerItemList`, `TrackerItemStatus` with `isClosed`) with tolerant decoding (D2)
+- [x] 1.1 Add `Models/LossyArray.swift`, `Models/RunModels.swift` (`RunsDocument`, `RunRow`, `RunNeedsInput`, `RunActivity`, `RunStopResult`, `RunHandOverResult`), `Models/DaemonStateSummary.swift` (`DaemonStateSummary`, `ServiceHealthEntry`, `ServiceHealthStatus`) and `Models/TrackerModels.swift` (`TrackerItem`, `TrackerItemList`, `TrackerItemStatus` with `isClosed`) with tolerant decoding (D2)
 <!-- opsx:tdd:1.1:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ModelDecodingTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
@@ -46,7 +46,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC3: decode a `/api/v1/state` body holding `paused:true`, `paused_reason`, `paused_at`, `service_health` with statuses `ok`, `degraded`, `offline`, `unconfigured`, `rebooting`, plus unrelated keys (`hosts`, `escalations`) → `DaemonStateSummary` with the four keys, `rebooting` maps to `.unknown`; a body without `service_health` → empty list, `paused` false
     - TC4: decode a tracker items list with statuses `running`, `done`, `waiting_on_you` and `brand_new`, and a `[TrackerItem]` projects body → statuses map to their cases and `brand_new` to `.unknown`; `isClosed` is true for exactly `done`, `cancelled`, `failed`, `split`, `closed`
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Extend `ConductorAPIClient`: `query` on `makeRequest`, a private `postJSON` used by `createTerminal`, and `runs`, `daemonState`, `projects`, `projectEpics`, `stopRun`, `handOverRun` (D3)
+- [x] 1.2 Extend `ConductorAPIClient`: `query` on `makeRequest`, a private `postJSON` used by `createTerminal`, and `runs`, `daemonState`, `projects`, `projectEpics`, `stopRun`, `handOverRun` (D3)
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ConductorAPIClientTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
