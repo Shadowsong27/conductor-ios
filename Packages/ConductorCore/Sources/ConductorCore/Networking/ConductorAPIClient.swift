@@ -47,16 +47,124 @@ public struct ConductorAPIClient: Sendable {
     }
 
     public func createTerminal(_ request: TerminalCreateRequest) async throws -> TerminalRecord {
-        let body: Data
-        do {
-            body = try ConductorJSON.encoder().encode(request)
-        } catch {
-            throw ConductorAPIError.decoding("request body encoding failed")
+        let body = try Self.encodeBody(request)
+        return try await post("/api/v1/terminals", body: body, as: TerminalRecord.self)
+    }
+
+    public func deskDecisions() async throws -> DeskDecisionList {
+        try await get("/api/v1/conductor/desk/decisions")
+    }
+
+    public func answerDecision(
+        id: String,
+        text: String,
+        optionId: String?
+    ) async throws {
+        let segment = try Self.percentEncodedSegment(id)
+        let body = try Self.encodeBody(
+            DecisionAnswerRequest(text: text, optionId: optionId)
+        )
+        _ = try await post(
+            "/api/v1/conductor/desk/decisions/\(segment)/answer",
+            body: body,
+            as: DiscardResponse.self
+        )
+    }
+
+    public func decisionChat(id: String) async throws -> ConductorSessionEntry? {
+        let segment = try Self.percentEncodedSegment(id)
+        let response: DecisionChatResponse = try await get(
+            "/api/v1/conductor/desk/decisions/\(segment)/chat"
+        )
+        return response.session
+    }
+
+    public func openDecisionChat(id: String) async throws -> ConductorSessionEntry {
+        let segment = try Self.percentEncodedSegment(id)
+        let response: DecisionChatResponse = try await post(
+            "/api/v1/conductor/desk/decisions/\(segment)/chat",
+            body: nil,
+            as: DecisionChatResponse.self
+        )
+        guard let session = response.session else {
+            throw ConductorAPIError.decoding("session: key not found")
         }
-        var urlRequest = try makeRequest(method: "POST", path: "/api/v1/terminals")
-        urlRequest.httpBody = body
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return try await perform(urlRequest, as: TerminalRecord.self)
+        return session
+    }
+
+    public func continueDecisionChat(id: String) async throws -> ConductorSessionEntry {
+        let segment = try Self.percentEncodedSegment(id)
+        let response: DecisionChatResponse = try await post(
+            "/api/v1/conductor/desk/decisions/\(segment)/chat/continue",
+            body: nil,
+            as: DecisionChatResponse.self
+        )
+        guard let session = response.session else {
+            throw ConductorAPIError.decoding("session: key not found")
+        }
+        return session
+    }
+
+    public func conductorChats() async throws -> [ConductorChatRef] {
+        let response: ConductorChatList = try await get("/api/v1/conductor/chats")
+        return response.chats
+    }
+
+    public func conductorSession(id: String) async throws -> ConductorSessionView {
+        let segment = try Self.percentEncodedSegment(id)
+        return try await get("/api/v1/conductor/sessions/\(segment)")
+    }
+
+    public func sendConductorMessage(
+        sessionId: String,
+        message: String,
+        sendId: UUID? = nil
+    ) async throws -> SendOutcome {
+        let segment = try Self.percentEncodedSegment(sessionId)
+        let body = try Self.encodeBody(
+            SendMessageRequest(message: message, sendId: sendId)
+        )
+        var request = try makeRequest(
+            method: "POST",
+            path: "/api/v1/conductor/sessions/\(segment)/messages"
+        )
+        request.httpBody = body
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let response = try await sendTransport(request, untilStream: true)
+        switch response.statusCode {
+        case 200:
+            return .started
+        case 202:
+            do {
+                let decoded = try ConductorJSON.decoder().decode(
+                    QueuedMessagesResponse.self,
+                    from: response.body
+                )
+                return .queued(decoded.messages)
+            } catch {
+                throw ConductorAPIError.decoding(Self.describeDecodingFailure(error))
+            }
+        default:
+            try verifyStatus(response)
+            throw ConductorAPIError.unexpectedResponse(status: response.statusCode)
+        }
+    }
+
+    public func stopConductorTurn(sessionId: String) async throws {
+        let segment = try Self.percentEncodedSegment(sessionId)
+        _ = try await post(
+            "/api/v1/conductor/sessions/\(segment)/stop",
+            body: nil,
+            as: StopTurnResponse.self
+        )
+    }
+
+    public func startMainConductorChat() async throws -> ConductorSessionEntry {
+        try await post(
+            "/api/v1/conductor/all/sessions",
+            body: nil,
+            as: ConductorSessionEntry.self
+        )
     }
 
     public func stopTerminal(id: String) async throws -> Bool {
@@ -115,6 +223,27 @@ public struct ConductorAPIClient: Sendable {
         return try await perform(request, as: T.self)
     }
 
+    private func post<Response: Decodable>(
+        _ path: String,
+        body: Data?,
+        as type: Response.Type
+    ) async throws -> Response {
+        var request = try makeRequest(method: "POST", path: path)
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return try await perform(request, as: type)
+    }
+
+    private static func encodeBody<T: Encodable>(_ value: T) throws -> Data {
+        do {
+            return try ConductorJSON.encoder().encode(value)
+        } catch {
+            throw ConductorAPIError.decoding("request body encoding failed")
+        }
+    }
+
     private func makeRequest(method: String, path: String) throws -> URLRequest {
         guard var components = URLComponents(string: baseURL.origin) else {
             throw ConductorAPIError.transport(.badURL)
@@ -150,9 +279,27 @@ public struct ConductorAPIClient: Sendable {
     }
 
     private func perform<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
-        let response: HTTPResponse
+        let response = try await sendTransport(request, untilStream: false)
+        try verifyStatus(response)
+        guard (try? JSONSerialization.jsonObject(with: response.body)) != nil else {
+            throw ConductorAPIError.unexpectedResponse(status: response.statusCode)
+        }
         do {
-            response = try await transport.send(request)
+            return try ConductorJSON.decoder().decode(T.self, from: response.body)
+        } catch {
+            throw ConductorAPIError.decoding(Self.describeDecodingFailure(error))
+        }
+    }
+
+    private func sendTransport(
+        _ request: URLRequest,
+        untilStream: Bool
+    ) async throws -> HTTPResponse {
+        do {
+            if untilStream {
+                return try await transport.sendUntilStream(request)
+            }
+            return try await transport.send(request)
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError {
@@ -163,17 +310,12 @@ public struct ConductorAPIClient: Sendable {
         } catch {
             throw ConductorAPIError.transport(.unknown)
         }
+    }
 
+    private func verifyStatus(_ response: HTTPResponse) throws {
         switch response.statusCode {
         case 200..<300:
-            guard (try? JSONSerialization.jsonObject(with: response.body)) != nil else {
-                throw ConductorAPIError.unexpectedResponse(status: response.statusCode)
-            }
-            do {
-                return try ConductorJSON.decoder().decode(T.self, from: response.body)
-            } catch {
-                throw ConductorAPIError.decoding(Self.describeDecodingFailure(error))
-            }
+            return
         case 401:
             throw ConductorAPIError.unauthorized
         case 429:
@@ -182,7 +324,11 @@ public struct ConductorAPIClient: Sendable {
             throw ConductorAPIError.unexpectedResponse(status: response.statusCode)
         case 400..<600:
             let info = Self.errorInfo(from: response.body)
-            throw ConductorAPIError.server(status: response.statusCode, code: info.code, message: info.message)
+            throw ConductorAPIError.server(
+                status: response.statusCode,
+                code: info.code,
+                message: info.message
+            )
         default:
             throw ConductorAPIError.unexpectedResponse(status: response.statusCode)
         }
@@ -282,4 +428,91 @@ private struct ExternalTerminalListResponse: Codable, Sendable {
 
 private struct StopTerminalResponse: Codable, Sendable {
     let stopped: Bool
+}
+
+private struct DecisionAnswerRequest: Encodable, Sendable {
+    let text: String
+    let optionId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case text
+        case optionId = "option_id"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(text, forKey: .text)
+        try container.encode(optionId, forKey: .optionId)
+    }
+}
+
+private struct SendMessageRequest: Encodable, Sendable {
+    let message: String
+    let sendId: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case message
+        case sendId = "send_id"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(message, forKey: .message)
+        if let sendId {
+            try container.encode(sendId.uuidString, forKey: .sendId)
+        }
+    }
+}
+
+private struct DiscardResponse: Decodable, Sendable {
+    init(from decoder: Decoder) throws {}
+}
+
+private struct DecisionChatResponse: Decodable, Sendable {
+    let session: ConductorSessionEntry?
+}
+
+private struct QueuedMessagesResponse: Decodable, Sendable {
+    let messages: [QueuedMessage]
+
+    enum CodingKeys: String, CodingKey {
+        case queuedMessage = "queued_message"
+        case queuedMessages = "queued_messages"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let wrappers = lenientDecode(
+            [FailableDecodable<QueuedMessage>].self,
+            from: container,
+            forKey: .queuedMessages
+        ) {
+            messages = wrappers.compactMap(\.value)
+        } else if let single = lenientDecode(QueuedMessage.self, from: container, forKey: .queuedMessage) {
+            messages = [single]
+        } else {
+            messages = []
+        }
+    }
+}
+
+private struct StopTurnResponse: Decodable, Sendable {
+    let stopped: Bool
+    let queuedMessages: [QueuedMessage]
+
+    enum CodingKeys: String, CodingKey {
+        case stopped
+        case queuedMessages = "queued_messages"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        stopped = container.lenientBool(forKey: .stopped)
+        let wrappers = lenientDecode(
+            [FailableDecodable<QueuedMessage>].self,
+            from: container,
+            forKey: .queuedMessages
+        ) ?? []
+        queuedMessages = wrappers.compactMap(\.value)
+    }
 }

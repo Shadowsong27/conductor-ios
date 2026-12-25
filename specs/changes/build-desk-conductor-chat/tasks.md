@@ -36,8 +36,8 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Rebase onto `main` after HARN-4700 merged, and confirm its `ServerGate` view and shared `NoRedirectDelegate` exist (D13, R1)
-- [ ] 1.2 Add `Models/DeskModels.swift`: `DeskDecisionList`, `DeskDecision` (with `title`), `DeskBrief`, `DeskStep`, `DeskOption`, `DeskRecommendation`, `DeskMember`, `DeskDecisionChat`, all with lenient decoding (D3)
+- [x] 1.1 Rebase onto `main` after HARN-4700 merged, and confirm its `ServerGate` view and shared `NoRedirectDelegate` exist (D13, R1)
+- [x] 1.2 Add `Models/DeskModels.swift`: `DeskDecisionList`, `DeskDecision` (with `title`), `DeskBrief`, `DeskStep`, `DeskOption`, `DeskRecommendation`, `DeskMember`, `DeskDecisionChat`, all with lenient decoding (D3)
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ModelDecodingTests
   - **Expected Output**: Exit 0; new decision decoding cases pass
@@ -49,7 +49,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC4: decode a brief missing `ask` → decision decodes with brief nil
     - TC5: decode `{decisions: 5}` → throws a decoding error (whole list fails, D3)
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add `Models/ConductorChatModels.swift`: `ConductorChatRef`, `ConductorSessionEntry`, `ConductorSessionView`, `ConductorMessage` (user, assistant, scope-line strip, tool count), `QueuedMessage`, `SendOutcome` (D3, D4)
+- [x] 1.3 Add `Models/ConductorChatModels.swift`: `ConductorChatRef`, `ConductorSessionEntry`, `ConductorSessionView`, `ConductorMessage` (user, assistant, scope-line strip, tool count), `QueuedMessage`, `SendOutcome` (D3, D4)
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ModelDecodingTests
   - **Expected Output**: Exit 0; chat model cases pass
@@ -60,7 +60,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC3: decode an assistant message with two text parts and two tool parts → text joined with a blank line, toolCount 2; a message with role 'system' or no text and no tools → dropped
     - TC4: decode a `/conductor/chats` body with kinds main, project, decision and one unknown kind → 4 refs, unknown kind kept as its raw string
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 Add `HTTPTransport.sendUntilStream(_:)` with a default that calls `send`, and the `URLSessionTransport` version on `bytes(for:)` with the Linux fallback (D4)
+- [x] 1.4 Add `HTTPTransport.sendUntilStream(_:)` with a default that calls `send`, and the `URLSessionTransport` version on `bytes(for:)` with the Linux fallback (D4)
 <!-- opsx:tdd:1.4:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter URLSessionTransportTests (macOS CI)
   - **Expected Output**: The stream case returns within 2 s; skipped on Linux
@@ -70,7 +70,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC2: same call against a 202 JSON reply → returns 202 with the full JSON body
     - TC3: StubTransport (no override) sendUntilStream → returns the stubbed response (default extension)
 <!-- opsx:tdd:1.4:end -->
-- [ ] 1.5 Extend `ConductorAPIClient`: `deskDecisions()`, `answerDecision(id:text:optionId:)`, `decisionChat(id:)`, `openDecisionChat(id:)`, `continueDecisionChat(id:)`, `conductorChats()`, `conductorSession(id:)`, `sendConductorMessage(sessionId:message:sendId:)`, `stopConductorTurn(sessionId:)`, `startMainConductorChat()`; share one JSON `post` helper with `createTerminal` (D4, Reuse)
+- [x] 1.5 Extend `ConductorAPIClient`: `deskDecisions()`, `answerDecision(id:text:optionId:)`, `decisionChat(id:)`, `openDecisionChat(id:)`, `continueDecisionChat(id:)`, `conductorChats()`, `conductorSession(id:)`, `sendConductorMessage(sessionId:message:sendId:)`, `stopConductorTurn(sessionId:)`, `startMainConductorChat()`; share one JSON `post` helper with `createTerminal` (D4, Reuse)
 <!-- opsx:tdd:1.5:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ConductorAPIClientTests
   - **Expected Output**: Exit 0; new client cases pass

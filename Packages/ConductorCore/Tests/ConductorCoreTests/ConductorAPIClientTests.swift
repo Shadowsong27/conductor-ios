@@ -113,6 +113,217 @@ final class ConductorAPIClientTests: XCTestCase {
         )
     }
 
+    func testAnswerDecisionSendsHumanPostAndDecodesErrors() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, "{}"),
+            jsonResponse(200, "{}"),
+            jsonResponse(409, "{\"detail\": {\"code\": \"option_required\", \"message\": \"m\"}}"),
+        ])
+        let client = try makeClient(transport: transport)
+
+        try await client.answerDecision(id: "a/b", text: "Approve", optionId: "approve")
+        try await client.answerDecision(id: "d2", text: "Deny", optionId: nil)
+
+        let first = transport.requests[0]
+        XCTAssertEqual(first.httpMethod, "POST")
+        XCTAssertEqual(
+            first.url?.absoluteString,
+            "https://conductor.example.test/api/v1/conductor/desk/decisions/a%2Fb/answer"
+        )
+        XCTAssertEqual(first.value(forHTTPHeaderField: "X-Actor-Kind"), "human")
+        XCTAssertEqual(first.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        let firstBody = try XCTUnwrap(first.httpBody)
+        let firstObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: firstBody) as? [String: Any]
+        )
+        XCTAssertEqual(firstObject["text"] as? String, "Approve")
+        XCTAssertEqual(firstObject["option_id"] as? String, "approve")
+
+        let second = transport.requests[1]
+        let secondBody = try XCTUnwrap(second.httpBody)
+        let secondObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: secondBody) as? [String: Any]
+        )
+        XCTAssertEqual(secondObject["text"] as? String, "Deny")
+        XCTAssertTrue(secondObject.keys.contains("option_id"))
+        XCTAssertTrue(secondObject["option_id"] is NSNull)
+
+        do {
+            try await client.answerDecision(id: "d3", text: "x", optionId: "o1")
+            XCTFail("expected server error")
+        } catch let error as ConductorAPIError {
+            XCTAssertEqual(
+                error,
+                .server(status: 409, code: "option_required", message: "m")
+            )
+        }
+    }
+
+    func testSendConductorMessageStreamsStartedAndQueues() async throws {
+        let sendId = try XCTUnwrap(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
+        let queuedJSON = """
+        {
+          "queued_message": {
+            "id": "q1",
+            "text": "hi",
+            "created_at": "2026-10-28T13:45:00Z"
+          },
+          "queued_messages": [
+            {
+              "id": "q1",
+              "text": "hi",
+              "created_at": "2026-10-28T13:45:00Z"
+            }
+          ]
+        }
+        """
+        let transport = StubTransport(httpResponses: [
+            HTTPResponse(statusCode: 200, body: Data()),
+            jsonResponse(202, queuedJSON),
+        ])
+        let client = try makeClient(transport: transport)
+
+        let started = try await client.sendConductorMessage(
+            sessionId: "s/1",
+            message: "hi",
+            sendId: sendId
+        )
+        XCTAssertEqual(started, .started)
+
+        let queued = try await client.sendConductorMessage(
+            sessionId: "s/1",
+            message: "hi",
+            sendId: nil
+        )
+        guard case .queued(let messages) = queued else {
+            return XCTFail("expected queued outcome, got \(queued)")
+        }
+        XCTAssertEqual(messages.count, 1)
+        XCTAssertEqual(messages[0].id, "q1")
+        XCTAssertEqual(messages[0].text, "hi")
+
+        let first = transport.requests[0]
+        XCTAssertEqual(first.httpMethod, "POST")
+        XCTAssertEqual(
+            first.url?.absoluteString,
+            "https://conductor.example.test/api/v1/conductor/sessions/s%2F1/messages"
+        )
+        XCTAssertEqual(first.value(forHTTPHeaderField: "X-Actor-Kind"), "human")
+        let firstBody = try XCTUnwrap(first.httpBody)
+        let firstObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: firstBody) as? [String: Any]
+        )
+        XCTAssertEqual(firstObject["message"] as? String, "hi")
+        XCTAssertEqual(firstObject["send_id"] as? String, sendId.uuidString)
+
+        let second = transport.requests[1]
+        let secondBody = try XCTUnwrap(second.httpBody)
+        let secondObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: secondBody) as? [String: Any]
+        )
+        XCTAssertEqual(secondObject["message"] as? String, "hi")
+        XCTAssertFalse(secondObject.keys.contains("send_id"))
+    }
+
+    func testDecisionChatReadsAndOpens() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, "{\"session\": null}"),
+            jsonResponse(
+                201,
+                "{\"session\": {\"id\": \"S1\", \"status\": \"open\", \"turns\": 0}, \"started\": true}"
+            ),
+        ])
+        let client = try makeClient(transport: transport)
+
+        let missing = try await client.decisionChat(id: "d1")
+        XCTAssertNil(missing)
+
+        let opened = try await client.openDecisionChat(id: "d1")
+        XCTAssertEqual(opened.id, "S1")
+        XCTAssertEqual(opened.status, "open")
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests[0].httpMethod, "GET")
+        XCTAssertEqual(
+            requests[0].url?.absoluteString,
+            "https://conductor.example.test/api/v1/conductor/desk/decisions/d1/chat"
+        )
+        XCTAssertEqual(requests[1].httpMethod, "POST")
+        XCTAssertEqual(
+            requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/v1/conductor/desk/decisions/d1/chat"
+        )
+        XCTAssertEqual(requests[1].value(forHTTPHeaderField: "X-Actor-Kind"), "human")
+    }
+
+    func testConductorEndpointPathsAndMethods() async throws {
+        func check<Response>(
+            _ name: String,
+            response: HTTPResponse,
+            expectedMethod: String,
+            expectedPath: String,
+            call: (ConductorAPIClient) async throws -> Response
+        ) async throws {
+            let transport = StubTransport(httpResponses: [response])
+            let client = try makeClient(transport: transport)
+            _ = try await call(client)
+            let request = try XCTUnwrap(transport.requests.first, name)
+            XCTAssertEqual(request.httpMethod, expectedMethod, name)
+            XCTAssertEqual(
+                request.url?.absoluteString,
+                "https://conductor.example.test\(expectedPath)",
+                name
+            )
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Actor-Kind"), "human", name)
+        }
+
+        try await check(
+            "deskDecisions",
+            response: jsonResponse(200, "{\"decisions\": []}"),
+            expectedMethod: "GET",
+            expectedPath: "/api/v1/conductor/desk/decisions"
+        ) { client in try await client.deskDecisions() }
+
+        try await check(
+            "conductorChats",
+            response: jsonResponse(200, "{\"chats\": []}"),
+            expectedMethod: "GET",
+            expectedPath: "/api/v1/conductor/chats"
+        ) { client in try await client.conductorChats() }
+
+        try await check(
+            "conductorSession",
+            response: jsonResponse(200, "{\"id\": \"s1\", \"status\": \"open\"}"),
+            expectedMethod: "GET",
+            expectedPath: "/api/v1/conductor/sessions/s1"
+        ) { client in try await client.conductorSession(id: "s1") }
+
+        try await check(
+            "stopConductorTurn",
+            response: jsonResponse(200, "{\"stopped\": false, \"queued_messages\": []}"),
+            expectedMethod: "POST",
+            expectedPath: "/api/v1/conductor/sessions/s1/stop"
+        ) { client in try await client.stopConductorTurn(sessionId: "s1") }
+
+        try await check(
+            "continueDecisionChat",
+            response: jsonResponse(
+                200,
+                "{\"session\": {\"id\": \"S1\", \"status\": \"open\"}, \"reopened\": true}"
+            ),
+            expectedMethod: "POST",
+            expectedPath: "/api/v1/conductor/desk/decisions/d1/chat/continue"
+        ) { client in try await client.continueDecisionChat(id: "d1") }
+
+        try await check(
+            "startMainConductorChat",
+            response: jsonResponse(201, "{\"id\": \"S2\", \"status\": \"open\"}"),
+            expectedMethod: "POST",
+            expectedPath: "/api/v1/conductor/all/sessions"
+        ) { client in try await client.startMainConductorChat() }
+    }
+
     func testTerminalStreamRequestBuildsWSSURLWithEncodedTargetAndHeaders() throws {
         let transport = StubTransport(httpResponses: [])
         let client = try makeClient(transport: transport)
