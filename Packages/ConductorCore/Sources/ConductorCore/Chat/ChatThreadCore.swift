@@ -92,7 +92,12 @@ public final class ChatThreadCore {
     private var pendingSendText: String?
     private var firstSendSucceeded = false
     private var pendingBaselineUserCount = 0
-    private var actionErrorActive = false
+    private var actionError: String?
+    private var readError: String?
+
+    private func publishError() {
+        state.error = actionError ?? readError
+    }
 
     public init(
         source: Source,
@@ -139,7 +144,8 @@ public final class ChatThreadCore {
                 guard generation == readGeneration else {
                     return
                 }
-                state.error = conductorErrorMessage(for: error)
+                readError = conductorErrorMessage(for: error)
+                publishError()
                 state.isLoading = false
                 state.hasLoaded = true
             }
@@ -173,7 +179,8 @@ public final class ChatThreadCore {
                 guard generation == readGeneration else {
                     return
                 }
-                state.error = conductorErrorMessage(for: error)
+                readError = conductorErrorMessage(for: error)
+                publishError()
                 state.isLoading = false
                 state.hasLoaded = true
             }
@@ -204,7 +211,8 @@ public final class ChatThreadCore {
             guard generation == readGeneration else {
                 return
             }
-            state.error = conductorErrorMessage(for: error)
+            readError = conductorErrorMessage(for: error)
+            publishError()
         }
     }
 
@@ -218,8 +226,9 @@ public final class ChatThreadCore {
         }
 
         let baseline = state.messages.filter(\.isUser).count
-        actionErrorActive = false
-        state.error = nil
+        actionError = nil
+        readError = nil
+        publishError()
         state.composerText = ""
         state.pendingText = outgoing
         state.isSending = true
@@ -307,16 +316,17 @@ public final class ChatThreadCore {
         guard let sessionId = state.sessionId else {
             return
         }
-        actionErrorActive = false
-        state.error = nil
+        actionError = nil
+        readError = nil
+        publishError()
         do {
             try await client.stopConductorTurn(sessionId: sessionId)
         } catch is CancellationError {
             return
         } catch {
             if !Self.hasCode(error, "no_turn_in_progress") {
-                actionErrorActive = true
-                state.error = conductorErrorMessage(for: error)
+                actionError = conductorErrorMessage(for: error)
+                publishError()
                 return
             }
         }
@@ -327,15 +337,16 @@ public final class ChatThreadCore {
         guard case .decision(let id) = source, state.canContinue else {
             return
         }
-        actionErrorActive = false
-        state.error = nil
+        actionError = nil
+        readError = nil
+        publishError()
         do {
             _ = try await client.continueDecisionChat(id: id)
         } catch is CancellationError {
             return
         } catch {
-            actionErrorActive = true
-            state.error = conductorErrorMessage(for: error)
+            actionError = conductorErrorMessage(for: error)
+            publishError()
             return
         }
         await load()
@@ -358,9 +369,8 @@ public final class ChatThreadCore {
                 state.pendingText = nil
             }
         }
-        if !actionErrorActive {
-            state.error = nil
-        }
+        readError = nil
+        publishError()
         state.isLoading = false
         state.hasLoaded = true
         state.lastReadAt = now()
@@ -376,7 +386,8 @@ public final class ChatThreadCore {
         state.isReadOnly = false
         state.canContinue = false
         state.isPolling = false
-        state.error = nil
+        readError = nil
+        publishError()
         state.isLoading = false
         state.hasLoaded = true
         state.lastReadAt = now()
@@ -389,8 +400,8 @@ public final class ChatThreadCore {
             state.composerText = outgoing
         }
         if let error {
-            actionErrorActive = true
-            state.error = conductorErrorMessage(for: error)
+            actionError = conductorErrorMessage(for: error)
+            publishError()
         }
     }
 

@@ -6,17 +6,20 @@ public final class ConductorChatsCore {
         public var chats: [ConductorChatRef]
         public var isLoading: Bool
         public var hasLoaded: Bool
+        public var hasLoadedSuccessfully: Bool
         public var error: String?
 
         public init(
             chats: [ConductorChatRef] = [],
             isLoading: Bool = false,
             hasLoaded: Bool = false,
+            hasLoadedSuccessfully: Bool = false,
             error: String? = nil
         ) {
             self.chats = chats
             self.isLoading = isLoading
             self.hasLoaded = hasLoaded
+            self.hasLoadedSuccessfully = hasLoadedSuccessfully
             self.error = error
         }
 
@@ -60,6 +63,7 @@ public final class ConductorChatsCore {
             state.error = nil
             state.isLoading = false
             state.hasLoaded = true
+            state.hasLoadedSuccessfully = true
         } catch is CancellationError {
             guard generation == loadGeneration else {
                 return

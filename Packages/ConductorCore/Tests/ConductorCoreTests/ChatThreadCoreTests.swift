@@ -332,4 +332,26 @@ final class ChatThreadCoreTests: XCTestCase {
         await core.poll()
         XCTAssertEqual(core.state.error, stopError)
     }
+    @MainActor
+    func testReadErrorDoesNotReplaceActionErrorAndClearsOnSuccessfulRead() async throws {
+        let (core, _) = try makeCore(
+            .session(id: "S1"),
+            responses: [
+                jsonResponse(200, sessionJSON(turnInProgress: true)),
+                serverError(500, code: "boom", message: "stop failed"),
+                serverError(503, code: "down", message: "read failed"),
+                jsonResponse(200, sessionJSON(turnInProgress: true)),
+            ]
+        )
+        await core.load()
+        await core.stop()
+        let stopError = core.state.error
+        XCTAssertNotNil(stopError)
+
+        await core.poll()
+        XCTAssertEqual(core.state.error, stopError)
+
+        await core.poll()
+        XCTAssertEqual(core.state.error, stopError)
+    }
 }
