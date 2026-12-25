@@ -146,10 +146,10 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add `App/Chat/`: `ChatThreadModel` (wraps the core, drives the 3 s timer and wake), `ChatThreadView` and `MessageText` (Markdown, safe links) (D5, D12, D16)
-- [ ] 3.2 Add `App/Desk/`: `DeskModel`, `DeskListView` and `DecisionDetailView`, with the chat button opening `ChatThreadView` on a decision source (D14, D15)
-- [ ] 3.3 Add `App/Conductor/`: `ConductorChatsModel` and `ConductorChatsView` with the New chat dialog (D17, D10)
-- [ ] 3.4 In `RootTabView.swift`, put both tabs in `ServerGate` with models keyed by credentials, add the Desk badge, and remove `DeskPanel` and `ConductorPanel` (D2, D13, D14)
+- [x] 3.1 Add `App/Chat/`: `ChatThreadModel` (wraps the core, drives the 3 s timer and wake), `ChatThreadView` and `MessageText` (Markdown, safe links) (D5, D12, D16)
+- [x] 3.2 Add `App/Desk/`: `DeskModel`, `DeskListView` and `DecisionDetailView`, with the chat button opening `ChatThreadView` on a decision source (D14, D15)
+- [x] 3.3 Add `App/Conductor/`: `ConductorChatsModel` and `ConductorChatsView` with the New chat dialog (D17, D10)
+- [x] 3.4 In `RootTabView.swift`, put both tabs in `ServerGate` with models keyed by credentials, add the Desk badge, and remove `DeskPanel` and `ConductorPanel` (D2, D13, D14)
 
 ## 4. Verify
 

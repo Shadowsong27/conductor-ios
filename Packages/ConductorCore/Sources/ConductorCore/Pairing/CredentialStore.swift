@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ServerCredentials: Sendable, Equatable, Codable {
+public struct ServerCredentials: Sendable, Equatable, Hashable, Codable {
     public let serverURL: ServerURL
     public let token: String
 
