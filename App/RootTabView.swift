@@ -8,8 +8,8 @@ struct RootTabView: View {
     var body: some View {
         TabView {
             NavigationStack {
-                ServerGatedContent(showingSettings: $showingSettings) {
-                    TerminalsPanel()
+                ServerGate(showingSettings: $showingSettings) {
+                    SessionInboxView()
                 }
                 .navigationTitle("Terminals")
                 .toolbar { settingsToolbar }
@@ -19,8 +19,10 @@ struct RootTabView: View {
             }
 
             NavigationStack {
-                ServerGatedContent(showingSettings: $showingSettings) {
-                    DeskPanel()
+                ServerGate(showingSettings: $showingSettings) {
+                    PlaceholderList {
+                        DeskPanel()
+                    }
                 }
                 .navigationTitle("Desk")
                 .toolbar { settingsToolbar }
@@ -30,8 +32,10 @@ struct RootTabView: View {
             }
 
             NavigationStack {
-                ServerGatedContent(showingSettings: $showingSettings) {
-                    ConductorPanel()
+                ServerGate(showingSettings: $showingSettings) {
+                    PlaceholderList {
+                        ConductorPanel()
+                    }
                 }
                 .navigationTitle("Conductor")
                 .toolbar { settingsToolbar }
@@ -41,8 +45,10 @@ struct RootTabView: View {
             }
 
             NavigationStack {
-                ServerGatedContent(showingSettings: $showingSettings) {
-                    RunsPanel()
+                ServerGate(showingSettings: $showingSettings) {
+                    PlaceholderList {
+                        RunsPanel()
+                    }
                 }
                 .navigationTitle("Runs")
                 .toolbar { settingsToolbar }
@@ -71,7 +77,7 @@ struct RootTabView: View {
     }
 }
 
-struct ServerGatedContent<Content: View>: View {
+struct ServerGate<Content: View>: View {
     @EnvironmentObject private var session: AppSession
     @Binding var showingSettings: Bool
     private let content: () -> Content
@@ -107,28 +113,41 @@ struct ServerGatedContent<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background.ignoresSafeArea())
         } else {
-            List {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let error = session.refreshError {
-                        InlineErrorLine(text: error)
-                    }
-                    content()
-                    Text("The full view is not in this build.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.mutedForeground)
-                        .padding(.top, 4)
+            content()
+        }
+    }
+}
+
+struct PlaceholderList<Content: View>: View {
+    @EnvironmentObject private var session: AppSession
+    private let content: () -> Content
+
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        List {
+            VStack(alignment: .leading, spacing: 8) {
+                if let error = session.refreshError {
+                    InlineErrorLine(text: error)
                 }
-                .padding(.vertical, 8)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                content()
+                Text("The full view is not in this build.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.mutedForeground)
+                    .padding(.top, 4)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Theme.background.ignoresSafeArea())
-            .refreshable {
-                await session.refreshSummary()
-            }
+            .padding(.vertical, 8)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background.ignoresSafeArea())
+        .refreshable {
+            await session.refreshSummary()
         }
     }
 }
@@ -203,31 +222,6 @@ struct InlineErrorLine: View {
             .font(.footnote)
             .foregroundStyle(Theme.destructive)
             .frame(maxWidth: .infinity, alignment: alignment)
-    }
-}
-
-struct TerminalsPanel: View {
-    @EnvironmentObject private var session: AppSession
-
-    var body: some View {
-        let counts = session.summary?.counts
-        VStack(spacing: 8) {
-            MetricRow(
-                label: "Running",
-                value: countText(counts?.terminalsRunning),
-                valueColor: countColor(counts?.terminalsRunning)
-            )
-            MetricRow(
-                label: "Needs you",
-                value: countText(counts?.terminalsNeedsYou),
-                valueColor: countColor(counts?.terminalsNeedsYou, highlightWhenPositive: true)
-            )
-            MetricRow(
-                label: "Working",
-                value: countText(counts?.terminalsWorking),
-                valueColor: countColor(counts?.terminalsWorking)
-            )
-        }
     }
 }
 

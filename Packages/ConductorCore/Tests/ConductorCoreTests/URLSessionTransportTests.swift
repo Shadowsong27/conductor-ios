@@ -13,7 +13,7 @@ private enum LoopbackServerError: Error {
     case posix(operation: String, code: Int32)
 }
 
-private final class LoopbackRedirectServer: @unchecked Sendable {
+final class LoopbackRedirectServer: @unchecked Sendable {
     private let listenFD: Int32
     let port: UInt16
     let origin: String
@@ -70,10 +70,10 @@ private final class LoopbackRedirectServer: @unchecked Sendable {
         self.origin = "http://127.0.0.1:\(port)"
     }
 
-    func run() async -> Int {
+    func run(maxRequests: Int = 2) async -> Int {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: self.serve())
+                continuation.resume(returning: self.serve(maxRequests: maxRequests))
             }
         }
     }
@@ -86,10 +86,10 @@ private final class LoopbackRedirectServer: @unchecked Sendable {
 #endif
     }
 
-    private func serve() -> Int {
+    private func serve(maxRequests: Int) -> Int {
         defer { close(listenFD) }
         var requestCount = 0
-        while requestCount < 2 {
+        while requestCount < maxRequests {
             guard waitReadable(listenFD, timeoutMilliseconds: 1000) else {
                 break
             }
