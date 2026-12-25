@@ -77,6 +77,7 @@ struct NewSessionSheet: View {
                 }
             }
         }
+        .interactiveDismissDisabled(isStarting)
     }
 
     private func displayName(for preset: TerminalPreset) -> String {

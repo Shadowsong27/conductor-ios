@@ -294,6 +294,10 @@ public final class SessionInboxCore {
         await load()
     }
 
+    public func reportStopError(_ message: String) {
+        state.stopError = message
+    }
+
     public func dismissStopError() {
         state.stopError = nil
     }

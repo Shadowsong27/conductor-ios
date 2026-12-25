@@ -320,6 +320,23 @@ final class SessionInboxCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testReportStopErrorSurfacesAndClearsOnDismiss() throws {
+        let store = InMemoryCredentialStore(
+            credentials: try credentials(origin: "https://report-stop.example.test")
+        )
+        let core = SessionInboxCore(store: store, transport: ControlledTransport())
+
+        core.reportStopError("Server error 502: fixture reason.")
+        XCTAssertEqual(core.state.stopError, "Server error 502: fixture reason.")
+        XCTAssertNil(core.state.error)
+        XCTAssertTrue(core.state.sessions.isEmpty)
+
+        core.dismissStopError()
+        XCTAssertNil(core.state.stopError)
+        XCTAssertNil(core.state.error)
+    }
+
+    @MainActor
     func testCredentialChangeClearsStopError() async throws {
         let old = try credentials(origin: "https://old-stop.example.test", token: "old-token")
         let new = try credentials(origin: "https://new-stop.example.test", token: "new-token")

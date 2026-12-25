@@ -50,7 +50,9 @@ struct SessionInboxView: View {
             }
         }
         .navigationDestination(item: $activeRoute) { route in
-            TerminalScreen(route: route)
+            TerminalScreen(route: route) { message in
+                model.reportStopError(message)
+            }
         }
         .alert(
             "Stop \(pendingStop?.label ?? "")?",

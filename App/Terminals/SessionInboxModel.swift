@@ -36,6 +36,10 @@ final class SessionInboxModel: ObservableObject {
         await core.stop(id: id)
     }
 
+    func reportStopError(_ message: String) {
+        core.reportStopError(message)
+    }
+
     func dismissStopError() {
         core.dismissStopError()
     }

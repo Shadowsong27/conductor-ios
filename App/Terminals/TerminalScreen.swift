@@ -4,14 +4,19 @@ import ConductorCore
 @MainActor
 struct TerminalScreen: View {
     let route: TerminalRoute
+    let onStopFailure: (String) -> Void
     @StateObject private var model: TerminalScreenModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @State private var showingStopDialog = false
-    @State private var stopTask: Task<Void, Never>?
+    @State private var hasLeftScreen = false
 
-    init(route: TerminalRoute) {
+    init(
+        route: TerminalRoute,
+        onStopFailure: @escaping (String) -> Void = { _ in }
+    ) {
         self.route = route
+        self.onStopFailure = onStopFailure
         _model = StateObject(wrappedValue: TerminalScreenModel(route: route))
     }
 
@@ -56,7 +61,7 @@ struct TerminalScreen: View {
             }
         }
         .onDisappear {
-            stopTask?.cancel()
+            hasLeftScreen = true
             model.close()
         }
         .alert(
@@ -64,11 +69,14 @@ struct TerminalScreen: View {
             isPresented: $showingStopDialog
         ) {
             Button("Stop", role: .destructive) {
-                stopTask?.cancel()
-                stopTask = Task { @MainActor in
+                Task { @MainActor in
                     let stopped = await model.stop()
                     if stopped {
-                        dismiss()
+                        if !hasLeftScreen {
+                            dismiss()
+                        }
+                    } else if hasLeftScreen, let message = model.stopError {
+                        onStopFailure(message)
                     }
                 }
             }
