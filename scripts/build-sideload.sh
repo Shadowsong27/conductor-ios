@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Build ConductorMobile as an unsigned .ipa or a personal-team signed .ipa.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  ./scripts/build-sideload.sh
+      Build an unsigned iOS device app and write build/ConductorMobile-unsigned.ipa.
+
+  DEVELOPMENT_TEAM=<TEAM_ID> ./scripts/build-sideload.sh --signed
+      Build and export a signed .ipa at build/ConductorMobile-signed.ipa.
+      Set PRODUCT_BUNDLE_IDENTIFIER to override the neutral bundle identifier.
+      Set DEVICE_ID to also install the signed app on that device with devicectl.
+
+Options:
+  --signed    Require DEVELOPMENT_TEAM and produce a signed .ipa.
+  -h, --help  Show this help.
+EOF
+}
+
+SIGNED=0
+for arg in "$@"; do
+  case "$arg" in
+    --signed)
+      SIGNED=1
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "error: unknown argument '$arg'" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+# Check the team before looking for tools, so this holds on hosts without Xcode.
+if [[ "$SIGNED" -eq 1 && -z "${DEVELOPMENT_TEAM:-}" ]]; then
+  echo "error: --signed requires DEVELOPMENT_TEAM to be set in the environment" >&2
+  exit 1
+fi
+
+require_tool() {
+  local tool="$1"
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "error: required tool '$tool' was not found on PATH" >&2
+    exit 1
+  fi
+}
+
+require_tool xcodegen
+require_tool xcodebuild
+require_tool zip
+if [[ "$SIGNED" -eq 1 && -n "${DEVICE_ID:-}" ]]; then
+  require_tool xcrun
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$REPO_ROOT"
+
+BUILD_DIR="$REPO_ROOT/build"
+DERIVED_DATA="$BUILD_DIR/DerivedData"
+UNSIGNED_IPA="$BUILD_DIR/ConductorMobile-unsigned.ipa"
+SIGNED_IPA="$BUILD_DIR/ConductorMobile-signed.ipa"
+ARCHIVE_PATH="$BUILD_DIR/ConductorMobile.xcarchive"
+EXPORT_DIR="$BUILD_DIR/signed-export"
+EXPORT_OPTIONS="$BUILD_DIR/ExportOptions.plist"
+IPA_STAGING="$BUILD_DIR/ipa-staging"
+
+xcodegen generate
+
+XCODE_ARGS=(
+  -project ConductorMobile.xcodeproj
+  -scheme ConductorMobile
+  -configuration Release
+  -destination 'generic/platform=iOS'
+  -derivedDataPath "$DERIVED_DATA"
+  -skipPackagePluginValidation
+)
+
+if [[ -n "${PRODUCT_BUNDLE_IDENTIFIER:-}" ]]; then
+  XCODE_ARGS+=("PRODUCT_BUNDLE_IDENTIFIER=${PRODUCT_BUNDLE_IDENTIFIER}")
+fi
+if [[ -n "${DEVELOPMENT_TEAM:-}" ]]; then
+  XCODE_ARGS+=("DEVELOPMENT_TEAM=${DEVELOPMENT_TEAM}")
+fi
+
+if [[ "$SIGNED" -eq 0 ]]; then
+  xcodebuild "${XCODE_ARGS[@]}" \
+    CODE_SIGNING_ALLOWED=NO \
+    CODE_SIGNING_REQUIRED=NO \
+    build
+
+  APP_PATH="$DERIVED_DATA/Build/Products/Release-iphoneos/ConductorMobile.app"
+  if [[ ! -d "$APP_PATH" ]]; then
+    echo "error: build succeeded but $APP_PATH was not produced" >&2
+    exit 1
+  fi
+
+  rm -rf "$IPA_STAGING"
+  rm -f "$UNSIGNED_IPA"
+  mkdir -p "$IPA_STAGING/Payload"
+  cp -R "$APP_PATH" "$IPA_STAGING/Payload/"
+  (
+    cd "$IPA_STAGING"
+    zip -qry "$UNSIGNED_IPA" Payload
+  )
+  rm -rf "$IPA_STAGING"
+  echo "Wrote $UNSIGNED_IPA"
+else
+  rm -rf "$ARCHIVE_PATH" "$EXPORT_DIR"
+  rm -f "$SIGNED_IPA"
+
+  XCODE_ARGS+=("CODE_SIGN_STYLE=Automatic")
+  xcodebuild "${XCODE_ARGS[@]}" \
+    -archivePath "$ARCHIVE_PATH" \
+    -allowProvisioningUpdates \
+    archive
+
+  ARCHIVE_APP="$ARCHIVE_PATH/Products/Applications/ConductorMobile.app"
+  if [[ ! -d "$ARCHIVE_APP" ]]; then
+    echo "error: archive succeeded but $ARCHIVE_APP was not produced" >&2
+    exit 1
+  fi
+
+  cat > "$EXPORT_OPTIONS" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key>
+  <string>development</string>
+  <key>signingStyle</key>
+  <string>automatic</string>
+  <key>teamID</key>
+  <string>${DEVELOPMENT_TEAM}</string>
+  <key>compileBitcode</key>
+  <false/>
+  <key>stripSwiftSymbols</key>
+  <true/>
+  <key>destination</key>
+  <string>export</string>
+</dict>
+</plist>
+EOF
+
+  xcodebuild \
+    -exportArchive \
+    -archivePath "$ARCHIVE_PATH" \
+    -exportPath "$EXPORT_DIR" \
+    -exportOptionsPlist "$EXPORT_OPTIONS" \
+    -allowProvisioningUpdates
+
+  EXPORTED_IPA="$EXPORT_DIR/ConductorMobile.ipa"
+  if [[ ! -f "$EXPORTED_IPA" ]]; then
+    echo "error: export succeeded but $EXPORTED_IPA was not produced" >&2
+    exit 1
+  fi
+  cp "$EXPORTED_IPA" "$SIGNED_IPA"
+  echo "Wrote $SIGNED_IPA"
+
+  if [[ -n "${DEVICE_ID:-}" ]]; then
+    echo "Installing signed app on device $DEVICE_ID"
+    xcrun devicectl device install app --device "$DEVICE_ID" "$ARCHIVE_APP"
+  fi
+fi

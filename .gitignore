@@ -1,0 +1,7 @@
+*.xcodeproj
+Config/LocalSigning.xcconfig
+build/
+.build/
+DerivedData/
+.DS_Store
+App/Info.plist
