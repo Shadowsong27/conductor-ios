@@ -32,7 +32,7 @@ final class TerminalInputTests: XCTestCase {
             XCTAssertEqual(
                 TerminalInput.bytes(for: key, applicationCursor: true),
                 TerminalInput.bytes(for: key, applicationCursor: false),
-                "key \\(key) should ignore application cursor mode"
+                "key \(key) should ignore application cursor mode"
             )
         }
     }

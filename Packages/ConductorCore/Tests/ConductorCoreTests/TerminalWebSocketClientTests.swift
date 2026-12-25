@@ -418,7 +418,7 @@ final class TerminalWebSocketClientTests: XCTestCase {
             let opened = await harness.waitUntil {
                 harness.recorder.sockets.count == socketsBefore + 1
             }
-            XCTAssertTrue(opened, "expected a new socket after \\(delay)s")
+            XCTAssertTrue(opened, "expected a new socket after \(delay)s")
             XCTAssertEqual(harness.client.state.phase, .connecting)
         }
 
@@ -455,7 +455,7 @@ final class TerminalWebSocketClientTests: XCTestCase {
             let reconnected = await harness.waitUntil {
                 harness.recorder.sockets.count == 2
             }
-            XCTAssertTrue(reconnected, "mode \\(mode)")
+            XCTAssertTrue(reconnected, "mode \(mode)")
             let request = harness.recorder.requests[1]
             XCTAssertEqual(queryValue("observe", in: request), observe)
             XCTAssertEqual(queryValue("cols", in: request), cols)

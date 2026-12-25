@@ -66,6 +66,14 @@ public struct ConductorAPIClient: Sendable {
         return response.stopped
     }
 
+    public func stopTerminalOrGone(id: String) async throws {
+        do {
+            _ = try await stopTerminal(id: id)
+        } catch ConductorAPIError.server(let status, _, _) where status == 404 {
+            // A missing terminal is already stopped.
+        }
+    }
+
     public func sendTestNotification() async throws -> NotificationTestResult {
         let urlRequest = try makeRequest(method: "POST", path: "/api/v1/notifications/test")
         return try await perform(urlRequest, as: NotificationTestResult.self)

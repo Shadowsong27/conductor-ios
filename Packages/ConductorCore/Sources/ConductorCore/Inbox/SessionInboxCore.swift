@@ -190,16 +190,12 @@ public final class SessionInboxCore {
             transport: transport
         )
         do {
-            _ = try await client.stopTerminal(id: id)
+            try await client.stopTerminalOrGone(id: id)
         } catch is CancellationError {
             return
         } catch {
-            if case ConductorAPIError.server(let status, _, _) = error, status == 404 {
-                // The session is already gone; reload the lists below.
-            } else {
-                state.error = AppSessionCore.message(for: error)
-                return
-            }
+            state.error = AppSessionCore.message(for: error)
+            return
         }
         await load()
     }

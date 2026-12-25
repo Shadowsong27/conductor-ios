@@ -51,7 +51,7 @@ final class SessionInboxCoreTests: XCTestCase {
         TerminalRecord(
             id: "conductor-\(attachedClients)",
             tmuxSession: "conductor-\(attachedClients)",
-            label: "Conductor \\(attachedClients)",
+            label: "Conductor \(attachedClients)",
             preset: .claude,
             cwd: "/srv/fixture",
             worktreePath: nil,
@@ -274,7 +274,7 @@ final class SessionInboxCoreTests: XCTestCase {
         for (preset, label, cwd, expectedText) in invalidCases {
             do {
                 _ = try await core.create(preset: preset, label: label, cwd: cwd)
-                XCTFail("expected validation failure for label \\(label) and cwd \\(cwd)")
+                XCTFail("expected validation failure for label \(label) and cwd \(cwd)")
             } catch {
                 XCTAssertEqual(AppSessionCore.message(for: error), expectedText)
             }
