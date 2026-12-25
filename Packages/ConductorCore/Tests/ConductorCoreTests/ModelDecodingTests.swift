@@ -1,0 +1,242 @@
+import XCTest
+import ConductorCore
+
+final class ModelDecodingTests: XCTestCase {
+    private func decode<T: Decodable>(_ type: T.Type, from json: String) throws -> T {
+        try ConductorJSON.decoder().decode(type, from: Data(json.utf8))
+    }
+
+    func testDecodesFullMobileSummaryTerminalListAndExternalList() throws {
+        let summary = try decode(MobileSummary.self, from: Fixtures.mobileSummaryJSON)
+
+        XCTAssertEqual(summary.server.daemonVersion, "1.2.3-test")
+        XCTAssertTrue(summary.server.authRequired)
+        XCTAssertTrue(summary.server.chatEngineConnected)
+        XCTAssertEqual(summary.server.chatEngineName, "test-engine")
+
+        XCTAssertEqual(summary.counts.deskWaiting, 2)
+        XCTAssertEqual(summary.counts.runningRuns, 3)
+        XCTAssertEqual(summary.counts.terminalsRunning, 4)
+        XCTAssertEqual(summary.counts.terminalsNeedsYou, 1)
+        XCTAssertEqual(summary.counts.terminalsWorking, 2)
+
+        XCTAssertEqual(summary.deskPreview.count, 2)
+        let firstDecision = summary.deskPreview[0]
+        XCTAssertEqual(firstDecision.id, "decision-1")
+        XCTAssertEqual(firstDecision.kind, "approval")
+        XCTAssertEqual(firstDecision.cardKind, "review")
+        XCTAssertEqual(firstDecision.title, "Approve fixture decision")
+        XCTAssertEqual(firstDecision.epicKey, "FIX-1")
+        XCTAssertEqual(firstDecision.projectKey, "FIX")
+        XCTAssertEqual(firstDecision.score, 0.75, accuracy: 0.0001)
+        XCTAssertEqual(
+            firstDecision.oldestFiledAt,
+            ConductorJSON.parseDate("2026-01-02T03:04:05Z")
+        )
+        let secondDecision = summary.deskPreview[1]
+        XCTAssertEqual(secondDecision.id, "decision-2")
+        XCTAssertNil(secondDecision.epicKey)
+        XCTAssertNil(secondDecision.projectKey)
+        XCTAssertNil(secondDecision.oldestFiledAt)
+
+        XCTAssertEqual(summary.projects.count, 2)
+        XCTAssertEqual(summary.projects[0].id, "11111111-2222-3333-4444-555555555555")
+        XCTAssertEqual(summary.projects[0].key, "FIX")
+        XCTAssertEqual(summary.projects[0].title, "Fixture Project")
+        XCTAssertNil(summary.projects[1].key)
+
+        XCTAssertTrue(summary.capabilities.terminalObserve)
+        XCTAssertTrue(summary.capabilities.terminalReadyFrame)
+        XCTAssertTrue(summary.capabilities.terminalAgentState)
+
+        let terminalList = try decode(
+            [TerminalRecord].self,
+            from: "[\(Fixtures.terminalRecordJSON), \(Fixtures.terminalRecordWithNullsJSON)]"
+        )
+        XCTAssertEqual(terminalList.count, 2)
+        let full = terminalList[0]
+        XCTAssertEqual(full.id, "a1b2c3d4")
+        XCTAssertEqual(full.tmuxSession, "conductor-a1b2c3d4")
+        XCTAssertEqual(full.label, "Fixture terminal")
+        XCTAssertEqual(full.preset, .claude)
+        XCTAssertEqual(full.cwd, "/srv/fixture/project")
+        XCTAssertEqual(full.worktreePath, "/srv/fixture/worktrees/a1b2c3d4")
+        XCTAssertEqual(full.repoID, "11111111-2222-3333-4444-555555555555")
+        XCTAssertEqual(full.createdAt, ConductorJSON.parseDate("2026-01-02T03:04:05.123Z"))
+        XCTAssertFalse(full.external)
+        XCTAssertEqual(full.status, .running)
+        XCTAssertNil(full.exitStatus)
+        XCTAssertEqual(full.attachedClients, 2)
+        XCTAssertEqual(full.agentState, .working)
+        XCTAssertEqual(full.paneCommand, "claude")
+        XCTAssertEqual(full.lastActivityAt, ConductorJSON.parseDate("2026-01-02T03:05:06+00:00"))
+        XCTAssertNil(full.attentionReason)
+
+        let sparse = terminalList[1]
+        XCTAssertEqual(sparse.id, "deadbeef")
+        XCTAssertNil(sparse.label)
+        XCTAssertEqual(sparse.preset, .shell)
+        XCTAssertNil(sparse.worktreePath)
+        XCTAssertNil(sparse.repoID)
+        XCTAssertTrue(sparse.external)
+        XCTAssertEqual(sparse.status, .exited)
+        XCTAssertEqual(sparse.exitStatus, 0)
+        XCTAssertEqual(sparse.attachedClients, 0)
+        XCTAssertEqual(sparse.agentState, .unknown)
+        XCTAssertNil(sparse.paneCommand)
+        XCTAssertNil(sparse.lastActivityAt)
+        XCTAssertNil(sparse.attentionReason)
+
+        let sparseData = try ConductorJSON.encoder().encode(sparse)
+        let sparseObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: sparseData) as? [String: Any]
+        )
+        for key in ["label", "worktree_path", "repo_id"] {
+            XCTAssertTrue(sparseObject[key] is NSNull, "expected null for \(key)")
+        }
+        let roundTripped = try ConductorJSON.decoder().decode(TerminalRecord.self, from: sparseData)
+        XCTAssertEqual(roundTripped, sparse)
+
+        let fullData = try ConductorJSON.encoder().encode(full)
+        let fullObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: fullData) as? [String: Any]
+        )
+        XCTAssertTrue(fullObject["exit_status"] is NSNull, "expected null for exit_status")
+        let roundTrippedFull = try ConductorJSON.decoder().decode(TerminalRecord.self, from: fullData)
+        XCTAssertEqual(roundTrippedFull, full)
+
+        let externalList = try decode(
+            [ExternalTerminal].self,
+            from: "[\(Fixtures.externalTerminalJSON)]"
+        )
+        XCTAssertEqual(externalList.count, 1)
+        let external = externalList[0]
+        XCTAssertEqual(external.name, "fixture-external")
+        XCTAssertEqual(external.createdAt, ConductorJSON.parseDate("2026-01-02T03:04:05Z"))
+        XCTAssertEqual(external.windows, 3)
+        XCTAssertEqual(external.attachedClients, 1)
+        XCTAssertEqual(external.agentState, .needsYou)
+        XCTAssertEqual(external.paneCommand, "bash")
+        XCTAssertEqual(
+            external.lastActivityAt,
+            ConductorJSON.parseDate("2026-01-02T03:06:07.5Z")
+        )
+        XCTAssertEqual(external.attentionReason, .question)
+    }
+
+    func testDecodesTolerantTimestampsAndRejectsNonDates() throws {
+        struct DateBox: Decodable {
+            let date: Date
+        }
+        let reference = try XCTUnwrap(ConductorJSON.parseDate("2026-01-02T03:04:05Z"))
+        let forms: [(fraction: String, offsetSeconds: Double)] = [
+            ("", 0),
+            (".1", 0.1),
+            (".123456", 0.123456),
+        ]
+        for form in forms {
+            let zulu = try decode(
+                DateBox.self,
+                from: "{\"date\": \"2026-01-02T03:04:05\(form.fraction)Z\"}"
+            )
+            let offset = try decode(
+                DateBox.self,
+                from: "{\"date\": \"2026-01-02T03:04:05\(form.fraction)+00:00\"}"
+            )
+            XCTAssertLessThan(
+                abs(zulu.date.timeIntervalSince(offset.date)),
+                0.001,
+                "fraction \(form.fraction) differs between Z and +00:00"
+            )
+            XCTAssertLessThan(
+                abs(zulu.date.timeIntervalSince(reference) - form.offsetSeconds),
+                0.001,
+                "timestamp with fraction \(form.fraction) has the wrong instant"
+            )
+        }
+        XCTAssertThrowsError(try decode(DateBox.self, from: "{\"date\": \"not-a-date\"}"))
+    }
+
+    func testDecodesUnknownKeysPresetsReasonsAndAgentState() throws {
+        let json = """
+        {
+          "id": "cafebabe",
+          "tmux_session": "conductor-cafebabe",
+          "label": null,
+          "preset": "future_preset",
+          "cwd": "/srv/fixture/future",
+          "worktree_path": null,
+          "repo_id": null,
+          "created_at": "2026-01-02T03:04:05Z",
+          "external": false,
+          "status": "running",
+          "exit_status": null,
+          "attached_clients": 0,
+          "agent_state": "future_state",
+          "pane_command": null,
+          "last_activity_at": null,
+          "attention_reason": "future_reason",
+          "unexpected_key": {"nested": true}
+        }
+        """
+        let record = try decode(TerminalRecord.self, from: json)
+        XCTAssertEqual(record.id, "cafebabe")
+        XCTAssertEqual(record.preset, .unrecognized("future_preset"))
+        XCTAssertEqual(record.preset.rawValue, "future_preset")
+        XCTAssertEqual(record.attentionReason, .unrecognized("future_reason"))
+        XCTAssertEqual(record.attentionReason?.rawValue, "future_reason")
+        XCTAssertEqual(record.agentState, .unknown)
+    }
+
+    func testThrowsWhenTerminalRowMissesID() {
+        let json = """
+        {
+          "tmux_session": "conductor-cafebabe",
+          "label": null,
+          "preset": "claude",
+          "cwd": "/srv/fixture/future",
+          "worktree_path": null,
+          "repo_id": null,
+          "created_at": "2026-01-02T03:04:05Z",
+          "external": false,
+          "status": "running",
+          "exit_status": null,
+          "attached_clients": 0
+        }
+        """
+        XCTAssertThrowsError(try decode(TerminalRecord.self, from: json))
+    }
+
+    func testEncodesTerminalCreateRequestWithOnlySetSnakeCaseKeys() throws {
+        let presetOnly = TerminalCreateRequest(preset: .claude)
+        let presetData = try ConductorJSON.encoder().encode(presetOnly)
+        let presetObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: presetData) as? [String: Any]
+        )
+        XCTAssertEqual(Set(presetObject.keys), ["preset"])
+        XCTAssertEqual(presetObject["preset"] as? String, "claude")
+
+        let full = TerminalCreateRequest(
+            preset: .agy,
+            repoID: "11111111-2222-3333-4444-555555555555",
+            cwd: "/srv/fixture/project",
+            worktree: true,
+            bypassPermissions: true,
+            label: "Fixture label"
+        )
+        let fullData = try ConductorJSON.encoder().encode(full)
+        let fullObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: fullData) as? [String: Any]
+        )
+        XCTAssertEqual(
+            Set(fullObject.keys),
+            ["preset", "repo_id", "cwd", "worktree", "bypass_permissions", "label"]
+        )
+        XCTAssertEqual(fullObject["preset"] as? String, "agy")
+        XCTAssertEqual(fullObject["repo_id"] as? String, "11111111-2222-3333-4444-555555555555")
+        XCTAssertEqual(fullObject["cwd"] as? String, "/srv/fixture/project")
+        XCTAssertEqual(fullObject["worktree"] as? Bool, true)
+        XCTAssertEqual(fullObject["bypass_permissions"] as? Bool, true)
+        XCTAssertEqual(fullObject["label"] as? String, "Fixture label")
+    }
+}
