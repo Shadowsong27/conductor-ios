@@ -77,6 +77,7 @@ public final class ChatThreadCore {
         didSet {
             if state != oldValue {
                 onChange?(state)
+                syncPolling()
             }
         }
     }
@@ -87,6 +88,11 @@ public final class ChatThreadCore {
 
     private let client: ConductorAPIClient
     private let now: () -> Date
+    private let pollInterval: TimeInterval
+    private let sleep: @MainActor (TimeInterval) async -> Void
+    private var isActive = false
+    private var pollTask: Task<Void, Never>?
+    private var pollGeneration = 0
     private var readGeneration = 0
     private var pendingSendId: UUID?
     private var pendingSendText: String?
@@ -102,8 +108,14 @@ public final class ChatThreadCore {
     public init(
         source: Source,
         client: ConductorAPIClient,
-        now: @escaping () -> Date = { Date() }
+        now: @escaping () -> Date = { Date() },
+        pollInterval: TimeInterval = 3,
+        sleep: @escaping @MainActor (TimeInterval) async -> Void = { seconds in
+            try? await Task<Never, Never>.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        }
     ) {
+        self.pollInterval = pollInterval
+        self.sleep = sleep
         self.source = source
         self.client = client
         self.now = now
@@ -116,6 +128,67 @@ public final class ChatThreadCore {
 
     public var canSend: Bool {
         state.canSend
+    }
+
+    /// The screen appeared: load the chat and poll while a turn or queue is active.
+    public func activate() async {
+        isActive = true
+        await load()
+        syncPolling()
+    }
+
+    /// The screen went away or the app left the foreground: stop polling.
+    public func deactivate() {
+        isActive = false
+        stopPolling()
+    }
+
+    /// The app returned to the foreground: reload and resume polling if needed.
+    public func wake() async {
+        await activate()
+    }
+
+    private func syncPolling() {
+        if isActive && state.isPolling {
+            startPollingIfNeeded()
+        } else {
+            stopPolling()
+        }
+    }
+
+    private func startPollingIfNeeded() {
+        guard pollTask == nil else {
+            return
+        }
+        pollGeneration &+= 1
+        let generation = pollGeneration
+        pollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let interval = self?.pollInterval, let sleeper = self?.sleep else {
+                    return
+                }
+                await sleeper(interval)
+                guard !Task.isCancelled,
+                      let self,
+                      self.pollGeneration == generation,
+                      self.isActive,
+                      self.state.isPolling
+                else {
+                    break
+                }
+                await self.poll()
+            }
+            guard let self, self.pollGeneration == generation else {
+                return
+            }
+            self.pollTask = nil
+        }
+    }
+
+    private func stopPolling() {
+        pollGeneration &+= 1
+        pollTask?.cancel()
+        pollTask = nil
     }
 
     public func setComposerText(_ text: String) {

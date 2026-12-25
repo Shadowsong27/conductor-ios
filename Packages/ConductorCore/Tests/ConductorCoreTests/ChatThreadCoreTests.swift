@@ -381,4 +381,98 @@ final class ChatThreadCoreTests: XCTestCase {
         XCTAssertTrue(core.state.isPolling)
         XCTAssertEqual(core.state.pendingText, "hello")
     }
+
+    @MainActor
+    private final class SleepGate {
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        private(set) var sleeps = 0
+
+        func sleep(_ seconds: TimeInterval) async {
+            sleeps += 1
+            await withCheckedContinuation { waiters.append($0) }
+        }
+
+        func waitForSleeps(_ count: Int) async {
+            while sleeps < count { await Task.yield() }
+        }
+
+        func tick() async {
+            while waiters.isEmpty { await Task.yield() }
+            waiters.removeFirst().resume()
+        }
+
+        func releaseAll() {
+            let pending = waiters
+            waiters = []
+            pending.forEach { $0.resume() }
+        }
+    }
+
+    @MainActor
+    private func makePollingCore(
+        gate: SleepGate,
+        responses: [HTTPResponse]
+    ) throws -> (ChatThreadCore, StubTransport) {
+        let transport = StubTransport(httpResponses: responses)
+        let core = ChatThreadCore(
+            source: .session(id: "S1"),
+            client: try testClient(transport: transport),
+            sleep: { await gate.sleep($0) }
+        )
+        return (core, transport)
+    }
+
+    @MainActor
+    func testActivatePollsUntilTurnEndsThenStops() async throws {
+        let gate = SleepGate()
+        let (core, transport) = try makePollingCore(gate: gate, responses: [
+            jsonResponse(200, sessionJSON(turnInProgress: true)),
+            jsonResponse(200, sessionJSON(turnInProgress: true)),
+            jsonResponse(200, sessionJSON(turnInProgress: false)),
+        ])
+        await core.activate()
+        XCTAssertTrue(core.state.isPolling)
+        XCTAssertEqual(transport.requests.count, 1)
+
+        await gate.tick()
+        while transport.requests.count < 2 { await Task.yield() }
+        XCTAssertTrue(core.state.isPolling)
+
+        await gate.tick()
+        while transport.requests.count < 3 { await Task.yield() }
+        while core.state.isPolling { await Task.yield() }
+        XCTAssertFalse(core.state.isPolling)
+
+        let sleepsAfterStop = gate.sleeps
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(gate.sleeps, sleepsAfterStop)
+        XCTAssertEqual(transport.requests.count, 3)
+        gate.releaseAll()
+    }
+
+    @MainActor
+    func testDeactivateStopsPollingAndWakeRestartsIt() async throws {
+        let gate = SleepGate()
+        let (core, transport) = try makePollingCore(gate: gate, responses: [
+            jsonResponse(200, sessionJSON(turnInProgress: true)),
+            jsonResponse(200, sessionJSON(turnInProgress: true)),
+            jsonResponse(200, sessionJSON(turnInProgress: true)),
+        ])
+        await core.activate()
+        await gate.waitForSleeps(1)
+
+        core.deactivate()
+        await gate.tick()
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(transport.requests.count, 1, "deactivated chat must not poll")
+
+        await core.wake()
+        XCTAssertEqual(transport.requests.count, 2)
+        await gate.waitForSleeps(2)
+        await gate.tick()
+        while transport.requests.count < 3 { await Task.yield() }
+        XCTAssertEqual(transport.requests.count, 3)
+        core.deactivate()
+        gate.releaseAll()
+    }
 }
