@@ -94,7 +94,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `Desk/DeskCore.swift`: load, drafts, answer body, seeded-pick clearing, answer outcomes and the summary-refresh callback (D1, D2, D8, D9, D11)
+- [x] 2.1 Add `Desk/DeskCore.swift`: load, drafts, answer body, seeded-pick clearing, answer outcomes and the summary-refresh callback (D1, D2, D8, D9, D11)
 <!-- opsx:tdd:2.1:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter DeskCoreTests
   - **Expected Output**: Exit 0
@@ -108,7 +108,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC6: answer() with stub 409 group_answered or 404 unknown_decision → decision removed, notice 'Already answered.'; with 409 option_required → decision kept, draft kept, error is the server message
     - TC7: a second answer() while the first is in flight (ControlledTransport) → only one request recorded
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Add `Chat/ChatThreadCore.swift`: both sources, read, optimistic send, `send_id` reuse, queue, poll schedule through an injected clock, stop, continue, closed and answered states (D5, D6, D7, D11)
+- [x] 2.2 Add `Chat/ChatThreadCore.swift`: both sources, read, optimistic send, `send_id` reuse, queue, poll schedule through an injected clock, stop, continue, closed and answered states (D5, D6, D7, D11)
 <!-- opsx:tdd:2.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ChatThreadCoreTests
   - **Expected Output**: Exit 0
@@ -125,7 +125,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC9: stop() with stub 409 no_turn_in_progress → no error; reload request recorded
     - TC10: a failed poll read → transcript kept, error set, polling continues on the next tick
 <!-- opsx:tdd:2.2:end -->
-- [ ] 2.3 Add `Chat/ConductorChatsCore.swift`: load and new main chat with the open-main check (D10)
+- [x] 2.3 Add `Chat/ConductorChatsCore.swift`: load and new main chat with the open-main check (D10)
 <!-- opsx:tdd:2.3:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ConductorChatsCoreTests
   - **Expected Output**: Exit 0
