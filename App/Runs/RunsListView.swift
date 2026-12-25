@@ -85,6 +85,12 @@ struct RunsListView: View {
             poller?.setVisible(false)
             poller?.setVisible(true)
         }
+        .onChange(of: session.runsWindow) { _, _ in
+            reloadAfterChange()
+        }
+        .onChange(of: model.credentialsRevision) { _, _ in
+            reloadAfterChange()
+        }
         .confirmationDialog(
             pendingAction?.title ?? "",
             isPresented: Binding(
@@ -217,7 +223,10 @@ struct RunsListView: View {
     }
 
     private var serviceHealthRow: some View {
-        let summary = Self.serviceHealthSummary(model.serviceHealth)
+        let summary = Self.serviceHealthSummary(
+            model.serviceHealth,
+            loaded: model.serviceHealthLoaded
+        )
         return VStack(alignment: .leading, spacing: 8) {
             Button {
                 healthExpanded.toggle()
@@ -313,6 +322,15 @@ struct RunsListView: View {
         .listRowSeparator(.hidden)
     }
 
+    private func reloadAfterChange() {
+        guard isVisible else {
+            return
+        }
+        Task { @MainActor in
+            await model.reload()
+        }
+    }
+
     private func ensurePoller() {
         guard poller == nil else {
             return
@@ -370,8 +388,12 @@ struct RunsListView: View {
     }
 
     private static func serviceHealthSummary(
-        _ entries: [ServiceHealthEntry]
+        _ entries: [ServiceHealthEntry],
+        loaded: Bool
     ) -> (text: String, color: Color) {
+        guard loaded else {
+            return ("Service health unknown", Theme.mutedForeground)
+        }
         if let offline = entries.first(where: { $0.status == .offline }) {
             return ("\(serviceLabel(offline)) offline", Theme.destructive)
         }

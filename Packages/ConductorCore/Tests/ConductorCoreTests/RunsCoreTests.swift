@@ -174,6 +174,8 @@ final class RunsCoreTests: XCTestCase {
         XCTAssertEqual(core.state.pausedReason, "maintenance window")
         XCTAssertEqual(core.state.serviceHealth.count, 5)
         XCTAssertEqual(core.state.serviceHealth.first?.status, .ok)
+        XCTAssertTrue(core.state.serviceHealthLoaded)
+        XCTAssertEqual(core.state.credentialsRevision, 0)
         XCTAssertNil(core.state.error)
         XCTAssertTrue(core.state.hasLoaded)
         XCTAssertFalse(core.state.isLoading)
@@ -204,6 +206,7 @@ final class RunsCoreTests: XCTestCase {
         XCTAssertEqual(core.state.running.map(\.issueIdentifier), ["HARN-1"])
         XCTAssertTrue(core.state.paused)
         XCTAssertEqual(core.state.serviceHealth.count, 5)
+        XCTAssertTrue(core.state.serviceHealthLoaded)
 
         let secondRuns = runsDocumentJSON([
             runJSON(
@@ -226,6 +229,7 @@ final class RunsCoreTests: XCTestCase {
         XCTAssertTrue(core.state.paused)
         XCTAssertEqual(core.state.pausedReason, "maintenance window")
         XCTAssertEqual(core.state.serviceHealth.count, 5)
+        XCTAssertTrue(core.state.serviceHealthLoaded)
         XCTAssertEqual(core.state.error, expectedError)
 
         let clearedState = "{\"paused\": false, \"service_health\": []}"
@@ -240,7 +244,71 @@ final class RunsCoreTests: XCTestCase {
         XCTAssertFalse(core.state.paused)
         XCTAssertNil(core.state.pausedReason)
         XCTAssertTrue(core.state.serviceHealth.isEmpty)
+        XCTAssertTrue(core.state.serviceHealthLoaded)
         XCTAssertEqual(core.state.error, expectedError)
+    }
+
+    @MainActor
+    func testFailedStateFetchLeavesServiceHealthUnread() async throws {
+        let store = InMemoryCredentialStore(
+            credentials: try credentials(origin: "https://state-unread.example.test")
+        )
+        let transport = ControlledTransport()
+        let core = RunsCore(store: store, transport: transport)
+
+        let count = await reload(
+            core: core,
+            transport: transport,
+            from: 0,
+            runs: .success((200, Fixtures.runsDocumentJSON)),
+            state: .failure(URLError(.notConnectedToInternet))
+        )
+        XCTAssertFalse(core.state.serviceHealthLoaded)
+        XCTAssertTrue(core.state.serviceHealth.isEmpty)
+        XCTAssertEqual(
+            core.state.error,
+            AppSessionCore.message(for: ConductorAPIError.transport(.notConnectedToInternet))
+        )
+
+        _ = await reload(
+            core: core,
+            transport: transport,
+            from: count,
+            runs: .success((200, Fixtures.runsDocumentJSON)),
+            state: .success((200, Fixtures.daemonStateJSON))
+        )
+        XCTAssertTrue(core.state.serviceHealthLoaded)
+        XCTAssertEqual(core.state.serviceHealth.count, 5)
+        XCTAssertNil(core.state.error)
+    }
+
+    @MainActor
+    func testCredentialsChangedBumpsRevisionOnlyWhenCredentialsChange() async throws {
+        let old = try credentials(origin: "https://revision-old.example.test")
+        let new = try credentials(origin: "https://revision-new.example.test", token: "new-token")
+        let third = try credentials(origin: "https://revision-third.example.test", token: "third-token")
+        let store = InMemoryCredentialStore(credentials: old)
+        let transport = ControlledTransport()
+        let core = RunsCore(store: store, transport: transport)
+
+        core.credentialsChanged()
+        XCTAssertEqual(core.state.credentialsRevision, 0)
+
+        try store.save(new)
+        core.credentialsChanged()
+        XCTAssertEqual(core.state.credentialsRevision, 1)
+        XCTAssertEqual(core.state.credentials, new)
+        XCTAssertFalse(core.state.hasLoaded)
+        XCTAssertFalse(core.state.serviceHealthLoaded)
+
+        core.credentialsChanged()
+        XCTAssertEqual(core.state.credentialsRevision, 1)
+
+        try store.save(third)
+        _ = await reload(core: core, transport: transport, from: 0)
+        XCTAssertEqual(core.state.credentialsRevision, 2)
+        XCTAssertEqual(core.state.credentials, third)
+        XCTAssertTrue(core.state.serviceHealthLoaded)
     }
 
     @MainActor
@@ -283,12 +351,14 @@ final class RunsCoreTests: XCTestCase {
         await task.value
 
         XCTAssertEqual(core.state.credentials, new)
+        XCTAssertEqual(core.state.credentialsRevision, 1)
         XCTAssertTrue(core.state.needsYou.isEmpty)
         XCTAssertTrue(core.state.running.isEmpty)
         XCTAssertTrue(core.state.recent.isEmpty)
         XCTAssertNil(core.state.error)
         XCTAssertFalse(core.state.paused)
         XCTAssertTrue(core.state.serviceHealth.isEmpty)
+        XCTAssertFalse(core.state.serviceHealthLoaded)
     }
 
     @MainActor

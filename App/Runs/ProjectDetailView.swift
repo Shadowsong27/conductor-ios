@@ -12,16 +12,20 @@ struct ProjectDetailView: View {
         model.epics[project.id]
     }
 
+    private var epicError: String? {
+        model.epicErrors[project.id]
+    }
+
     var body: some View {
         List {
-            if let error = model.error {
+            if let error = epicError {
                 InlineErrorLine(text: error)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
             if let list = epicList {
-                if list.open.isEmpty && list.closed.isEmpty && model.error == nil {
+                if list.open.isEmpty && list.closed.isEmpty && epicError == nil {
                     emptyStateRow
                 }
                 if !list.open.isEmpty {
@@ -44,7 +48,7 @@ struct ProjectDetailView: View {
                         closedHeader(count: list.closed.count)
                     }
                 }
-            } else if model.error == nil {
+            } else if epicError == nil {
                 ProgressView()
                     .frame(maxWidth: .infinity, minHeight: 120)
                     .listRowBackground(Color.clear)

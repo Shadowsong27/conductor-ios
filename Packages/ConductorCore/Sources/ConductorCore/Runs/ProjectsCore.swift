@@ -16,6 +16,7 @@ public final class ProjectsCore {
         public var credentials: ServerCredentials?
         public var projects: [TrackerItem]
         public var epics: [String: EpicList]
+        public var epicErrors: [String: String]
         public var error: String?
         public var isLoadingProjects: Bool
         public var hasLoadedProjects: Bool
@@ -25,6 +26,7 @@ public final class ProjectsCore {
             credentials: ServerCredentials? = nil,
             projects: [TrackerItem] = [],
             epics: [String: EpicList] = [:],
+            epicErrors: [String: String] = [:],
             error: String? = nil,
             isLoadingProjects: Bool = false,
             hasLoadedProjects: Bool = false,
@@ -33,6 +35,7 @@ public final class ProjectsCore {
             self.credentials = credentials
             self.projects = projects
             self.epics = epics
+            self.epicErrors = epicErrors
             self.error = error
             self.isLoadingProjects = isLoadingProjects
             self.hasLoadedProjects = hasLoadedProjects
@@ -93,6 +96,7 @@ public final class ProjectsCore {
             projectsGeneration &+= 1
             state.projects = []
             state.epics = [:]
+            state.epicErrors = [:]
             state.error = nil
             state.isLoadingProjects = false
             state.hasLoadedProjects = true
@@ -139,6 +143,7 @@ public final class ProjectsCore {
                 projectsGeneration &+= 1
                 state.projects = []
                 state.epics = [:]
+                state.epicErrors = [:]
                 state.error = nil
                 state.isLoadingProjects = false
                 state.hasLoadedProjects = false
@@ -153,7 +158,8 @@ public final class ProjectsCore {
         case .failure(let message):
             state.error = message
         case .cancelled:
-            break
+            state.isLoadingProjects = false
+            return
         }
         state.isLoadingProjects = false
         state.hasLoadedProjects = true
@@ -164,7 +170,7 @@ public final class ProjectsCore {
         do {
             loadedCredentials = try store.load()
         } catch {
-            state.error = AppSessionCore.loadErrorMessage(for: error)
+            state.epicErrors[projectID] = AppSessionCore.loadErrorMessage(for: error)
             return
         }
 
@@ -172,6 +178,7 @@ public final class ProjectsCore {
 
         guard let usedCredentials = loadedCredentials else {
             state.epics = [:]
+            state.epicErrors = [:]
             state.error = nil
             return
         }
@@ -202,7 +209,7 @@ public final class ProjectsCore {
                 return
             }
             state.loadingEpics.remove(projectID)
-            state.error = AppSessionCore.loadErrorMessage(for: error)
+            state.epicErrors[projectID] = AppSessionCore.loadErrorMessage(for: error)
             return
         }
 
@@ -214,6 +221,7 @@ public final class ProjectsCore {
                 applyCredentials(currentCredentials)
                 epicGenerations[projectID] = generation &+ 1
                 state.epics = [:]
+                state.epicErrors = [:]
                 state.loadingEpics = []
                 state.error = nil
                 state.hasLoadedProjects = false
@@ -226,9 +234,9 @@ public final class ProjectsCore {
         switch result {
         case .success(let list):
             state.epics[projectID] = Self.splitEpics(list.items)
-            state.error = nil
+            state.epicErrors[projectID] = nil
         case .failure(let message):
-            state.error = message
+            state.epicErrors[projectID] = message
         case .cancelled:
             break
         }
@@ -249,6 +257,7 @@ public final class ProjectsCore {
         state.credentials = loaded
         state.projects = []
         state.epics = [:]
+        state.epicErrors = [:]
         state.error = nil
         state.isLoadingProjects = false
         state.hasLoadedProjects = false
@@ -264,6 +273,7 @@ public final class ProjectsCore {
         state.credentials = loadedCredentials
         state.projects = []
         state.epics = [:]
+        state.epicErrors = [:]
         state.error = nil
         state.loadingEpics = []
     }

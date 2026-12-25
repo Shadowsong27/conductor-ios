@@ -10,12 +10,14 @@ public final class RunsCore {
         public var paused: Bool
         public var pausedReason: String?
         public var serviceHealth: [ServiceHealthEntry]
+        public var serviceHealthLoaded: Bool
         public var error: String?
         public var isLoading: Bool
         public var hasLoaded: Bool
         public var actionMessage: String?
         public var actionIsError: Bool
         public var actionInFlight: Set<String>
+        public var credentialsRevision: Int
 
         public init(
             credentials: ServerCredentials? = nil,
@@ -25,12 +27,14 @@ public final class RunsCore {
             paused: Bool = false,
             pausedReason: String? = nil,
             serviceHealth: [ServiceHealthEntry] = [],
+            serviceHealthLoaded: Bool = false,
             error: String? = nil,
             isLoading: Bool = false,
             hasLoaded: Bool = false,
             actionMessage: String? = nil,
             actionIsError: Bool = false,
-            actionInFlight: Set<String> = []
+            actionInFlight: Set<String> = [],
+            credentialsRevision: Int = 0
         ) {
             self.credentials = credentials
             self.needsYou = needsYou
@@ -39,12 +43,14 @@ public final class RunsCore {
             self.paused = paused
             self.pausedReason = pausedReason
             self.serviceHealth = serviceHealth
+            self.serviceHealthLoaded = serviceHealthLoaded
             self.error = error
             self.isLoading = isLoading
             self.hasLoaded = hasLoaded
             self.actionMessage = actionMessage
             self.actionIsError = actionIsError
             self.actionInFlight = actionInFlight
+            self.credentialsRevision = credentialsRevision
         }
     }
 
@@ -110,6 +116,7 @@ public final class RunsCore {
             refreshGeneration &+= 1
             clearRuns()
             state.credentials = loadedCredentials
+            state.credentialsRevision &+= 1
             state.error = nil
             state.actionInFlight = []
         }
@@ -160,6 +167,7 @@ public final class RunsCore {
                 refreshGeneration &+= 1
                 clearRuns()
                 state.credentials = currentCredentials
+                state.credentialsRevision &+= 1
                 state.error = nil
                 state.isLoading = false
                 state.hasLoaded = true
@@ -191,6 +199,7 @@ public final class RunsCore {
             state.paused = summary.paused
             state.pausedReason = summary.pausedReason
             state.serviceHealth = summary.serviceHealth
+            state.serviceHealthLoaded = true
         case .failure(let message):
             if failureMessage == nil {
                 failureMessage = message
@@ -237,6 +246,7 @@ public final class RunsCore {
         refreshGeneration &+= 1
         clearRuns()
         state.credentials = loaded
+        state.credentialsRevision &+= 1
         state.error = nil
         state.actionMessage = nil
         state.actionIsError = false
@@ -311,6 +321,7 @@ public final class RunsCore {
         state.paused = false
         state.pausedReason = nil
         state.serviceHealth = []
+        state.serviceHealthLoaded = false
     }
 
     private func apply(runs: [RunRow]) {

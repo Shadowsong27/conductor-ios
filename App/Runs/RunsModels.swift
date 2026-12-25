@@ -10,12 +10,14 @@ final class RunsModel: ObservableObject {
     @Published private(set) var paused = false
     @Published private(set) var pausedReason: String? = nil
     @Published private(set) var serviceHealth: [ServiceHealthEntry] = []
+    @Published private(set) var serviceHealthLoaded = false
     @Published private(set) var error: String? = nil
     @Published private(set) var isLoading = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var actionMessage: String? = nil
     @Published private(set) var actionIsError = false
     @Published private(set) var actionInFlight: Set<String> = []
+    @Published private(set) var credentialsRevision = 0
 
     private let core: RunsCore
 
@@ -59,12 +61,14 @@ final class RunsModel: ObservableObject {
         paused = state.paused
         pausedReason = state.pausedReason
         serviceHealth = state.serviceHealth
+        serviceHealthLoaded = state.serviceHealthLoaded
         error = state.error
         isLoading = state.isLoading
         hasLoaded = state.hasLoaded
         actionMessage = state.actionMessage
         actionIsError = state.actionIsError
         actionInFlight = state.actionInFlight
+        credentialsRevision = state.credentialsRevision
     }
 }
 
@@ -72,6 +76,7 @@ final class RunsModel: ObservableObject {
 final class ProjectsModel: ObservableObject {
     @Published private(set) var projects: [TrackerItem] = []
     @Published private(set) var epics: [String: ProjectsCore.EpicList] = [:]
+    @Published private(set) var epicErrors: [String: String] = [:]
     @Published private(set) var error: String? = nil
     @Published private(set) var isLoadingProjects = false
     @Published private(set) var hasLoadedProjects = false
@@ -106,6 +111,7 @@ final class ProjectsModel: ObservableObject {
     private func apply(_ state: ProjectsCore.State) {
         projects = state.projects
         epics = state.epics
+        epicErrors = state.epicErrors
         error = state.error
         isLoadingProjects = state.isLoadingProjects
         hasLoadedProjects = state.hasLoadedProjects

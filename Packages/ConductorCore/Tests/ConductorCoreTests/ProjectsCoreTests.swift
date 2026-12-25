@@ -113,10 +113,91 @@ final class ProjectsCoreTests: XCTestCase {
         XCTAssertEqual(kept.open.map(\.id), ["e1", "e3"])
         XCTAssertEqual(kept.closed.map(\.id), ["e2", "e4"])
         XCTAssertEqual(
-            core.state.error,
+            core.state.epicErrors["proj-1"],
             AppSessionCore.message(for: ConductorAPIError.transport(.notConnectedToInternet))
         )
+        XCTAssertNil(core.state.error)
         XCTAssertFalse(core.state.loadingEpics.contains("proj-1"))
+    }
+
+    @MainActor
+    func testCancelledProjectsLoadKeepsHasLoadedFalse() async throws {
+        let store = InMemoryCredentialStore(
+            credentials: try credentials(origin: "https://projects-cancel.example.test")
+        )
+        let transport = ControlledTransport()
+        let core = ProjectsCore(store: store, transport: transport)
+
+        let task = Task { await core.reloadProjects() }
+        let requests = await transport.waitForRequestCount(1)
+        XCTAssertEqual(requests[0].url?.path, "/api/tracker/v1/projects")
+        XCTAssertTrue(core.state.isLoadingProjects)
+        XCTAssertTrue(transport.fail(at: 0, with: CancellationError()))
+        await task.value
+
+        XCTAssertFalse(core.state.hasLoadedProjects)
+        XCTAssertFalse(core.state.isLoadingProjects)
+        XCTAssertNil(core.state.error)
+    }
+
+    @MainActor
+    func testEpicFailureIsIsolatedPerProject() async throws {
+        let store = InMemoryCredentialStore(
+            credentials: try credentials(origin: "https://epic-errors.example.test")
+        )
+        let transport = ControlledTransport()
+        let core = ProjectsCore(store: store, transport: transport)
+
+        let bItems = itemsJSON([
+            epicJSON(id: "eb1", key: "B-1", title: "B open", rank: 1, status: "running"),
+        ])
+        let bTask = Task { await core.loadEpics(projectID: "proj-b") }
+        let bRequests = await transport.waitForRequestCount(1)
+        XCTAssertEqual(bRequests[0].url?.path, "/api/tracker/v1/projects/proj-b/items")
+        XCTAssertTrue(transport.respondJSON(at: 0, bItems))
+        await bTask.value
+
+        XCTAssertEqual(core.state.epics["proj-b"]?.open.map(\.id), ["eb1"])
+        XCTAssertNil(core.state.epicErrors["proj-b"])
+
+        let aTask = Task { await core.loadEpics(projectID: "proj-a") }
+        let aRequests = await transport.waitForRequestCount(2)
+        XCTAssertEqual(aRequests[1].url?.path, "/api/tracker/v1/projects/proj-a/items")
+        XCTAssertTrue(transport.fail(at: 1, with: URLError(.notConnectedToInternet)))
+        await aTask.value
+
+        XCTAssertNil(core.state.error)
+        XCTAssertEqual(
+            core.state.epicErrors["proj-a"],
+            AppSessionCore.message(for: ConductorAPIError.transport(.notConnectedToInternet))
+        )
+        XCTAssertNil(core.state.epicErrors["proj-b"])
+        XCTAssertEqual(core.state.epics["proj-b"]?.open.map(\.id), ["eb1"])
+        XCTAssertNil(core.state.epics["proj-a"])
+
+        let aItems = itemsJSON([
+            epicJSON(id: "ea1", key: "A-1", title: "A open", rank: 1, status: "running"),
+        ])
+        let aRetry = Task { await core.loadEpics(projectID: "proj-a") }
+        let retryRequests = await transport.waitForRequestCount(3)
+        XCTAssertEqual(retryRequests[2].url?.path, "/api/tracker/v1/projects/proj-a/items")
+        XCTAssertTrue(transport.respondJSON(at: 2, aItems))
+        await aRetry.value
+
+        XCTAssertEqual(core.state.epics["proj-a"]?.open.map(\.id), ["ea1"])
+        XCTAssertNil(core.state.epicErrors["proj-a"])
+        XCTAssertNil(core.state.error)
+
+        let failingAgain = Task { await core.loadEpics(projectID: "proj-a") }
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(transport.fail(at: 3, with: URLError(.notConnectedToInternet)))
+        await failingAgain.value
+        XCTAssertNotNil(core.state.epicErrors["proj-a"])
+
+        try store.save(credentials(origin: "https://epic-errors-new.example.test", token: "new"))
+        core.credentialsChanged()
+        XCTAssertTrue(core.state.epicErrors.isEmpty)
+        XCTAssertTrue(core.state.epics.isEmpty)
     }
 
     @MainActor
