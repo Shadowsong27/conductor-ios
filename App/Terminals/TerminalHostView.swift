@@ -4,6 +4,28 @@ import SwiftTerm
 import ConductorCore
 
 final class ConductorTerminalView: TerminalView {
+    var onContentOffsetChanged: (() -> Void)?
+    private var hasFinishedInit = false
+
+    override init(frame: CGRect, font: UIFont?) {
+        super.init(frame: frame, font: font)
+        hasFinishedInit = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        hasFinishedInit = true
+    }
+
+    override var contentOffset: CGPoint {
+        didSet {
+            guard hasFinishedInit else {
+                return
+            }
+            onContentOffsetChanged?()
+        }
+    }
+
     override func send(source: Terminal, data: ArraySlice<UInt8>) {
         // The emulator's own replies are dropped because tmux already answers queries.
     }
@@ -66,6 +88,9 @@ final class TerminalHostController: NSObject, @preconcurrency TerminalViewDelega
         panScrollView.addSubview(terminalView)
 
         view.terminalDelegate = self
+        view.onContentOffsetChanged = { [weak self] in
+            self?.refreshScrollState()
+        }
         view.allowMouseReporting = false
         view.inputAccessoryView = nil
         view.changeScrollback(5000)
@@ -186,7 +211,9 @@ final class TerminalHostController: NSObject, @preconcurrency TerminalViewDelega
             return
         }
         lastReportedScrolledUp = isUp
-        onScrolled?(isUp)
+        DispatchQueue.main.async { [weak self] in
+            self?.onScrolled?(isUp)
+        }
     }
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {

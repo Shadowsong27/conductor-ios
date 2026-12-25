@@ -48,7 +48,7 @@ struct TerminalKeybar: View {
                     keyLabel(title: "Prompt", primary: false)
                 }
                 .buttonStyle(.plain)
-                .disabled(!model.isLive)
+                .disabled(!model.isLive && !isComposerOpen)
                 .accessibilityLabel("Prompt")
                 keyButton(
                     title: "↵",
@@ -211,17 +211,19 @@ struct TerminalKeybar: View {
     }
 
     private func toggleComposer() {
+        if isComposerOpen {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            isComposerOpen = false
+            isComposerFocused = false
+            return
+        }
         guard model.isLive else {
             return
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        isComposerOpen.toggle()
-        if isComposerOpen {
-            DispatchQueue.main.async {
-                isComposerFocused = true
-            }
-        } else {
-            isComposerFocused = false
+        isComposerOpen = true
+        DispatchQueue.main.async {
+            isComposerFocused = true
         }
     }
 }

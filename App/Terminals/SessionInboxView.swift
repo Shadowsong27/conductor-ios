@@ -10,7 +10,6 @@ struct SessionInboxView: View {
     @State private var showingNewSession = false
     @State private var pendingStop: InboxSession?
     @State private var activeRoute: TerminalRoute?
-    @State private var showingTerminal = false
 
     var body: some View {
         Group {
@@ -50,10 +49,8 @@ struct SessionInboxView: View {
                 open(record: record)
             }
         }
-        .navigationDestination(isPresented: $showingTerminal) {
-            if let activeRoute {
-                TerminalScreen(route: activeRoute)
-            }
+        .navigationDestination(item: $activeRoute) { route in
+            TerminalScreen(route: route)
         }
         .alert(
             "Stop \(pendingStop?.label ?? "")?",
@@ -132,7 +129,9 @@ struct SessionInboxView: View {
         Button {
             open(session: session)
         } label: {
-            SessionInboxRow(session: session)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                SessionInboxRow(session: session, now: context.date)
+            }
         }
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -166,7 +165,6 @@ struct SessionInboxView: View {
             initialMode: session.initialMode,
             isConductor: isConductor(session)
         )
-        showingTerminal = true
     }
 
     private func open(record: TerminalRecord) {
@@ -176,7 +174,6 @@ struct SessionInboxView: View {
             initialMode: .fit,
             isConductor: true
         )
-        showingTerminal = true
         Task { @MainActor in
             await model.load()
         }
@@ -192,6 +189,7 @@ struct SessionInboxView: View {
 
 private struct SessionInboxRow: View {
     let session: InboxSession
+    let now: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -299,7 +297,7 @@ private struct SessionInboxRow: View {
     }
 
     private func ageText(from date: Date) -> String {
-        let seconds = max(0, Int(Date().timeIntervalSince(date)))
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
         if seconds < 60 {
             return "\(seconds)s"
         }

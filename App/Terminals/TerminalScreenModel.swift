@@ -3,16 +3,14 @@ import Combine
 import CoreGraphics
 import ConductorCore
 
-struct TerminalRoute {
+struct TerminalRoute: Identifiable, Hashable {
     let target: TerminalTarget
     let title: String
     let initialMode: TerminalMode
     let isConductor: Bool
-}
 
-private struct MissingTerminalCredentialsError: LocalizedError {
-    var errorDescription: String? {
-        "Connect to a server first."
+    var id: TerminalTarget {
+        target
     }
 }
 
@@ -67,7 +65,7 @@ final class TerminalScreenModel: ObservableObject {
             phoneSize: nil,
             requestBuilder: { target, cols, rows, observe in
                 guard let credentials = try store.load() else {
-                    throw MissingTerminalCredentialsError()
+                    throw SessionInboxError.notConnected
                 }
                 let api = ConductorAPIClient(
                     baseURL: credentials.serverURL,
@@ -304,7 +302,7 @@ final class TerminalScreenModel: ObservableObject {
         }
         do {
             guard let credentials = try store.load() else {
-                stopError = "Connect to a server first."
+                stopError = SessionInboxError.notConnected.errorDescription
                 return false
             }
             let api = ConductorAPIClient(
@@ -312,16 +310,12 @@ final class TerminalScreenModel: ObservableObject {
                 token: credentials.token,
                 transport: transport
             )
-            _ = try await api.stopTerminal(id: id)
+            try await api.stopTerminalOrGone(id: id)
             client.close()
             return true
         } catch is CancellationError {
             return false
         } catch {
-            if case ConductorAPIError.server(let status, _, _) = error, status == 404 {
-                client.close()
-                return true
-            }
             stopError = AppSessionCore.message(for: error)
             return false
         }
