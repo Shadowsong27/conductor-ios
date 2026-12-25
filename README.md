@@ -41,7 +41,7 @@ The macOS CI job runs those checks plus the unsigned sideload build on every pul
 
 ## Server pairing (HTTPS only)
 
-Pair with the server's `https://` address and a Bearer token in the Server Pairing sheet (gear button on every tab). `http://` addresses are refused; use the HTTPS address published by the Conductor deployment. Pairing checks `GET /api/v1/auth/status` and then `GET /api/v1/mobile/summary`, and saves the URL and token in the Keychain only after both checks pass. The stored token is never displayed.
+Pair with the server's `https://` address and a Bearer token in the Settings sheet (gear button on every tab). `http://` addresses are refused; use the HTTPS address published by the Conductor deployment. Pairing checks `GET /api/v1/auth/status` and then `GET /api/v1/mobile/summary`, and saves the URL and token in the Keychain only after both checks pass. The stored token is never displayed.
 
 ## Terminals tab
 
@@ -120,4 +120,4 @@ After a build the script prints the `.ipa` path, its size, the next steps and a 
 ## Notes
 
 - Xcode 26 may not have the Metal toolchain that SwiftTerm needs. If the build asks for it, run `xcodebuild -downloadComponent MetalToolchain`.
-- Keychain items can survive an app uninstall. If a previous pairing remains after deleting the app, open Server Pairing and use **Forget server** to remove it.
+- Keychain items can survive an app uninstall. If a previous pairing remains after deleting the app, open Settings and use **Forget server** to remove it.

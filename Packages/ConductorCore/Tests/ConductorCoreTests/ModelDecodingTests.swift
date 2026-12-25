@@ -356,7 +356,7 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(list.items.count, 4)
         XCTAssertEqual(
             list.items.map(\.status),
-            [.running, .done, .waitingOnYou, .unknown]
+            [.running, .done, .waitingOnYou, .unknown("brand_new")]
         )
 
         let first = list.items[0]
@@ -377,7 +377,8 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(projects[0].key, "FIX")
         XCTAssertEqual(projects[0].title, "Fixture Project")
         XCTAssertNil(projects[1].key)
-        XCTAssertEqual(projects[1].status, .unknown)
+        XCTAssertEqual(projects[1].status, .unknown("brand_new"))
+        XCTAssertEqual(projects[1].status.rawValue, "brand_new")
 
         for status in [TrackerItemStatus.done, .cancelled, .failed, .split, .closed] {
             XCTAssertTrue(status.isClosed, "\(status) should be closed")
@@ -388,10 +389,25 @@ final class ModelDecodingTests: XCTestCase {
             .yourHands,
             .blocked,
             .inProgress,
-            .unknown,
+            .unknown("brand_new"),
+            .unknown("unknown"),
         ] {
             XCTAssertFalse(status.isClosed, "\(status) should be open")
         }
+
+        let planned = TrackerItemStatus(rawValue: "planned")
+        XCTAssertEqual(planned, .unknown("planned"))
+        XCTAssertEqual(planned.rawValue, "planned")
+        XCTAssertFalse(planned.isClosed)
+        let encodedPlanned = try ConductorJSON.encoder().encode(planned)
+        XCTAssertEqual(try ConductorJSON.decoder().decode(TrackerItemStatus.self, from: encodedPlanned), .unknown("planned"))
+
+        let missingStatus = try decode(
+            TrackerItem.self,
+            from: #"{"id":"item-5","title":"No status"}"#
+        )
+        XCTAssertEqual(missingStatus.status, .unknown("unknown"))
+        XCTAssertEqual(missingStatus.status.rawValue, "unknown")
     }
 
     func testEncodesTerminalCreateRequestWithOnlySetSnakeCaseKeys() throws {

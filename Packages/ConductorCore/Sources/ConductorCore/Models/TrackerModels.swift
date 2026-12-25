@@ -11,7 +11,7 @@ public enum TrackerItemStatus: Sendable, Equatable, Hashable, Codable {
     case failed
     case split
     case closed
-    case unknown
+    case unknown(String)
 
     public init(rawValue: String) {
         switch rawValue {
@@ -36,7 +36,7 @@ public enum TrackerItemStatus: Sendable, Equatable, Hashable, Codable {
         case "closed":
             self = .closed
         default:
-            self = .unknown
+            self = .unknown(rawValue)
         }
     }
 
@@ -52,7 +52,7 @@ public enum TrackerItemStatus: Sendable, Equatable, Hashable, Codable {
         case .failed: return "failed"
         case .split: return "split"
         case .closed: return "closed"
-        case .unknown: return "unknown"
+        case .unknown(let rawValue): return rawValue
         }
     }
 
@@ -102,7 +102,7 @@ public struct TrackerItem: Codable, Sendable, Equatable, Identifiable {
         key: String? = nil,
         title: String? = nil,
         rank: Double? = nil,
-        status: TrackerItemStatus = .unknown,
+        status: TrackerItemStatus = .unknown("unknown"),
         updatedAt: Date? = nil
     ) {
         self.id = id
@@ -121,7 +121,7 @@ public struct TrackerItem: Codable, Sendable, Equatable, Identifiable {
         key = try container.decodeIfPresent(String.self, forKey: .key)
         title = try container.decodeIfPresent(String.self, forKey: .title)
         rank = try container.decodeIfPresent(Double.self, forKey: .rank)
-        status = try container.decodeIfPresent(TrackerItemStatus.self, forKey: .status) ?? .unknown
+        status = try container.decodeIfPresent(TrackerItemStatus.self, forKey: .status) ?? .unknown("unknown")
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt)
     }
 }
