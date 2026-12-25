@@ -113,6 +113,79 @@ final class ConductorAPIClientTests: XCTestCase {
         )
     }
 
+    func testTerminalStreamRequestBuildsWSSURLWithEncodedTargetAndHeaders() throws {
+        let transport = StubTransport(httpResponses: [])
+        let client = try makeClient(transport: transport)
+
+        let conductorCases: [(String, Bool, String)] = [
+            (
+                "a/b c",
+                true,
+                "wss://conductor.example.test/api/v1/terminals/a%2Fb%20c/ws?cols=45&rows=40&observe=1"
+            ),
+            (
+                "a/b c",
+                false,
+                "wss://conductor.example.test/api/v1/terminals/a%2Fb%20c/ws?cols=45&rows=40&observe=0"
+            ),
+        ]
+        for (id, observe, expected) in conductorCases {
+            let request = try client.terminalStreamRequest(
+                target: .conductor(id: id),
+                cols: 45,
+                rows: 40,
+                observe: observe
+            )
+            XCTAssertEqual(request.url?.absoluteString, expected)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-token-123")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Actor-Kind"), "human")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Actor-Id"), "ios-operator")
+            let absolute = try XCTUnwrap(request.url?.absoluteString)
+            XCTAssertFalse(absolute.contains("test-token-123"))
+        }
+
+        let external = try client.terminalStreamRequest(
+            target: .external(name: "my tmux/session x"),
+            cols: 1000,
+            rows: 1000,
+            observe: true
+        )
+        XCTAssertEqual(
+            external.url?.absoluteString,
+            "wss://conductor.example.test/api/v1/terminals/external/my%20tmux%2Fsession%20x/ws?cols=1000&rows=1000&observe=1"
+        )
+        XCTAssertEqual(external.value(forHTTPHeaderField: "Authorization"), "Bearer test-token-123")
+        let externalURL = try XCTUnwrap(external.url?.absoluteString)
+        XCTAssertFalse(externalURL.contains("test-token-123"))
+    }
+
+    #if os(macOS)
+    @MainActor
+    func testRealTerminalSocketRefusesRedirectWith302() async throws {
+        let server = try LoopbackRedirectServer()
+        let countTask = Task { await server.run(maxRequests: 1) }
+        let url = try XCTUnwrap(
+            URL(string: "ws://127.0.0.1:\(server.port)/api/v1/terminals/external/fixture/ws")
+        )
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 5
+
+        let socket = URLSessionTerminalSocket(request: request)
+        do {
+            _ = try await socket.receive()
+            XCTFail("expected the upgrade to be refused")
+        } catch let error as TerminalSocketError {
+            XCTAssertEqual(error, .refused(status: 302))
+        } catch {
+            XCTFail("expected TerminalSocketError.refused, got \(error)")
+        }
+        socket.close()
+
+        let requestCount = await countTask.value
+        XCTAssertEqual(requestCount, 1)
+    }
+    #endif
+
     func testMapsAuthRateLimitValidationAndServerErrorBodies() async throws {
         struct ErrorCase {
             let status: Int

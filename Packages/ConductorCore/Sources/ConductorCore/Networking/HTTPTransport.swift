@@ -53,7 +53,7 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
     }
 }
 
-private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
