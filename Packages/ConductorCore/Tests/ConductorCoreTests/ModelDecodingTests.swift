@@ -442,4 +442,188 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(fullObject["bypass_permissions"] as? Bool, true)
         XCTAssertEqual(fullObject["label"] as? String, "Fixture label")
     }
+
+    func testDecodesDeskDecisionListFixture() throws {
+        let list = try decode(DeskDecisionList.self, from: Fixtures.deskDecisionsJSON)
+        XCTAssertTrue(list.filterLive)
+        XCTAssertEqual(list.awaitingBrief, 0)
+        XCTAssertEqual(list.decisions.count, 1)
+        let decision = list.decisions[0]
+        XCTAssertEqual(decision.id, "o1")
+        XCTAssertEqual(decision.title, "Restart hostd after the deploy")
+        XCTAssertEqual(decision.kind, "approval")
+        XCTAssertEqual(decision.cardKind, "work_order")
+        XCTAssertEqual(decision.projectKey, "HARN")
+        XCTAssertEqual(decision.options.map(\.id), ["done", "close"])
+        XCTAssertEqual(decision.options[0].label, "Done — resume & verify")
+        XCTAssertEqual(decision.options[0].consequences, ["The run resumes and verifies"])
+        XCTAssertEqual(decision.brief?.context.lead, "CoS")
+        XCTAssertEqual(decision.brief?.context.bullets, ["1 ticket waits on this step"])
+        XCTAssertEqual(decision.brief?.ask.question, "Restart hostd after the deploy")
+        XCTAssertEqual(decision.brief?.steps.count, 3)
+        XCTAssertEqual(decision.brief?.steps[0].text, "Pull the release tag")
+        XCTAssertEqual(
+            decision.brief?.steps[0].cmd,
+            "cd /opt/conductor && git fetch origin && git checkout --detach v0.9.0"
+        )
+        XCTAssertNil(decision.brief?.steps[2].cmd)
+        XCTAssertEqual(decision.members.count, 1)
+        XCTAssertEqual(decision.members[0].itemKey, "HARN-201")
+        XCTAssertEqual(decision.members[0].gateKind, "approval")
+        XCTAssertEqual(decision.oldestFiledAt, ConductorJSON.parseDate("2026-10-28T09:00:00Z"))
+        XCTAssertEqual(decision.chat?.sessionId, "S1")
+        XCTAssertEqual(decision.chat?.messages, 2)
+        XCTAssertEqual(decision.chat?.turnInProgress, true)
+    }
+
+    func testDecodesDeskRecommendationStringAndObject() throws {
+        let bare = try decode(
+            DeskDecision.self,
+            from: "{\"id\":\"d1\",\"recommendation\":\"O1\"}"
+        )
+        XCTAssertEqual(bare.recommendation?.optionId, "O1")
+        XCTAssertNil(bare.recommendation?.why)
+
+        let object = try decode(
+            DeskDecision.self,
+            from: "{\"id\":\"d2\",\"recommendation\":{\"option_id\":\"O1\",\"why\":\"x\"}}"
+        )
+        XCTAssertEqual(object.recommendation?.optionId, "O1")
+        XCTAssertEqual(object.recommendation?.why, "x")
+    }
+
+    func testDecodesLenientDecisionFieldsAndTitleFallbacks() throws {
+        let minimal = try decode(
+            DeskDecision.self,
+            from: "{\"id\":\"d-min\",\"unexpected_key\":{\"nested\":true}}"
+        )
+        XCTAssertEqual(minimal.id, "d-min")
+        XCTAssertTrue(minimal.options.isEmpty)
+        XCTAssertNil(minimal.brief)
+        XCTAssertEqual(minimal.title, "Decision")
+
+        let memberQuestion = try decode(
+            DeskDecision.self,
+            from: "{\"id\":\"d-member\",\"members\":[{\"question\":\"Approve deploy?\"}]}"
+        )
+        XCTAssertEqual(memberQuestion.title, "Approve deploy?")
+
+        let contextOnly = try decode(
+            DeskDecision.self,
+            from: "{\"id\":\"d-context\",\"context\":\"A context line\"}"
+        )
+        XCTAssertEqual(contextOnly.title, "A context line")
+
+        let itemTitle = try decode(
+            DeskDecision.self,
+            from: "{\"id\":\"d-item\",\"members\":[{\"item\":{\"key\":\"HARN-1\",\"title\":\"Item title\"}}]}"
+        )
+        XCTAssertEqual(itemTitle.title, "Item title")
+    }
+
+    func testDecodesDecisionWithBriefMissingAskAsNilBrief() throws {
+        let decision = try decode(
+            DeskDecision.self,
+            from: "{\"id\":\"d-brief\",\"brief\":{\"context\":{\"lead\":\"CoS\",\"bullets\":[]}}}"
+        )
+        XCTAssertNil(decision.brief)
+        XCTAssertEqual(decision.id, "d-brief")
+    }
+
+    func testDecisionListThrowsWhenDecisionsShapeIsWrong() {
+        XCTAssertThrowsError(
+            try decode(DeskDecisionList.self, from: "{\"decisions\":5}")
+        )
+    }
+
+    func testDecodesConductorSessionFixture() throws {
+        let view = try decode(ConductorSessionView.self, from: Fixtures.conductorSessionJSON)
+        XCTAssertEqual(view.session.id, "S1")
+        XCTAssertEqual(view.session.status, "open")
+        XCTAssertEqual(view.session.turns, 2)
+        XCTAssertTrue(view.turnInProgress)
+        XCTAssertEqual(view.messages.count, 2)
+        XCTAssertEqual(view.messages[0].role, "user")
+        XCTAssertEqual(view.messages[0].text, "How long would the restart take on the host?")
+        XCTAssertEqual(view.messages[1].role, "assistant")
+        XCTAssertEqual(
+            view.messages[1].text,
+            "About two minutes on devmachine. The daemon and hostd both restart, and the handshake check runs once they answer."
+        )
+    }
+
+    func testStripsUserScopeLineAndPrefersOperatorText() throws {
+        let json = """
+        {
+          "id": "S-scope",
+          "status": "open",
+          "messages": [
+            {
+              "role": "user",
+              "text": "Scope: HARN. Answer and order for this project only.\\n\\nShow me the order"
+            },
+            {
+              "role": "user",
+              "text": "raw text",
+              "operatorText": "operator words"
+            },
+            {
+              "role": "user",
+              "text": "raw text",
+              "operatorText": "Scope: HARN. Answer and order for this project only.\\n\\nclean words"
+            }
+          ]
+        }
+        """
+        let view = try decode(ConductorSessionView.self, from: json)
+        XCTAssertEqual(view.messages.map(\.text), [
+            "Show me the order",
+            "operator words",
+            "clean words",
+        ])
+    }
+
+    func testAssistantPartsJoinTextCountToolsAndDropInvalidMessages() throws {
+        let json = """
+        {
+          "id": "S-parts",
+          "status": "open",
+          "messages": [
+            {
+              "role": "assistant",
+              "parts": [
+                {"type": "text", "text": "First line"},
+                {"type": "tool_use", "name": "read"},
+                {"type": "text", "text": "Second line"},
+                {"type": "tool_result", "output": "ok"}
+              ]
+            },
+            {"role": "system", "text": "hidden"},
+            {"role": "assistant", "parts": []},
+            {"role": "user", "text": "   "}
+          ]
+        }
+        """
+        let view = try decode(ConductorSessionView.self, from: json)
+        XCTAssertEqual(view.messages.count, 1)
+        XCTAssertEqual(view.messages[0].text, "First line\n\nSecond line")
+        XCTAssertEqual(view.messages[0].toolCount, 2)
+    }
+
+    func testDecodesConductorChatsKeepingUnknownKindRaw() throws {
+        let json = """
+        {
+          "chats": [
+            {"session_id": "c1", "kind": "main", "label": "main", "url": "u1", "open": true},
+            {"session_id": "c2", "kind": "project", "label": "p", "url": "u2", "open": true},
+            {"session_id": "c3", "kind": "decision", "label": "d", "url": "u3", "open": false},
+            {"session_id": "c4", "kind": "future_kind", "label": "f", "url": "u4", "open": true}
+          ]
+        }
+        """
+        let list = try decode(ConductorChatList.self, from: json)
+        XCTAssertEqual(list.chats.count, 4)
+        XCTAssertEqual(list.chats.map(\.kind), ["main", "project", "decision", "future_kind"])
+        XCTAssertEqual(list.chats.map(\.sessionId), ["c1", "c2", "c3", "c4"])
+    }
 }

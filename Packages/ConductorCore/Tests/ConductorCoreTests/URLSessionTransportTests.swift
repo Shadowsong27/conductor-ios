@@ -13,12 +13,18 @@ private enum LoopbackServerError: Error {
     case posix(operation: String, code: Int32)
 }
 
+enum LoopbackReply {
+    case http(String)
+    case ndjsonStream
+}
+
 final class LoopbackRedirectServer: @unchecked Sendable {
     private let listenFD: Int32
+    private let script: [LoopbackReply]?
     let port: UInt16
     let origin: String
 
-    init() throws {
+    init(script: [LoopbackReply]? = nil) throws {
         let fd = socket(AF_INET, Self.streamSocketType, 0)
         guard fd >= 0 else {
             throw LoopbackServerError.posix(operation: "socket", code: errno)
@@ -66,6 +72,7 @@ final class LoopbackRedirectServer: @unchecked Sendable {
         }
 
         self.listenFD = fd
+        self.script = script
         self.port = UInt16(bigEndian: bound.sin_port)
         self.origin = "http://127.0.0.1:\(port)"
     }
@@ -102,24 +109,58 @@ final class LoopbackRedirectServer: @unchecked Sendable {
                 close(clientFD)
                 break
             }
+            let reply = reply(at: requestCount)
             requestCount += 1
-            let response: String
-            if requestCount == 1 {
-                response = "HTTP/1.1 302 Found\r\n"
+            switch reply {
+            case .http(let response):
+                _ = sendAll(clientFD, Data(response.utf8))
+                close(clientFD)
+            case .ndjsonStream:
+                sendStreamingNDJSON(clientFD)
+                close(clientFD)
+            }
+        }
+        return requestCount
+    }
+
+    private func reply(at index: Int) -> LoopbackReply {
+        if let script, index < script.count {
+            return script[index]
+        }
+        if index == 0 {
+            return .http(
+                "HTTP/1.1 302 Found\r\n"
                     + "Location: \(origin)/redirected\r\n"
                     + "Content-Length: 0\r\n"
                     + "Connection: close\r\n\r\n"
-            } else {
-                let body = "ok"
-                response = "HTTP/1.1 200 OK\r\n"
-                    + "Content-Length: \(body.utf8.count)\r\n"
-                    + "Connection: close\r\n\r\n"
-                    + body
-            }
-            _ = sendAll(clientFD, Data(response.utf8))
-            close(clientFD)
+            )
         }
-        return requestCount
+        let body = "ok"
+        return .http(
+            "HTTP/1.1 200 OK\r\n"
+                + "Content-Length: \(body.utf8.count)\r\n"
+                + "Connection: close\r\n\r\n"
+                + body
+        )
+    }
+
+    private func sendStreamingNDJSON(_ fd: Int32) {
+        let header = "HTTP/1.1 200 OK\r\n"
+            + "Content-Type: application/x-ndjson\r\n"
+            + "Transfer-Encoding: chunked\r\n\r\n"
+        guard sendAll(fd, Data(header.utf8)) else {
+            return
+        }
+        let line = "{\"type\":\"ping\"}\n"
+        let chunk = String(line.utf8.count, radix: 16) + "\r\n" + line + "\r\n"
+        let chunkData = Data(chunk.utf8)
+        for _ in 0..<50 {
+            guard sendAll(fd, chunkData) else {
+                return
+            }
+            usleep(100_000)
+        }
+        _ = sendAll(fd, Data("0\r\n\r\n".utf8))
     }
 
     private func waitReadable(_ fd: Int32, timeoutMilliseconds: Int32) -> Bool {
@@ -137,6 +178,10 @@ final class LoopbackRedirectServer: @unchecked Sendable {
         let size = socklen_t(MemoryLayout<timeval>.size)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receiveTimeout, size)
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, size)
+#if canImport(Darwin)
+        var noSigPipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+#endif
     }
 
     private func readRequestHeaders(_ fd: Int32) -> Data? {
@@ -194,5 +239,61 @@ final class URLSessionTransportTests: XCTestCase {
 
         XCTAssertEqual(response.statusCode, 302)
         XCTAssertEqual(requestCount, 1)
+    }
+
+#if os(macOS)
+    func testSendUntilStreamReturnsWhenReplyTurnsIntoNDJSONStream() async throws {
+        let server = try LoopbackRedirectServer(script: [.ndjsonStream])
+        let countTask = Task { await server.run(maxRequests: 1) }
+        let transport = URLSessionTransport(timeout: 5)
+
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "\(server.origin)/stream")))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5
+
+        let started = Date()
+        let response = try await transport.sendUntilStream(request)
+        let elapsed = Date().timeIntervalSince(started)
+        let requestCount = await countTask.value
+
+        XCTAssertEqual(response.statusCode, 200)
+        XCTAssertTrue(response.body.isEmpty)
+        XCTAssertLessThan(elapsed, 2, "waited for the NDJSON stream to end")
+        XCTAssertEqual(requestCount, 1)
+    }
+
+    func testSendUntilStreamReadsFullJSONForNonStreamReply() async throws {
+        let body = "{\"queued\": true}"
+        let rawResponse = "HTTP/1.1 202 Accepted\r\n"
+            + "Content-Type: application/json\r\n"
+            + "Content-Length: \(body.utf8.count)\r\n"
+            + "Connection: close\r\n\r\n"
+            + body
+        let server = try LoopbackRedirectServer(script: [.http(rawResponse)])
+        let countTask = Task { await server.run(maxRequests: 1) }
+        let transport = URLSessionTransport(timeout: 5)
+
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "\(server.origin)/send")))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5
+
+        let response = try await transport.sendUntilStream(request)
+        let requestCount = await countTask.value
+
+        XCTAssertEqual(response.statusCode, 202)
+        XCTAssertEqual(String(decoding: response.body, as: UTF8.self), body)
+        XCTAssertEqual(requestCount, 1)
+    }
+#endif
+
+    func testStubTransportUsesDefaultSendUntilStream() async throws {
+        let expected = jsonResponse(202, "{\"queued\": true}")
+        let transport = StubTransport(httpResponses: [expected])
+        let request = URLRequest(url: try XCTUnwrap(URL(string: "https://conductor.test/send")))
+
+        let response = try await transport.sendUntilStream(request)
+
+        XCTAssertEqual(response, expected)
+        XCTAssertEqual(transport.requests.count, 1)
     }
 }

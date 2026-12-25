@@ -304,6 +304,177 @@ enum Fixtures {
     {"sessions": [\(externalTerminalJSON)]}
     """
 
+    static let deskDecisionsJSON = """
+    {
+      "filter_live": true,
+      "awaiting_brief": 0,
+      "decisions": [
+        {
+          "id": "o1",
+          "grouped": false,
+          "kind": "approval",
+          "card_kind": "work_order",
+          "parts": {
+            "unblocks": 1,
+            "open_tickets": 1,
+            "held_runs": 0,
+            "waiting_days": 1,
+            "kind": "approval"
+          },
+          "context": "Restart hostd after the deploy: the operator runs it by hand.",
+          "brief": {
+            "context": {
+              "lead": "CoS",
+              "bullets": [
+                "1 ticket waits on this step"
+              ]
+            },
+            "ask": {
+              "question": "Restart hostd after the deploy",
+              "bullets": []
+            },
+            "steps": [
+              {
+                "text": "Pull the release tag",
+                "cmd": "cd /opt/conductor && git fetch origin && git checkout --detach v0.9.0"
+              },
+              {
+                "text": "Restart the daemon and hostd",
+                "cmd": "make down; make up DAEMON=container DB=external HOSTD_USER=ccuser"
+              },
+              {
+                "text": "Confirm the handshake is matched",
+                "cmd": null
+              }
+            ],
+            "rule": null
+          },
+          "work_order": {
+            "origin": "external",
+            "target_hosts": [
+              "devmachine"
+            ],
+            "verify": "the run checks GET /api/v1/state shows the handshake matched."
+          },
+          "unblocks_note": "Unblocks HARN-201",
+          "takeover": false,
+          "options": [
+            {
+              "id": "done",
+              "label": "Done — resume & verify",
+              "consequences": [
+                "The run resumes and verifies"
+              ],
+              "effect": {
+                "type": "done_verify"
+              }
+            },
+            {
+              "id": "close",
+              "label": "Won't do / Close",
+              "consequences": [
+                "The ticket closes"
+              ],
+              "effect": {
+                "type": "close_item",
+                "outcome": "cancelled",
+                "outcome_reason": "declined"
+              }
+            }
+          ],
+          "recommendation": null,
+          "deploy_wait": null,
+          "project": {
+            "id": "p-harn",
+            "key": "HARN",
+            "title": "Harness Improvements"
+          },
+          "epic": null,
+          "lead": {
+            "id": "L1",
+            "name": "HARN lead"
+          },
+          "members": [
+            {
+              "escalation_id": "esc-w1",
+              "holder": "owner",
+              "filed_at": "2026-10-28T09:00:00Z",
+              "question": "Restart hostd after the deploy",
+              "item": {
+                "id": "t1",
+                "key": "HARN-201",
+                "title": "Restart hostd after the deploy",
+                "goal": "Restart hostd after the deploy",
+                "pr": null
+              },
+              "gate": {
+                "kind": "approval"
+              }
+            }
+          ],
+          "waiting_tickets": [],
+          "detail": null,
+          "oldest_filed_at": "2026-10-28T09:00:00Z",
+          "chat": {
+            "session_id": "S1",
+            "last_message_at": "2026-10-28T13:50:00Z",
+            "messages": 2,
+            "turn_in_progress": true
+          }
+        }
+      ]
+    }
+    """
+
+    static let conductorSessionJSON = """
+    {
+      "id": "S1",
+      "number": 3,
+      "harness": null,
+      "model": "claude-sonnet-4.6",
+      "effort": "high",
+      "status": "open",
+      "turns": 2,
+      "usage": null,
+      "title": null,
+      "opened_at": "2026-10-28T13:40:00Z",
+      "last_turn_at": "2026-10-28T13:50:00Z",
+      "closed_at": null,
+      "project_id": "p-harn",
+      "decision_id": "o1",
+      "decision_key": "HARN-201",
+      "decision_state": "open",
+      "all_projects": false,
+      "epic_id": null,
+      "closed_reason": null,
+      "brief": null,
+      "messages": [
+        {
+          "role": "user",
+          "text": "How long would the restart take on the host?",
+          "operatorText": "How long would the restart take on the host?",
+          "freshTurn": false,
+          "createdAt": "2026-10-28T13:45:00Z",
+          "model": "claude-sonnet-4.6",
+          "effort": "high"
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "About two minutes on devmachine. The daemon and hostd both restart, and the handshake check runs once they answer."
+            }
+          ],
+          "createdAt": "2026-10-28T13:45:30Z"
+        }
+      ],
+      "turn_in_progress": true,
+      "queued_messages": [],
+      "terminal": null
+    }
+    """
+
     static let runsDocumentJSON = """
     {
       "window": "24h",
@@ -490,4 +661,22 @@ enum Fixtures {
     static let runHandOverResultJSON = """
     {"handed_over": true, "issue_identifier": "HARN-1"}
     """
+}
+
+func testCredentials(
+    origin: String = "https://conductor.example.test",
+    token: String = "fixture-token"
+) throws -> ServerCredentials {
+    ServerCredentials(serverURL: try ServerURL(origin), token: token)
+}
+
+func testClient(
+    transport: HTTPTransport,
+    token: String = "test-token-123"
+) throws -> ConductorAPIClient {
+    ConductorAPIClient(
+        baseURL: try ServerURL("https://conductor.example.test"),
+        token: token,
+        transport: transport
+    )
 }

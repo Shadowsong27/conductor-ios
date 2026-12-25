@@ -20,8 +20,16 @@ struct RootTabView: View {
 
             NavigationStack {
                 ServerGate(showingSettings: $showingSettings) {
-                    PlaceholderList {
-                        DeskPanel()
+                    if let credentials = session.credentials {
+                        DeskListView(
+                            credentials: credentials,
+                            onSummaryRefresh: {
+                                Task { @MainActor in
+                                    await session.refreshSummary()
+                                }
+                            }
+                        )
+                        .id(credentials)
                     }
                 }
                 .navigationTitle("Desk")
@@ -30,11 +38,13 @@ struct RootTabView: View {
             .tabItem {
                 Label("Desk", systemImage: "tray.full")
             }
+            .badge(deskWaitingCount)
 
             NavigationStack {
                 ServerGate(showingSettings: $showingSettings) {
-                    PlaceholderList {
-                        ConductorPanel()
+                    if let credentials = session.credentials {
+                        ConductorChatsView(credentials: credentials)
+                            .id(credentials)
                     }
                 }
                 .navigationTitle("Conductor")
@@ -72,6 +82,10 @@ struct RootTabView: View {
             }
             .accessibilityLabel("Settings")
         }
+    }
+
+    private var deskWaitingCount: Int {
+        session.summary?.counts.deskWaiting ?? 0
     }
 }
 
@@ -220,48 +234,6 @@ struct InlineErrorLine: View {
             .font(.footnote)
             .foregroundStyle(Theme.destructive)
             .frame(maxWidth: .infinity, alignment: alignment)
-    }
-}
-
-struct DeskPanel: View {
-    @EnvironmentObject private var session: AppSession
-
-    var body: some View {
-        let counts = session.summary?.counts
-        VStack(spacing: 8) {
-            MetricRow(
-                label: "Waiting decisions",
-                value: countText(counts?.deskWaiting),
-                valueColor: countColor(counts?.deskWaiting)
-            )
-        }
-    }
-}
-
-struct ConductorPanel: View {
-    @EnvironmentObject private var session: AppSession
-
-    var body: some View {
-        let server = session.summary?.server
-        VStack(spacing: 8) {
-            MetricRow(
-                label: "Chat engine",
-                value: chatEngineText(session.summary),
-                valueColor: chatEngineColor(session.summary)
-            )
-            MetricRow(
-                label: "Status",
-                value: conductorStatusText(server),
-                valueColor: server?.chatEngineConnected == true ? Theme.success : Theme.mutedForeground
-            )
-        }
-    }
-
-    private func conductorStatusText(_ server: MobileServer?) -> String {
-        guard let server else {
-            return "—"
-        }
-        return server.chatEngineConnected ? "Connected" : "Offline"
     }
 }
 
