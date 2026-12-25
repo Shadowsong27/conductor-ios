@@ -46,9 +46,7 @@ struct RootTabView: View {
 
             NavigationStack {
                 ServerGate(showingSettings: $showingSettings) {
-                    PlaceholderList {
-                        RunsPanel()
-                    }
+                    RunsTabView()
                 }
                 .navigationTitle("Runs")
                 .toolbar { settingsToolbar }
@@ -264,21 +262,6 @@ struct ConductorPanel: View {
             return "—"
         }
         return server.chatEngineConnected ? "Connected" : "Offline"
-    }
-}
-
-struct RunsPanel: View {
-    @EnvironmentObject private var session: AppSession
-
-    var body: some View {
-        let counts = session.summary?.counts
-        VStack(spacing: 8) {
-            MetricRow(
-                label: "Running runs",
-                value: countText(counts?.runningRuns),
-                valueColor: countColor(counts?.runningRuns)
-            )
-        }
     }
 }
 

@@ -132,32 +132,32 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add `App/Runs/RunsModels.swift`: `RunsModel`, `ProjectsModel` and `PushTestModel` as `ObservableObject` wrappers; wire them and `AppPreferences` through `AppSession` (D1, D13)
+- [x] 3.1 Add `App/Runs/RunsModels.swift`: `RunsModel`, `ProjectsModel` and `PushTestModel` as `ObservableObject` wrappers; wire them and `AppPreferences` through `AppSession` (D1, D13)
 <!-- opsx:tdd:3.1:begin -->
   - **Input**: xcodegen generate && xcodebuild build -project ConductorMobile.xcodeproj -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
   - **Expected Output**: ** BUILD SUCCEEDED ** in the macos-15 CI job
   - **Validation**: CI simulator build job is green; the core package tests still pass
 <!-- opsx:tdd:3.1:end -->
-- [ ] 3.2 Add `RunsTabView` (segmented switch), `RunsListView` and `RunRowView` with the paused banner, service health, sections, confirmed swipe and menu actions, result line and empty state; poll with `ForegroundPoller` from `scenePhase`, appear and disappear (D6, D10, D13)
+- [x] 3.2 Add `RunsTabView` (segmented switch), `RunsListView` and `RunRowView` with the paused banner, service health, sections, confirmed swipe and menu actions, result line and empty state; poll with `ForegroundPoller` from `scenePhase`, appear and disappear (D6, D10, D13)
 <!-- opsx:tdd:3.2:begin -->
   - **Input**: xcodegen generate && xcodebuild build -project ConductorMobile.xcodeproj -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
   - **Expected Output**: ** BUILD SUCCEEDED ** in the macos-15 CI job
   - **Validation**: CI simulator build job is green; the core package tests still pass
   - **Note**: No unit test: the sorting, actions and polling are proven in 2.2 and 2.3; this task only renders them
 <!-- opsx:tdd:3.2:end -->
-- [ ] 3.3 Add `ProjectsListView` and `ProjectDetailView` with status capsules and the collapsed Closed section (D11)
+- [x] 3.3 Add `ProjectsListView` and `ProjectDetailView` with status capsules and the collapsed Closed section (D11)
 <!-- opsx:tdd:3.3:begin -->
   - **Input**: xcodegen generate && xcodebuild build -project ConductorMobile.xcodeproj -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
   - **Expected Output**: ** BUILD SUCCEEDED ** in the macos-15 CI job
   - **Validation**: CI simulator build job is green; the core package tests still pass
 <!-- opsx:tdd:3.3:end -->
-- [ ] 3.4 In `App/RootTabView.swift`, put `RunsTabView` in the Runs tab inside `ServerGate`, remove Runs from `PlaceholderList` and delete `RunsPanel` (D10)
+- [x] 3.4 In `App/RootTabView.swift`, put `RunsTabView` in the Runs tab inside `ServerGate`, remove Runs from `PlaceholderList` and delete `RunsPanel` (D10)
 <!-- opsx:tdd:3.4:begin -->
   - **Input**: xcodegen generate && xcodebuild build -project ConductorMobile.xcodeproj -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
   - **Expected Output**: ** BUILD SUCCEEDED ** in the macos-15 CI job; `git grep RunsPanel` finds nothing
   - **Validation**: CI simulator build job is green; the core package tests still pass
 <!-- opsx:tdd:3.4:end -->
-- [ ] 3.5 Extend `App/PairingSettingsSheet.swift`: title "Settings", and the Capabilities, Notifications and Preferences sections (D12)
+- [x] 3.5 Extend `App/PairingSettingsSheet.swift`: title "Settings", and the Capabilities, Notifications and Preferences sections (D12)
 <!-- opsx:tdd:3.5:begin -->
   - **Input**: xcodegen generate && xcodebuild build -project ConductorMobile.xcodeproj -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
   - **Expected Output**: ** BUILD SUCCEEDED ** in the macos-15 CI job
@@ -181,7 +181,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Validation**: CI sideload job green; build arguments unchanged in `git diff`
 <!-- opsx:tdd:4.1:end -->
 - [ ] 4.2 Update `README.md` with the Runs and Projects views, the push test, the preferences, the polling rules and sideload upkeep (D15)
-- [ ] 4.3 Compare each view with D10, D11 and D12 by reading the code and fix differences; write `## UI evidence` in the pull request: no render was made and why, the differences kept, and the R6 list for the operator's first sideload
+- [x] 4.3 Compare each view with D10, D11 and D12 by reading the code and fix differences; write `## UI evidence` in the pull request: no render was made and why, the differences kept, and the R6 list for the operator's first sideload
 <!-- opsx:tdd:4.3:begin -->
   - **Input**: Read App/Runs/*.swift and App/PairingSettingsSheet.swift against design.md D10, D11, D12
   - **Expected Output**: Every table row of D10-D12 is present, or listed as a kept difference in `## UI evidence`
