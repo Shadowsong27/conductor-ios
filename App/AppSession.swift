@@ -12,14 +12,11 @@ final class AppSession: ObservableObject {
     private let core: AppSessionCore
 
     var isPaired: Bool {
-        credentials != nil
+        core.state.isPaired
     }
 
     var hasStoredToken: Bool {
-        guard let credentials else {
-            return false
-        }
-        return !credentials.token.isEmpty
+        core.state.hasStoredToken
     }
 
     init(
@@ -44,10 +41,6 @@ final class AppSession: ObservableObject {
 
     func forgetServer() throws {
         try core.forgetServer()
-    }
-
-    static func loadErrorMessage(for error: Error) -> String {
-        AppSessionCore.loadErrorMessage(for: error)
     }
 
     static func message(for error: Error) -> String {

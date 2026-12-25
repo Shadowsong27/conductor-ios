@@ -188,12 +188,13 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 Run the package tests on Linux with the command in the Tests section of `design.md`, and get the macOS CI job green on the pull request
+- [x] 5.1 Run the package tests on Linux with the command in the Tests section of `design.md`, and get the macOS CI job green on the pull request
 <!-- opsx:tdd:5.1:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build
   - **Expected Output**: All tests pass, and the macOS job is green
   - **Validation**: Quote the Linux summary line and the CI run link in the pull request
 <!-- opsx:tdd:5.1:end -->
+  - covered by Linux `Executed 32 tests, with 0 failures (0 unexpected) in 1.147 (1.147) seconds` and macOS CI run https://github.com/Shadowsong27/conductor-ios/actions/runs/51811294974 (green on a8c0b6a)
 - [x] 5.2 Compare every view with D14, D15 and D16, fix differences, and write `## UI evidence` in the pull request: state that no render was made, why, and any difference kept
 
 <!-- opsx:metadata:begin -->

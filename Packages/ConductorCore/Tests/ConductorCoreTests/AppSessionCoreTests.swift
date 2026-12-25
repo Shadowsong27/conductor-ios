@@ -148,6 +148,38 @@ final class AppSessionCoreTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1)
     }
 
+    @MainActor
+    func testFailedRefreshKeepsSummaryCredentialsAndSurfacesMappedError() async throws {
+        let expectedCredentials = try credentials(origin: "https://refresh.example.test")
+        let store = InMemoryCredentialStore(credentials: expectedCredentials)
+        let transport = StubTransport(responses: [
+            .success(jsonResponse(200, Fixtures.mobileSummaryJSON)),
+            .failure(URLError(.notConnectedToInternet)),
+        ])
+        let core = AppSessionCore(store: store, transport: transport)
+
+        await core.refreshSummary()
+        let firstSummary = try XCTUnwrap(core.state.summary)
+        XCTAssertEqual(firstSummary.server.daemonVersion, "1.2.3-test")
+        XCTAssertNil(core.state.refreshError)
+        XCTAssertFalse(core.state.isRefreshing)
+
+        await core.refreshSummary()
+
+        let expectedError = AppSessionCore.message(
+            for: ConductorAPIError.transport(.notConnectedToInternet)
+        )
+        XCTAssertEqual(core.state.refreshError, expectedError)
+        XCTAssertEqual(
+            core.state.refreshError,
+            "Cannot reach this server. Check the address and your connection."
+        )
+        XCTAssertEqual(core.state.summary, firstSummary)
+        XCTAssertEqual(core.state.credentials, expectedCredentials)
+        XCTAssertFalse(core.state.isRefreshing)
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
     func testErrorMessageMapping() {
         let cases: [(any Error, String)] = [
             (
