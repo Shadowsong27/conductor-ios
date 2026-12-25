@@ -78,28 +78,14 @@ struct RunRowView: View {
             guard let startedAt = run.startedAt else {
                 return nil
             }
-            return Self.ageText(max(0, now.timeIntervalSince(startedAt)))
+            return AgeFormatter.text(for: now.timeIntervalSince(startedAt))
         }
         if let finishedAt = run.finishedAt {
-            return "\(Self.ageText(max(0, now.timeIntervalSince(finishedAt)))) ago"
+            return "\(AgeFormatter.text(for: now.timeIntervalSince(finishedAt))) ago"
         }
         if let startedAt = run.startedAt {
-            return Self.ageText(max(0, now.timeIntervalSince(startedAt)))
+            return AgeFormatter.text(for: now.timeIntervalSince(startedAt))
         }
         return nil
-    }
-
-    private static func ageText(_ interval: TimeInterval) -> String {
-        let seconds = Int(interval)
-        if seconds < 60 {
-            return "\(seconds)s"
-        }
-        if seconds < 3_600 {
-            return "\(seconds / 60)m"
-        }
-        if seconds < 86_400 {
-            return "\(seconds / 3_600)h"
-        }
-        return "\(seconds / 86_400)d"
     }
 }
