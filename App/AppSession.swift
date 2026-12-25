@@ -12,6 +12,9 @@ final class AppSession: ObservableObject {
     let transport: HTTPTransport
     let store: CredentialStore
 
+    private var loadFailed = false
+    private var refreshGeneration = 0
+
     var isPaired: Bool {
         credentials != nil
     }
@@ -31,9 +34,11 @@ final class AppSession: ObservableObject {
         self.transport = transport
         do {
             credentials = try store.load()
+            loadFailed = false
         } catch {
             credentials = nil
-            refreshError = "Could not read the stored credentials. \(error.localizedDescription)"
+            loadFailed = true
+            refreshError = Self.loadErrorMessage(for: error)
         }
     }
 
@@ -41,25 +46,48 @@ final class AppSession: ObservableObject {
         guard !isRefreshing else {
             return
         }
-        guard let credentials else {
+        if loadFailed {
+            do {
+                credentials = try store.load()
+                loadFailed = false
+                refreshError = nil
+            } catch {
+                credentials = nil
+                refreshError = Self.loadErrorMessage(for: error)
+                return
+            }
+        }
+        guard let usedCredentials = credentials else {
             summary = nil
             refreshError = nil
             return
         }
         isRefreshing = true
-        defer { isRefreshing = false }
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
+        defer {
+            if refreshGeneration == generation {
+                isRefreshing = false
+            }
+        }
         let client = ConductorAPIClient(
-            baseURL: credentials.serverURL,
-            token: credentials.token,
+            baseURL: usedCredentials.serverURL,
+            token: usedCredentials.token,
             transport: transport
         )
         do {
             let newSummary = try await client.mobileSummary()
+            guard refreshGeneration == generation, self.credentials == usedCredentials else {
+                return
+            }
             summary = newSummary
             refreshError = nil
         } catch is CancellationError {
             // Keep the last counts and the current error line.
         } catch {
+            guard refreshGeneration == generation, self.credentials == usedCredentials else {
+                return
+            }
             refreshError = Self.message(for: error)
         }
     }
@@ -68,6 +96,9 @@ final class AppSession: ObservableObject {
         let verifier = PairingVerifier(transport: transport, store: store)
         let outcome = try await verifier.verify(serverText: serverText, token: token)
         if case .connected(let summary, let credentials) = outcome {
+            refreshGeneration &+= 1
+            isRefreshing = false
+            loadFailed = false
             self.credentials = credentials
             self.summary = summary
             self.refreshError = nil
@@ -77,10 +108,16 @@ final class AppSession: ObservableObject {
 
     func forgetServer() throws {
         try store.clear()
+        refreshGeneration &+= 1
+        isRefreshing = false
+        loadFailed = false
         credentials = nil
         summary = nil
         refreshError = nil
-        isRefreshing = false
+    }
+
+    static func loadErrorMessage(for error: Error) -> String {
+        "Could not read the stored credentials. \(error.localizedDescription)"
     }
 
     static func message(for error: Error) -> String {

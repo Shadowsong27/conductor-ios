@@ -58,7 +58,7 @@ DEVELOPMENT_TEAM = YOURTEAMID
 PRODUCT_BUNDLE_IDENTIFIER = com.yourname.conductormobile
 ```
 
-`Config/LocalSigning.xcconfig` is gitignored. The same values can be passed as environment variables.
+`Config/LocalSigning.xcconfig` is gitignored. The same values can also be passed as environment variables; the environment wins for `DEVELOPMENT_TEAM`.
 
 ## Sideload builds
 
@@ -70,7 +70,13 @@ Unsigned `.ipa` (for Xcode / SideStore):
 
 Writes `build/ConductorMobile-unsigned.ipa` with `Payload/ConductorMobile.app` inside.
 
-Personal-team signed `.ipa`:
+Personal-team signed `.ipa` (`DEVELOPMENT_TEAM` is read from the environment, or from `Config/LocalSigning.xcconfig` when the environment variable is empty):
+
+```bash
+./scripts/build-sideload.sh --signed
+```
+
+Or pass the values in the environment:
 
 ```bash
 DEVELOPMENT_TEAM=YOURTEAMID PRODUCT_BUNDLE_IDENTIFIER=com.yourname.conductormobile \

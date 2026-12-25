@@ -8,8 +8,10 @@ Usage:
   ./scripts/build-sideload.sh
       Build an unsigned iOS device app and write build/ConductorMobile-unsigned.ipa.
 
-  DEVELOPMENT_TEAM=<TEAM_ID> ./scripts/build-sideload.sh --signed
+  ./scripts/build-sideload.sh --signed
       Build and export a signed .ipa at build/ConductorMobile-signed.ipa.
+      DEVELOPMENT_TEAM is read from the environment, or from
+      Config/LocalSigning.xcconfig when the environment variable is empty.
       Set PRODUCT_BUNDLE_IDENTIFIER to override the neutral bundle identifier.
       Set DEVICE_ID to also install the signed app on that device with devicectl.
 
@@ -37,9 +39,29 @@ for arg in "$@"; do
   esac
 done
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+SIGNING_CONFIG="$REPO_ROOT/Config/LocalSigning.xcconfig"
+
+# Resolve the team from the environment first, then from the gitignored
+# xcconfig. Do not source the file; read only the DEVELOPMENT_TEAM setting.
+RESOLVED_TEAM="${DEVELOPMENT_TEAM:-}"
+if [[ -z "$RESOLVED_TEAM" && -f "$SIGNING_CONFIG" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%//*}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    if [[ "$line" =~ ^DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      value="${BASH_REMATCH[1]}"
+      value="${value%"${value##*[![:space:]]}"}"
+      RESOLVED_TEAM="$value"
+    fi
+  done < "$SIGNING_CONFIG"
+fi
+
 # Check the team before looking for tools, so this holds on hosts without Xcode.
-if [[ "$SIGNED" -eq 1 && -z "${DEVELOPMENT_TEAM:-}" ]]; then
-  echo "error: --signed requires DEVELOPMENT_TEAM to be set in the environment" >&2
+if [[ "$SIGNED" -eq 1 && -z "$RESOLVED_TEAM" ]]; then
+  echo "error: --signed requires DEVELOPMENT_TEAM to be set in the environment or in Config/LocalSigning.xcconfig" >&2
   exit 1
 fi
 
@@ -58,8 +80,6 @@ if [[ "$SIGNED" -eq 1 && -n "${DEVICE_ID:-}" ]]; then
   require_tool xcrun
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
 BUILD_DIR="$REPO_ROOT/build"
@@ -85,8 +105,8 @@ XCODE_ARGS=(
 if [[ -n "${PRODUCT_BUNDLE_IDENTIFIER:-}" ]]; then
   XCODE_ARGS+=("PRODUCT_BUNDLE_IDENTIFIER=${PRODUCT_BUNDLE_IDENTIFIER}")
 fi
-if [[ -n "${DEVELOPMENT_TEAM:-}" ]]; then
-  XCODE_ARGS+=("DEVELOPMENT_TEAM=${DEVELOPMENT_TEAM}")
+if [[ -n "$RESOLVED_TEAM" ]]; then
+  XCODE_ARGS+=("DEVELOPMENT_TEAM=${RESOLVED_TEAM}")
 fi
 
 if [[ "$SIGNED" -eq 0 ]]; then
@@ -137,7 +157,7 @@ else
   <key>signingStyle</key>
   <string>automatic</string>
   <key>teamID</key>
-  <string>${DEVELOPMENT_TEAM}</string>
+  <string>${RESOLVED_TEAM}</string>
   <key>compileBitcode</key>
   <false/>
   <key>stripSwiftSymbols</key>

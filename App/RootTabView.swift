@@ -86,7 +86,14 @@ struct ServerGatedContent<Content: View>: View {
             ContentUnavailableView {
                 Label("No server connected", systemImage: "antenna.radiowaves.left.and.right")
             } description: {
-                Text("Connect to your Conductor server to load live data.")
+                VStack(spacing: 8) {
+                    Text("Connect to your Conductor server to load live data.")
+                    if let error = session.refreshError {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.destructive)
+                    }
+                }
             } actions: {
                 Button {
                     showingSettings = true
