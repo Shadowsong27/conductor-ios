@@ -7,6 +7,7 @@ public final class ConductorChatsCore {
         public var isLoading: Bool
         public var hasLoaded: Bool
         public var hasLoadedSuccessfully: Bool
+        public var isStarting: Bool
         public var error: String?
 
         public init(
@@ -14,12 +15,14 @@ public final class ConductorChatsCore {
             isLoading: Bool = false,
             hasLoaded: Bool = false,
             hasLoadedSuccessfully: Bool = false,
+            isStarting: Bool = false,
             error: String? = nil
         ) {
             self.chats = chats
             self.isLoading = isLoading
             self.hasLoaded = hasLoaded
             self.hasLoadedSuccessfully = hasLoadedSuccessfully
+            self.isStarting = isStarting
             self.error = error
         }
 
@@ -80,6 +83,11 @@ public final class ConductorChatsCore {
     }
 
     public func startNewMainChat() async -> String? {
+        guard !state.isStarting else {
+            return nil
+        }
+        state.isStarting = true
+        defer { state.isStarting = false }
         state.error = nil
         do {
             let entry = try await client.startMainConductorChat()

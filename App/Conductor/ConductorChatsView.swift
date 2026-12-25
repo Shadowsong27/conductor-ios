@@ -50,7 +50,7 @@ struct ConductorChatsView: View {
                     Image(systemName: "square.and.pencil")
                 }
                 .accessibilityLabel("New chat")
-                .disabled(!model.state.hasLoadedSuccessfully)
+                .disabled(!model.state.hasLoadedSuccessfully || model.state.isStarting)
             }
         }
         .navigationDestination(item: $openedRoute) { route in
@@ -120,6 +120,7 @@ struct ConductorChatsView: View {
                     .frame(minHeight: 44)
                     .padding(.horizontal, 12)
             }
+            .disabled(model.state.isStarting)
             .buttonStyle(.borderedProminent)
             .tint(Theme.primary)
         }

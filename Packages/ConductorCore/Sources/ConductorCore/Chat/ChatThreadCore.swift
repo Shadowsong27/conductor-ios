@@ -283,6 +283,11 @@ public final class ChatThreadCore {
                 message: outgoing,
                 sendId: sendId
             )
+            // Drop any read that started before this reply, so a stale snapshot
+            // cannot overwrite the polling flag or the queue.
+            readGeneration &+= 1
+            state.isLoading = false
+            state.hasLoaded = true
             state.isSending = false
             firstSendSucceeded = true
             pendingSendId = nil

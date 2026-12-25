@@ -99,4 +99,19 @@ final class ConductorChatsCoreTests: XCTestCase {
         )
         XCTAssertEqual(transport.requests.count, 1)
     }
+
+    @MainActor
+    func testStartNewMainChatSetsStartingWhileRunningAndClearsAfter() async throws {
+        let (core, _) = try makeCore(responses: [
+            jsonResponse(201, "{\"id\": \"S-new\", \"status\": \"open\"}"),
+            jsonResponse(200, chatsJSON([(id: "S-new", kind: "main", open: true)])),
+        ])
+        var seen: [Bool] = []
+        core.onChange = { seen.append($0.isStarting) }
+
+        _ = await core.startNewMainChat()
+
+        XCTAssertTrue(seen.contains(true))
+        XCTAssertFalse(core.state.isStarting)
+    }
 }
