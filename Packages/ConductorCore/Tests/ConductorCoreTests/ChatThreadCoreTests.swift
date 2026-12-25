@@ -354,4 +354,31 @@ final class ChatThreadCoreTests: XCTestCase {
         await core.poll()
         XCTAssertEqual(core.state.error, stopError)
     }
+
+    @MainActor
+    func testStaleReadReturningAfterSendDoesNotStopPolling() async throws {
+        let transport = ControlledTransport()
+        let core = ChatThreadCore(source: .session(id: "S1"), client: try testClient(transport: transport))
+
+        let loadTask = Task { @MainActor in await core.load() }
+        _ = await transport.waitForRequestCount(1)
+        transport.respondJSON(at: 0, sessionJSON())
+        await loadTask.value
+
+        let pollTask = Task { @MainActor in await core.poll() }
+        _ = await transport.waitForRequestCount(2)
+
+        core.setComposerText("hello")
+        let sendTask = Task { @MainActor in await core.send() }
+        _ = await transport.waitForRequestCount(3)
+        transport.respondJSON(at: 2, "{}")
+        await sendTask.value
+        XCTAssertTrue(core.state.isPolling)
+
+        // The older snapshot (no turn running) returns after the send's reply.
+        transport.respondJSON(at: 1, sessionJSON())
+        await pollTask.value
+        XCTAssertTrue(core.state.isPolling)
+        XCTAssertEqual(core.state.pendingText, "hello")
+    }
 }

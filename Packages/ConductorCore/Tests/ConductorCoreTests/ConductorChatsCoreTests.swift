@@ -114,4 +114,24 @@ final class ConductorChatsCoreTests: XCTestCase {
         XCTAssertTrue(seen.contains(true))
         XCTAssertFalse(core.state.isStarting)
     }
+
+    @MainActor
+    func testStartNewMainChatIgnoresSecondCallWhileFirstIsInFlight() async throws {
+        let transport = ControlledTransport()
+        let core = ConductorChatsCore(client: try testClient(transport: transport))
+
+        let first = Task { @MainActor in await core.startNewMainChat() }
+        _ = await transport.waitForRequestCount(1)
+
+        let second = await core.startNewMainChat()
+        XCTAssertNil(second)
+        XCTAssertEqual(transport.requests.count, 1)
+
+        transport.respondJSON(at: 0, status: 201, "{\"id\": \"S-new\", \"status\": \"open\"}")
+        _ = await transport.waitForRequestCount(2)
+        transport.respondJSON(at: 1, chatsJSON([(id: "S-new", kind: "main", open: true)]))
+        let id = await first.value
+        XCTAssertEqual(id, "S-new")
+        XCTAssertEqual(transport.requests.count, 2)
+    }
 }
