@@ -71,6 +71,37 @@ public struct ConductorAPIClient: Sendable {
         return try await perform(urlRequest, as: NotificationTestResult.self)
     }
 
+    public func terminalStreamRequest(
+        target: TerminalTarget,
+        cols: Int,
+        rows: Int,
+        observe: Bool
+    ) throws -> URLRequest {
+        let path: String
+        switch target {
+        case .conductor(let id):
+            let segment = try Self.percentEncodedSegment(id)
+            path = "/api/v1/terminals/\(segment)/ws"
+        case .external(let name):
+            let segment = try Self.percentEncodedSegment(name)
+            path = "/api/v1/terminals/external/\(segment)/ws"
+        }
+        var request = try makeRequest(method: "GET", path: path)
+        guard let currentURL = request.url,
+              var components = URLComponents(url: currentURL, resolvingAgainstBaseURL: false)
+        else {
+            throw ConductorAPIError.transport(.badURL)
+        }
+        components.scheme = "wss"
+        components.percentEncodedQuery = "cols=\(cols)&rows=\(rows)&observe=\(observe ? 1 : 0)"
+        guard let streamURL = components.url else {
+            throw ConductorAPIError.transport(.badURL)
+        }
+        request.url = streamURL
+        request.timeoutInterval = 30
+        return request
+    }
+
     private func get<T: Decodable>(_ path: String) async throws -> T {
         let request = try makeRequest(method: "GET", path: path)
         return try await perform(request, as: T.self)
