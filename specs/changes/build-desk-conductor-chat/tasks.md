@@ -161,13 +161,13 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Run the Linux package tests and the macOS CI (`swift test`, `xcodegen generate`, unsigned simulator build); fix until green
+- [x] 4.1 Run the Linux package tests and the macOS CI (`swift test`, `xcodegen generate`, unsigned simulator build); fix until green
 <!-- opsx:tdd:4.1:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build ; then push and read the macos-15 CI job (swift test, xcodegen generate, xcodebuild build -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO)
   - **Expected Output**: Linux tests exit 0; CI job green
   - **Validation**: All CI checks pass on the PR head
 <!-- opsx:tdd:4.1:end -->
-- [ ] 4.2 Compare each new view with D14 to D17 by reading the code; write `## UI evidence` in the PR body saying no render was made (no render recipe, no simulator), list kept differences, and list the R5 checks for the first sideload
+- [x] 4.2 Compare each new view with D14 to D17 by reading the code; write `## UI evidence` in the PR body saying no render was made (no render recipe, no simulator), list kept differences, and list the R5 checks for the first sideload
 
 <!-- opsx:metadata:begin -->
 ---
