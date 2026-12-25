@@ -89,9 +89,7 @@ struct PairingSettingsSheet: View {
                 if appSession.isPaired && !isVerifying {
                     Section("Connection") {
                         if let error = appSession.refreshError {
-                            Text(error)
-                                .font(.footnote)
-                                .foregroundStyle(Theme.destructive)
+                            InlineErrorLine(text: error)
                                 .listRowBackground(Theme.card)
                         } else if appSession.summary != nil && failureMessage == nil {
                             HStack(spacing: 8) {
@@ -180,10 +178,7 @@ struct PairingSettingsSheet: View {
     }
 
     private func statusMessage(_ text: String) -> some View {
-        Text(text)
-            .font(.footnote)
-            .foregroundStyle(Theme.destructive)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        InlineErrorLine(text: text)
             .padding(10)
             .background(
                 RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)

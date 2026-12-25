@@ -89,9 +89,8 @@ struct ServerGatedContent<Content: View>: View {
                 VStack(spacing: 8) {
                     Text("Connect to your Conductor server to load live data.")
                     if let error = session.refreshError {
-                        Text(error)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.destructive)
+                        InlineErrorLine(text: error, alignment: .center)
+                            .multilineTextAlignment(.center)
                     }
                 }
             } actions: {
@@ -197,12 +196,13 @@ func chatEngineColor(_ summary: MobileSummary?) -> Color {
 
 struct InlineErrorLine: View {
     let text: String
+    var alignment: Alignment = .leading
 
     var body: some View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(Theme.destructive)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: alignment)
     }
 }
 
