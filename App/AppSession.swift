@@ -9,6 +9,27 @@ final class AppSession: ObservableObject {
     @Published private(set) var refreshError: String? = nil
     @Published private(set) var isRefreshing = false
 
+    @Published var refreshInterval: RefreshInterval {
+        didSet {
+            if preferences.refreshInterval != refreshInterval {
+                preferences.refreshInterval = refreshInterval
+            }
+        }
+    }
+
+    @Published var runsWindow: RunsWindow {
+        didSet {
+            if preferences.runsWindow != runsWindow {
+                preferences.runsWindow = runsWindow
+            }
+        }
+    }
+
+    let preferences: AppPreferences
+    let runsModel: RunsModel
+    let projectsModel: ProjectsModel
+    let pushTestModel: PushTestModel
+
     private let core: AppSessionCore
 
     var isPaired: Bool {
@@ -21,8 +42,21 @@ final class AppSession: ObservableObject {
 
     init(
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport = URLSessionTransport(),
+        preferences: AppPreferences? = nil
     ) {
+        let resolvedPreferences = preferences ?? AppPreferences(store: UserDefaults.standard)
+        self.preferences = resolvedPreferences
+        self.refreshInterval = resolvedPreferences.refreshInterval
+        self.runsWindow = resolvedPreferences.runsWindow
+        let runsModel = RunsModel(
+            store: store,
+            transport: transport,
+            window: { resolvedPreferences.runsWindow }
+        )
+        self.runsModel = runsModel
+        self.projectsModel = ProjectsModel(store: store, transport: transport)
+        self.pushTestModel = PushTestModel(store: store, transport: transport)
         let core = AppSessionCore(store: store, transport: transport)
         self.core = core
         apply(core.state)
@@ -48,9 +82,15 @@ final class AppSession: ObservableObject {
     }
 
     private func apply(_ state: AppSessionCore.State) {
+        let previousCredentials = credentials
         credentials = state.credentials
         summary = state.summary
         refreshError = state.refreshError
         isRefreshing = state.isRefreshing
+        if previousCredentials != state.credentials {
+            runsModel.credentialsChanged()
+            projectsModel.credentialsChanged()
+            pushTestModel.credentialsChanged()
+        }
     }
 }
