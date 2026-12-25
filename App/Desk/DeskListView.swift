@@ -7,12 +7,14 @@ struct DeskListView: View {
     @StateObject private var model: DeskModel
     @Environment(\.scenePhase) private var scenePhase
     private let credentials: ServerCredentials
+    private let onSummaryRefresh: () -> Void
 
     init(
         credentials: ServerCredentials,
         onSummaryRefresh: @escaping () -> Void
     ) {
         self.credentials = credentials
+        self.onSummaryRefresh = onSummaryRefresh
         _model = StateObject(
             wrappedValue: DeskModel(
                 credentials: credentials,
@@ -95,6 +97,7 @@ struct DeskListView: View {
         .background(Theme.background.ignoresSafeArea())
         .refreshable {
             await model.load()
+            onSummaryRefresh()
         }
     }
 

@@ -314,4 +314,22 @@ final class ChatThreadCoreTests: XCTestCase {
         XCTAssertNil(core.state.error)
         XCTAssertFalse(core.state.isPolling)
     }
+    @MainActor
+    func testStopErrorSurvivesLaterSuccessfulPollUntilNextAction() async throws {
+        let (core, _) = try makeCore(
+            .session(id: "S1"),
+            responses: [
+                jsonResponse(200, sessionJSON(turnInProgress: true)),
+                serverError(500, code: "boom", message: "bad"),
+                jsonResponse(200, sessionJSON(turnInProgress: true)),
+            ]
+        )
+        await core.load()
+        await core.stop()
+        let stopError = core.state.error
+        XCTAssertNotNil(stopError)
+
+        await core.poll()
+        XCTAssertEqual(core.state.error, stopError)
+    }
 }

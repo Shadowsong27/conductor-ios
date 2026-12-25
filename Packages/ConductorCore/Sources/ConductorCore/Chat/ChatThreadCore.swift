@@ -92,6 +92,7 @@ public final class ChatThreadCore {
     private var pendingSendText: String?
     private var firstSendSucceeded = false
     private var pendingBaselineUserCount = 0
+    private var actionErrorActive = false
 
     public init(
         source: Source,
@@ -217,6 +218,7 @@ public final class ChatThreadCore {
         }
 
         let baseline = state.messages.filter(\.isUser).count
+        actionErrorActive = false
         state.error = nil
         state.composerText = ""
         state.pendingText = outgoing
@@ -305,12 +307,15 @@ public final class ChatThreadCore {
         guard let sessionId = state.sessionId else {
             return
         }
+        actionErrorActive = false
+        state.error = nil
         do {
             try await client.stopConductorTurn(sessionId: sessionId)
         } catch is CancellationError {
             return
         } catch {
             if !Self.hasCode(error, "no_turn_in_progress") {
+                actionErrorActive = true
                 state.error = conductorErrorMessage(for: error)
                 return
             }
@@ -322,11 +327,14 @@ public final class ChatThreadCore {
         guard case .decision(let id) = source, state.canContinue else {
             return
         }
+        actionErrorActive = false
+        state.error = nil
         do {
             _ = try await client.continueDecisionChat(id: id)
         } catch is CancellationError {
             return
         } catch {
+            actionErrorActive = true
             state.error = conductorErrorMessage(for: error)
             return
         }
@@ -350,7 +358,9 @@ public final class ChatThreadCore {
                 state.pendingText = nil
             }
         }
-        state.error = nil
+        if !actionErrorActive {
+            state.error = nil
+        }
         state.isLoading = false
         state.hasLoaded = true
         state.lastReadAt = now()
@@ -379,6 +389,7 @@ public final class ChatThreadCore {
             state.composerText = outgoing
         }
         if let error {
+            actionErrorActive = true
             state.error = conductorErrorMessage(for: error)
         }
     }

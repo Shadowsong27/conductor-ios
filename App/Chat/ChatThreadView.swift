@@ -58,6 +58,8 @@ struct ChatThreadView: View {
         }
     }
 
+    @State private var isAtBottom = true
+
     private var scrollTrigger: String {
         "\(model.state.messages.count)-\(model.state.queuedMessages.count)-\(model.state.pendingText ?? "")-\(model.state.turnInProgress)"
     }
@@ -105,6 +107,8 @@ struct ChatThreadView: View {
                     Color.clear
                         .frame(height: 1)
                         .id("chat-bottom")
+                        .onAppear { isAtBottom = true }
+                        .onDisappear { isAtBottom = false }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -113,6 +117,11 @@ struct ChatThreadView: View {
                 proxy.scrollTo("chat-bottom", anchor: .bottom)
             }
             .onChange(of: scrollTrigger) { _, _ in
+                // Follow new content only when the reader was already at the bottom,
+                // or just sent a message; never pull a reader away from history.
+                guard isAtBottom || model.state.pendingText != nil else {
+                    return
+                }
                 withAnimation {
                     proxy.scrollTo("chat-bottom", anchor: .bottom)
                 }

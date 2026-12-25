@@ -50,6 +50,7 @@ struct ConductorChatsView: View {
                     Image(systemName: "square.and.pencil")
                 }
                 .accessibilityLabel("New chat")
+                .disabled(!(model.state.hasLoaded && model.state.error == nil))
             }
         }
         .navigationDestination(item: $openedRoute) { route in
