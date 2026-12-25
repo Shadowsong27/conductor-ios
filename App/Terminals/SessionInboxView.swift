@@ -278,9 +278,9 @@ private struct SessionInboxRow: View {
         case .needsYou:
             return needsYouText(reason)
         case .working:
-            return "working · \(ageText(from: activityAt))"
+            return "working · \(AgeFormatter.text(from: activityAt, now: now))"
         case .idle:
-            return "idle · \(ageText(from: activityAt))"
+            return "idle · \(AgeFormatter.text(from: activityAt, now: now))"
         case .shell:
             return "shell"
         case .unknown:
@@ -303,20 +303,6 @@ private struct SessionInboxRow: View {
         case nil:
             return "needs you"
         }
-    }
-
-    private func ageText(from date: Date) -> String {
-        let seconds = max(0, Int(now.timeIntervalSince(date)))
-        if seconds < 60 {
-            return "\(seconds)s"
-        }
-        if seconds < 3600 {
-            return "\(seconds / 60)m"
-        }
-        if seconds < 86_400 {
-            return "\(seconds / 3600)h"
-        }
-        return "\(seconds / 86_400)d"
     }
 
     private var metadataText: String {
