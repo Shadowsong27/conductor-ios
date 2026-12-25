@@ -70,6 +70,28 @@ public struct InboxSession: Sendable, Equatable, Identifiable {
         }
     }
 
+    public var attachedClients: Int {
+        switch source {
+        case .conductor(let record):
+            return record.attachedClients
+        case .external(let terminal):
+            return terminal.attachedClients
+        }
+    }
+
+    public var target: TerminalTarget {
+        switch source {
+        case .conductor(let record):
+            return .conductor(id: record.id)
+        case .external(let terminal):
+            return .external(name: terminal.name)
+        }
+    }
+
+    public var initialMode: TerminalMode {
+        attachedClients > 0 ? .peek : .fit
+    }
+
     public var isExited: Bool {
         if case .conductor(let record) = source, case .exited = record.status {
             return true
