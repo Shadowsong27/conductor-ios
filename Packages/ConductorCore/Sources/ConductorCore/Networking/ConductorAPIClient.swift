@@ -47,8 +47,47 @@ public struct ConductorAPIClient: Sendable {
     }
 
     public func createTerminal(_ request: TerminalCreateRequest) async throws -> TerminalRecord {
-        let body = try Self.encodeBody(request)
-        return try await post("/api/v1/terminals", body: body, as: TerminalRecord.self)
+        try await postJSON(path: "/api/v1/terminals", body: request)
+    }
+
+    public func runs(window: RunsWindow = .day, limit: Int = 100) async throws -> RunsDocument {
+        try await get("/api/v1/runs", query: [
+            URLQueryItem(name: "status", value: "all"),
+            URLQueryItem(name: "window", value: window.rawValue),
+            URLQueryItem(name: "limit", value: String(limit)),
+        ])
+    }
+
+    public func daemonState() async throws -> DaemonStateSummary {
+        try await get("/api/v1/state")
+    }
+
+    public func projects() async throws -> [TrackerItem] {
+        let list: LossyArray<TrackerItem> = try await get("/api/tracker/v1/projects")
+        return list.values
+    }
+
+    public func projectEpics(projectID: String) async throws -> TrackerItemList {
+        let segment = try Self.percentEncodedSegment(projectID)
+        return try await get("/api/tracker/v1/projects/\(segment)/items", query: [
+            URLQueryItem(name: "level", value: "epic"),
+            URLQueryItem(name: "limit", value: "200"),
+            URLQueryItem(name: "include_goal", value: "false"),
+        ])
+    }
+
+    public func stopRun(identifier: String) async throws -> RunStopResult {
+        let segment = try Self.percentEncodedSegment(identifier)
+        let urlRequest = try makeRequest(method: "POST", path: "/api/v1/runs/\(segment)/stop")
+        return try await perform(urlRequest, as: RunStopResult.self)
+    }
+
+    public func handOverRun(identifier: String) async throws -> RunHandOverResult {
+        let segment = try Self.percentEncodedSegment(identifier)
+        return try await postJSON(
+            path: "/api/v1/runs/\(segment)/hand-over",
+            body: HandOverRequestBody()
+        )
     }
 
     public func deskDecisions() async throws -> DeskDecisionList {
@@ -218,8 +257,11 @@ public struct ConductorAPIClient: Sendable {
         return request
     }
 
-    private func get<T: Decodable>(_ path: String) async throws -> T {
-        let request = try makeRequest(method: "GET", path: path)
+    private func get<T: Decodable>(
+        _ path: String,
+        query: [URLQueryItem] = []
+    ) async throws -> T {
+        let request = try makeRequest(method: "GET", path: path, query: query)
         return try await perform(request, as: T.self)
     }
 
@@ -236,6 +278,22 @@ public struct ConductorAPIClient: Sendable {
         return try await perform(request, as: type)
     }
 
+    private func postJSON<Body: Encodable, Response: Decodable>(
+        path: String,
+        body: Body
+    ) async throws -> Response {
+        let encoded: Data
+        do {
+            encoded = try ConductorJSON.encoder().encode(body)
+        } catch {
+            throw ConductorAPIError.decoding("request body encoding failed")
+        }
+        var urlRequest = try makeRequest(method: "POST", path: path)
+        urlRequest.httpBody = encoded
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        return try await perform(urlRequest, as: Response.self)
+    }
+
     private static func encodeBody<T: Encodable>(_ value: T) throws -> Data {
         do {
             return try ConductorJSON.encoder().encode(value)
@@ -244,12 +302,20 @@ public struct ConductorAPIClient: Sendable {
         }
     }
 
-    private func makeRequest(method: String, path: String) throws -> URLRequest {
+    private func makeRequest(
+        method: String,
+        path: String,
+        query: [URLQueryItem] = []
+    ) throws -> URLRequest {
         guard var components = URLComponents(string: baseURL.origin) else {
             throw ConductorAPIError.transport(.badURL)
         }
         components.percentEncodedPath = path
-        components.query = nil
+        if query.isEmpty {
+            components.query = nil
+        } else {
+            components.queryItems = query
+        }
         guard let url = components.url else {
             throw ConductorAPIError.transport(.badURL)
         }
@@ -514,5 +580,18 @@ private struct StopTurnResponse: Decodable, Sendable {
             forKey: .queuedMessages
         ) ?? []
         queuedMessages = wrappers.compactMap(\.value)
+    }
+}
+
+private struct HandOverRequestBody: Encodable, Sendable {
+    enum CodingKeys: String, CodingKey {
+        case targetHost = "target_host"
+        case reason
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeNil(forKey: .targetHost)
+        try container.encodeNil(forKey: .reason)
     }
 }

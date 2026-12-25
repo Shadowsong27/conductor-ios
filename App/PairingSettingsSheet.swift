@@ -127,11 +127,57 @@ struct PairingSettingsSheet: View {
                         }
                         .listRowBackground(Theme.card)
                     }
+
+                    Section("Capabilities") {
+                        MetricRow(
+                            label: "Auth required",
+                            value: authRequiredText,
+                            labelColor: Theme.mutedForeground,
+                            style: .plain
+                        )
+                        .listRowBackground(Theme.card)
+                        capabilityRow(
+                            label: "Terminal observe",
+                            supported: appSession.summary?.capabilities.terminalObserve
+                        )
+                        capabilityRow(
+                            label: "Ready frame",
+                            supported: appSession.summary?.capabilities.terminalReadyFrame
+                        )
+                        capabilityRow(
+                            label: "Agent state",
+                            supported: appSession.summary?.capabilities.terminalAgentState
+                        )
+                    }
+
+                    Section("Notifications") {
+                        PushTestRow(model: appSession.pushTestModel)
+                            .listRowBackground(Theme.card)
+                    }
+
+                    Section("Preferences") {
+                        Picker("Auto-refresh", selection: $appSession.refreshInterval) {
+                            ForEach(RefreshInterval.allCases, id: \.self) { interval in
+                                Text(intervalLabel(interval)).tag(interval)
+                            }
+                        }
+                        .listRowBackground(Theme.card)
+                        Picker("Runs window", selection: $appSession.runsWindow) {
+                            ForEach(RunsWindow.allCases, id: \.self) { window in
+                                Text(windowLabel(window)).tag(window)
+                            }
+                        }
+                        .listRowBackground(Theme.card)
+                        Text("Polling pauses in the background and slows in Low Power Mode.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.mutedForeground)
+                            .listRowBackground(Theme.card)
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Server Pairing")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -160,6 +206,59 @@ struct PairingSettingsSheet: View {
             } message: {
                 Text("The stored URL and token will be removed from the Keychain.")
             }
+        }
+    }
+
+    private var authRequiredText: String {
+        guard let authRequired = appSession.summary?.server.authRequired else {
+            return "—"
+        }
+        return authRequired ? "Yes" : "No"
+    }
+
+    private func capabilityRow(label: String, supported: Bool?) -> some View {
+        let value: String
+        let valueColor: Color
+        switch supported {
+        case .some(true):
+            value = "Supported"
+            valueColor = Theme.success
+        case .some(false):
+            value = "Not supported"
+            valueColor = Theme.mutedForeground
+        case .none:
+            value = "—"
+            valueColor = Theme.mutedForeground
+        }
+        return MetricRow(
+            label: label,
+            value: value,
+            valueColor: valueColor,
+            labelColor: Theme.mutedForeground,
+            style: .plain
+        )
+        .listRowBackground(Theme.card)
+    }
+
+    private func intervalLabel(_ interval: RefreshInterval) -> String {
+        switch interval {
+        case .off:
+            return "Off"
+        case .fifteen:
+            return "15 s"
+        case .thirty:
+            return "30 s"
+        case .sixty:
+            return "60 s"
+        }
+    }
+
+    private func windowLabel(_ window: RunsWindow) -> String {
+        switch window {
+        case .day:
+            return "24 hours"
+        case .week:
+            return "7 days"
         }
     }
 
@@ -226,5 +325,43 @@ struct PairingSettingsSheet: View {
         } catch {
             status = .failure("Could not remove the stored credentials. \(error.localizedDescription)")
         }
+    }
+}
+
+@MainActor
+private struct PushTestRow: View {
+    @ObservedObject var model: PushTestModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button {
+                    Task { @MainActor in
+                        await model.send()
+                    }
+                } label: {
+                    Text("Test Push Alert")
+                        .foregroundStyle(Theme.background)
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 12)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.primary)
+                .disabled(model.pushTest.isSending)
+                if model.pushTest.isSending {
+                    ProgressView()
+                }
+            }
+            if let message = model.pushTest.message {
+                if model.pushTest.isError {
+                    InlineErrorLine(text: message)
+                } else {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.mutedForeground)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

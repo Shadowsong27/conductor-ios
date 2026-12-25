@@ -474,6 +474,193 @@ enum Fixtures {
       "terminal": null
     }
     """
+
+    static let runsDocumentJSON = """
+    {
+      "window": "24h",
+      "generated_at": "2026-01-02T03:10:00Z",
+      "workflows": ["build"],
+      "runs": [
+        {
+          "issue_identifier": "HARN-1",
+          "title": "Build the fixture",
+          "workflow": "build",
+          "agent": "claude",
+          "running": true,
+          "status": "running",
+          "phase": "implement",
+          "started_at": "2026-01-02T03:04:05.123456Z",
+          "finished_at": null,
+          "duration_seconds": null,
+          "heartbeat_seconds": 12.5,
+          "tokens": 1234,
+          "host": "macbookpro-13",
+          "pr_url": "https://github.com/org/repo/pull/7",
+          "escalated": false,
+          "activity": "working",
+          "needs_input": {"count": 2, "reason": "permission_prompt"},
+          "pr_wait": false,
+          "steps": [{"name": "ignored"}],
+          "long_warnings": ["ignored"]
+        },
+        {
+          "issue_identifier": "HARN-2",
+          "title": "Finished fixture",
+          "workflow": "build",
+          "agent": "codex",
+          "running": false,
+          "status": "done",
+          "phase": "done",
+          "started_at": "2026-01-02T01:00:00Z",
+          "finished_at": "2026-01-02T01:30:00Z",
+          "duration_seconds": 1800,
+          "heartbeat_seconds": null,
+          "tokens": 99,
+          "host": "devmachine",
+          "pr_url": null,
+          "escalated": true,
+          "activity": null,
+          "needs_input": null,
+          "pr_wait": true
+        }
+      ]
+    }
+    """
+
+    static let daemonStateJSON = """
+    {
+      "paused": true,
+      "paused_reason": "maintenance window",
+      "paused_at": "2026-01-02T03:00:00Z",
+      "hosts": [{"id": "host-1"}],
+      "escalations": [{"id": "esc-1"}],
+      "service_health": [
+        {
+          "id": "daemon",
+          "label": "Conductor daemon",
+          "required": true,
+          "configured": true,
+          "status": "ok",
+          "reason": null,
+          "impact": null,
+          "since": "2026-01-02T02:00:00Z"
+        },
+        {
+          "id": "tracker",
+          "label": "Tracker",
+          "required": true,
+          "configured": true,
+          "status": "degraded",
+          "reason": "slow queries",
+          "impact": "slower lists",
+          "since": null
+        },
+        {
+          "id": "webhook",
+          "label": "Push webhook",
+          "required": false,
+          "configured": true,
+          "status": "offline",
+          "reason": "connection refused",
+          "impact": null,
+          "since": null
+        },
+        {
+          "id": "chat",
+          "label": "Chat engine",
+          "required": false,
+          "configured": false,
+          "status": "unconfigured",
+          "reason": "not set",
+          "impact": null,
+          "since": null
+        },
+        {
+          "id": "future",
+          "label": null,
+          "required": false,
+          "configured": true,
+          "status": "rebooting",
+          "reason": null,
+          "impact": null,
+          "since": null
+        }
+      ]
+    }
+    """
+
+    static let trackerItemsJSON = """
+    {
+      "items": [
+        {
+          "id": "item-1",
+          "level": "epic",
+          "key": "FIX-1",
+          "title": "Running epic",
+          "rank": 1,
+          "status": "running",
+          "updated_at": "2026-01-02T03:04:05Z"
+        },
+        {
+          "id": "item-2",
+          "level": "epic",
+          "key": "FIX-2",
+          "title": "Done epic",
+          "rank": 2,
+          "status": "done",
+          "updated_at": "2026-01-02T03:04:05Z"
+        },
+        {
+          "id": "item-3",
+          "level": "epic",
+          "key": "FIX-3",
+          "title": "Waiting epic",
+          "rank": 3,
+          "status": "waiting_on_you",
+          "updated_at": null
+        },
+        {
+          "id": "item-4",
+          "level": "epic",
+          "key": "FIX-4",
+          "title": "Brand new epic",
+          "rank": 4,
+          "status": "brand_new",
+          "updated_at": null
+        }
+      ],
+      "total": 4
+    }
+    """
+
+    static let trackerProjectsJSON = """
+    [
+      {
+        "id": "proj-1",
+        "level": "project",
+        "key": "FIX",
+        "title": "Fixture Project",
+        "rank": 1,
+        "status": "running",
+        "updated_at": "2026-01-02T03:04:05Z"
+      },
+      {
+        "id": "proj-2",
+        "level": "project",
+        "key": null,
+        "title": "Second Fixture Project",
+        "status": "brand_new"
+      }
+    ]
+    """
+
+    static let stopRunResultJSON = """
+    {"stopped": true, "issue_identifier": "HARN-1", "attempt_id": "attempt-1", "escalated": false}
+    """
+
+    static let runHandOverResultJSON = """
+    {"handed_over": true, "issue_identifier": "HARN-1"}
+    """
 }
 
 func testCredentials(
