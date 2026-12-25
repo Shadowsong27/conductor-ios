@@ -1,0 +1,48 @@
+import Foundation
+import Combine
+import ConductorCore
+
+@MainActor
+final class SessionInboxModel: ObservableObject {
+    @Published private(set) var sessions: [InboxSession] = []
+    @Published private(set) var isLoading = false
+    @Published private(set) var hasLoaded = false
+    @Published private(set) var error: String? = nil
+
+    private let core: SessionInboxCore
+
+    init(
+        store: CredentialStore = KeychainCredentialStore(),
+        transport: HTTPTransport = URLSessionTransport()
+    ) {
+        let core = SessionInboxCore(store: store, transport: transport)
+        self.core = core
+        apply(core.state)
+        core.onChange = { [weak self] state in
+            self?.apply(state)
+        }
+    }
+
+    func load() async {
+        await core.load()
+    }
+
+    func stop(id: String) async {
+        await core.stop(id: id)
+    }
+
+    func create(
+        preset: TerminalPreset,
+        label: String,
+        cwd: String
+    ) async throws -> TerminalRecord {
+        try await core.create(preset: preset, label: label, cwd: cwd)
+    }
+
+    private func apply(_ state: SessionInboxCore.State) {
+        sessions = state.sessions
+        isLoading = state.isLoading
+        hasLoaded = state.hasLoaded
+        error = state.error
+    }
+}
