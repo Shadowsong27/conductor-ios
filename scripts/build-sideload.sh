@@ -12,7 +12,8 @@ Usage:
       Build and export a signed .ipa at build/ConductorMobile-signed.ipa.
       DEVELOPMENT_TEAM is read from the environment, or from
       Config/LocalSigning.xcconfig when the environment variable is empty.
-      Set PRODUCT_BUNDLE_IDENTIFIER to override the neutral bundle identifier.
+      Set PRODUCT_BUNDLE_IDENTIFIER in the environment to override the app's
+      bundle identifier, including over Config/LocalSigning.xcconfig.
       Set DEVICE_ID to also install the signed app on that device with devicectl.
 
 Options:
@@ -42,6 +43,14 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SIGNING_CONFIG="$REPO_ROOT/Config/LocalSigning.xcconfig"
+
+# Keep the environment bundle identifier as script input, but clear the
+# variable before xcodebuild runs: xcodebuild imports environment variables as
+# build settings, and PRODUCT_BUNDLE_IDENTIFIER would override package targets
+# such as SwiftTerm resource bundles. The app target gets it as a custom
+# setting that Config/Base.xcconfig maps to PRODUCT_BUNDLE_IDENTIFIER.
+BUNDLE_ID_INPUT="${PRODUCT_BUNDLE_IDENTIFIER:-}"
+unset PRODUCT_BUNDLE_IDENTIFIER CONDUCTOR_BUNDLE_ID
 
 # Resolve the team from the environment first, then from the gitignored
 # xcconfig. Do not source the file; read only the DEVELOPMENT_TEAM setting.
@@ -102,8 +111,8 @@ XCODE_ARGS=(
   -skipPackagePluginValidation
 )
 
-if [[ -n "${PRODUCT_BUNDLE_IDENTIFIER:-}" ]]; then
-  XCODE_ARGS+=("PRODUCT_BUNDLE_IDENTIFIER=${PRODUCT_BUNDLE_IDENTIFIER}")
+if [[ -n "${BUNDLE_ID_INPUT}" ]]; then
+  XCODE_ARGS+=("CONDUCTOR_BUNDLE_ID=${BUNDLE_ID_INPUT}")
 fi
 if [[ -n "$RESOLVED_TEAM" ]]; then
   XCODE_ARGS+=("DEVELOPMENT_TEAM=${RESOLVED_TEAM}")

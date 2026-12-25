@@ -58,7 +58,7 @@ DEVELOPMENT_TEAM = YOURTEAMID
 PRODUCT_BUNDLE_IDENTIFIER = com.yourname.conductormobile
 ```
 
-`Config/LocalSigning.xcconfig` is gitignored. The same values can also be passed as environment variables; the environment wins for `DEVELOPMENT_TEAM`.
+`Config/LocalSigning.xcconfig` is gitignored. The same values can also be passed as environment variables: `DEVELOPMENT_TEAM` wins over the file's team, and `PRODUCT_BUNDLE_IDENTIFIER` wins over the file's bundle identifier for the app target only. The sideload script passes the bundle identifier as `CONDUCTOR_BUNDLE_ID` so Swift package resource bundles keep their own identifiers.
 
 ## Sideload builds
 

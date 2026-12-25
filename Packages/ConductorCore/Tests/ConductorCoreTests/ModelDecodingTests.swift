@@ -87,6 +87,24 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertNil(sparse.lastActivityAt)
         XCTAssertNil(sparse.attentionReason)
 
+        let sparseData = try ConductorJSON.encoder().encode(sparse)
+        let sparseObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: sparseData) as? [String: Any]
+        )
+        for key in ["label", "worktree_path", "repo_id"] {
+            XCTAssertTrue(sparseObject[key] is NSNull, "expected null for \(key)")
+        }
+        let roundTripped = try ConductorJSON.decoder().decode(TerminalRecord.self, from: sparseData)
+        XCTAssertEqual(roundTripped, sparse)
+
+        let fullData = try ConductorJSON.encoder().encode(full)
+        let fullObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: fullData) as? [String: Any]
+        )
+        XCTAssertTrue(fullObject["exit_status"] is NSNull, "expected null for exit_status")
+        let roundTrippedFull = try ConductorJSON.decoder().decode(TerminalRecord.self, from: fullData)
+        XCTAssertEqual(roundTrippedFull, full)
+
         let externalList = try decode(
             [ExternalTerminal].self,
             from: "[\(Fixtures.externalTerminalJSON)]"

@@ -100,6 +100,7 @@ struct ServerGatedContent<Content: View>: View {
                 } label: {
                     Text("Connect server")
                         .foregroundStyle(Theme.background)
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.primary)
@@ -134,32 +135,64 @@ struct ServerGatedContent<Content: View>: View {
 }
 
 struct MetricRow: View {
+    enum Style {
+        case card
+        case plain
+    }
+
     let label: String
     let value: String
     var valueColor: Color = Theme.foreground
+    var labelColor: Color = Theme.foreground
+    var style: Style = .card
 
     var body: some View {
+        switch style {
+        case .card:
+            rowContent
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
+                .frame(minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                        .fill(Theme.card)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                        .strokeBorder(Theme.border, lineWidth: 1)
+                )
+        case .plain:
+            rowContent
+                .frame(minHeight: 44)
+        }
+    }
+
+    private var rowContent: some View {
         HStack(spacing: 12) {
             Text(label)
                 .font(.subheadline)
-                .foregroundStyle(Theme.foreground)
+                .foregroundStyle(labelColor)
             Spacer(minLength: 12)
             Text(value)
                 .font(.system(.subheadline, design: .monospaced))
                 .foregroundStyle(valueColor)
+                .multilineTextAlignment(.trailing)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
-        .frame(minHeight: 44)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                .fill(Theme.card)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                .strokeBorder(Theme.border, lineWidth: 1)
-        )
     }
+}
+
+func chatEngineText(_ summary: MobileSummary?) -> String {
+    guard let name = summary?.server.chatEngineName, !name.isEmpty else {
+        return "—"
+    }
+    return name
+}
+
+func chatEngineColor(_ summary: MobileSummary?) -> Color {
+    guard let name = summary?.server.chatEngineName, !name.isEmpty else {
+        return Theme.mutedForeground
+    }
+    return Theme.foreground
 }
 
 struct InlineErrorLine: View {
@@ -221,8 +254,8 @@ struct ConductorPanel: View {
         VStack(spacing: 8) {
             MetricRow(
                 label: "Chat engine",
-                value: server?.chatEngineName ?? "—",
-                valueColor: server?.chatEngineName == nil ? Theme.mutedForeground : Theme.foreground
+                value: chatEngineText(session.summary),
+                valueColor: chatEngineColor(session.summary)
             )
             MetricRow(
                 label: "Status",

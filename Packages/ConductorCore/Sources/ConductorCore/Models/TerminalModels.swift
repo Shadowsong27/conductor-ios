@@ -93,6 +93,42 @@ public struct TerminalRecord: Sendable, Equatable, Codable {
         attentionReason = try container.decodeIfPresent(AttentionReason.self, forKey: .attentionReason)
     }
 
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(tmuxSession, forKey: .tmuxSession)
+        if let label {
+            try container.encode(label, forKey: .label)
+        } else {
+            try container.encodeNil(forKey: .label)
+        }
+        try container.encode(preset, forKey: .preset)
+        try container.encode(cwd, forKey: .cwd)
+        if let worktreePath {
+            try container.encode(worktreePath, forKey: .worktreePath)
+        } else {
+            try container.encodeNil(forKey: .worktreePath)
+        }
+        if let repoID {
+            try container.encode(repoID, forKey: .repoID)
+        } else {
+            try container.encodeNil(forKey: .repoID)
+        }
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(external, forKey: .external)
+        try container.encode(status, forKey: .status)
+        if let exitStatus {
+            try container.encode(exitStatus, forKey: .exitStatus)
+        } else {
+            try container.encodeNil(forKey: .exitStatus)
+        }
+        try container.encode(attachedClients, forKey: .attachedClients)
+        try container.encode(agentState, forKey: .agentState)
+        try container.encodeIfPresent(paneCommand, forKey: .paneCommand)
+        try container.encodeIfPresent(lastActivityAt, forKey: .lastActivityAt)
+        try container.encodeIfPresent(attentionReason, forKey: .attentionReason)
+    }
+
     private static func decodeRequiredNullable<T: Decodable>(
         _ type: T.Type,
         forKey key: CodingKeys,

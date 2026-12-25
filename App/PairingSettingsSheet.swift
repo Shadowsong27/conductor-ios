@@ -45,13 +45,6 @@ struct PairingSettingsSheet: View {
         return nil
     }
 
-    private var chatEngineValue: String {
-        guard let summary = appSession.summary else {
-            return "—"
-        }
-        return summary.server.chatEngineName ?? "Not configured"
-    }
-
     var body: some View {
         NavigationStack {
             Form {
@@ -76,6 +69,7 @@ struct PairingSettingsSheet: View {
                         } label: {
                             Text("Connect")
                                 .foregroundStyle(Theme.background)
+                                .frame(minHeight: 44)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.primary)
@@ -111,14 +105,19 @@ struct PairingSettingsSheet: View {
                             }
                             .listRowBackground(Theme.card)
                         }
-                        infoRow(
+                        MetricRow(
                             label: "Server version",
-                            value: appSession.summary?.server.daemonVersion ?? "—"
+                            value: appSession.summary?.server.daemonVersion ?? "—",
+                            labelColor: Theme.mutedForeground,
+                            style: .plain
                         )
                         .listRowBackground(Theme.card)
-                        infoRow(
+                        MetricRow(
                             label: "Chat engine",
-                            value: chatEngineValue
+                            value: chatEngineText(appSession.summary),
+                            valueColor: chatEngineColor(appSession.summary),
+                            labelColor: Theme.mutedForeground,
+                            style: .plain
                         )
                         .listRowBackground(Theme.card)
                         Button(role: .destructive) {
@@ -126,6 +125,7 @@ struct PairingSettingsSheet: View {
                         } label: {
                             Text("Forget server")
                                 .foregroundStyle(Theme.destructive)
+                                .frame(minHeight: 44)
                         }
                         .listRowBackground(Theme.card)
                     }
@@ -189,19 +189,6 @@ struct PairingSettingsSheet: View {
                 RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
                     .fill(Theme.elevated)
             )
-    }
-
-    private func infoRow(label: String, value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label)
-                .font(.subheadline)
-                .foregroundStyle(Theme.mutedForeground)
-            Spacer(minLength: 12)
-            Text(value)
-                .font(.system(.subheadline, design: .monospaced))
-                .foregroundStyle(Theme.foreground)
-                .multilineTextAlignment(.trailing)
-        }
     }
 
     private func connect() {

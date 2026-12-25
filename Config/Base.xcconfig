@@ -2,3 +2,7 @@ PRODUCT_BUNDLE_IDENTIFIER = com.example.conductormobile
 MARKETING_VERSION = 1.0
 CURRENT_PROJECT_VERSION = 1
 #include? "LocalSigning.xcconfig"
+// The sideload script passes CONDUCTOR_BUNDLE_ID from the environment; it
+// wins over Config/LocalSigning.xcconfig. When unset, keep the local or
+// neutral bundle identifier chosen above.
+PRODUCT_BUNDLE_IDENTIFIER = $(CONDUCTOR_BUNDLE_ID:default=$(PRODUCT_BUNDLE_IDENTIFIER))

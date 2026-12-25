@@ -55,6 +55,129 @@ func jsonResponse(
     HTTPResponse(statusCode: status, headers: headers, body: Data(json.utf8))
 }
 
+final class ControlledTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [URLRequest] = []
+    private var pending: [Int: CheckedContinuation<HTTPResponse, any Error>] = [:]
+    private var countWaiters: [(count: Int, continuation: CheckedContinuation<[URLRequest], Never>)] = []
+
+    var requests: [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func send(_ request: URLRequest) async throws -> HTTPResponse {
+        try await withCheckedThrowingContinuation { continuation in
+            var readyWaiters: [CheckedContinuation<[URLRequest], Never>] = []
+            var snapshot: [URLRequest] = []
+            lock.lock()
+            let index = recorded.count
+            recorded.append(request)
+            pending[index] = continuation
+            snapshot = recorded
+            var remaining: [(count: Int, continuation: CheckedContinuation<[URLRequest], Never>)] = []
+            for waiter in countWaiters {
+                if recorded.count >= waiter.count {
+                    readyWaiters.append(waiter.continuation)
+                } else {
+                    remaining.append(waiter)
+                }
+            }
+            countWaiters = remaining
+            lock.unlock()
+            for waiter in readyWaiters {
+                waiter.resume(returning: snapshot)
+            }
+        }
+    }
+
+    func waitForRequestCount(_ count: Int) async -> [URLRequest] {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            if recorded.count >= count {
+                let snapshot = recorded
+                lock.unlock()
+                continuation.resume(returning: snapshot)
+            } else {
+                countWaiters.append((count, continuation))
+                lock.unlock()
+            }
+        }
+    }
+
+    @discardableResult
+    func respond(at index: Int, with response: HTTPResponse) -> Bool {
+        guard let continuation = takePending(at: index) else {
+            return false
+        }
+        continuation.resume(returning: response)
+        return true
+    }
+
+    @discardableResult
+    func respondJSON(at index: Int, status: Int = 200, _ json: String) -> Bool {
+        respond(at: index, with: jsonResponse(status, json))
+    }
+
+    @discardableResult
+    func fail(at index: Int, with error: any Error) -> Bool {
+        guard let continuation = takePending(at: index) else {
+            return false
+        }
+        continuation.resume(throwing: error)
+        return true
+    }
+
+    private func takePending(at index: Int) -> CheckedContinuation<HTTPResponse, any Error>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return pending.removeValue(forKey: index)
+    }
+}
+
+enum StubStoreError: LocalizedError {
+    case unavailable
+
+    var errorDescription: String? {
+        "fixture keychain failure"
+    }
+}
+
+final class FlakyCredentialStore: CredentialStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var loadCount = 0
+    private let failuresBeforeSuccess: Int
+    private var credentials: ServerCredentials?
+
+    init(failuresBeforeSuccess: Int, credentials: ServerCredentials?) {
+        self.failuresBeforeSuccess = failuresBeforeSuccess
+        self.credentials = credentials
+    }
+
+    func load() throws -> ServerCredentials? {
+        lock.lock()
+        defer { lock.unlock() }
+        loadCount += 1
+        if loadCount <= failuresBeforeSuccess {
+            throw StubStoreError.unavailable
+        }
+        return credentials
+    }
+
+    func save(_ credentials: ServerCredentials) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        self.credentials = credentials
+    }
+
+    func clear() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        credentials = nil
+    }
+}
+
 enum Fixtures {
     static let mobileSummaryJSON = """
     {
