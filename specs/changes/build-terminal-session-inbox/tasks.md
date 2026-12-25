@@ -35,7 +35,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add `TerminalTarget` and `TerminalSocket.swift` (protocol, `refused(status:)` error, `URLSessionWebSocketTask` adapter), make `NoRedirectDelegate` internal, and add `terminalStreamRequest` to `ConductorAPIClient` (D2)
+- [x] 1.1 Add `TerminalTarget` and `TerminalSocket.swift` (protocol, `refused(status:)` error, `URLSessionWebSocketTask` adapter), make `NoRedirectDelegate` internal, and add `terminalStreamRequest` to `ConductorAPIClient` (D2)
 <!-- opsx:tdd:1.1:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ConductorAPIClientTests
   - **Expected Output**: All tests pass
@@ -44,7 +44,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: ask the API client for the stream request of a Conductor id, and of an external name with a space and a slash, observe on and off → a wss URL with the documented path, one encoded segment, cols, rows and observe 1 or 0, and the Bearer and both actor headers; the URL does not hold the token
     - TC2: on macOS, open the real socket on the loopback server that answers the upgrade with 302 → the refused error with status 302, and the server saw one request (skipped on Linux)
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add `TerminalWebSocketClient` with its state, events, `TerminalClock`, held replay, input queue, 16 KiB chunks, pong answers and latency (D1, D3, D4)
+- [x] 1.2 Add `TerminalWebSocketClient` with its state, events, `TerminalClock`, held replay, input queue, 16 KiB chunks, pong answers and latency (D1, D3, D4)
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter TerminalWebSocketClientTests
   - **Expected Output**: All tests pass
@@ -56,7 +56,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC4: the server sends ping → the socket receives pong; the client's own ping is answered after 40 ms of clock time → latency is 40 ms
     - TC5: the server sends an unknown frame type and unreadable text while live → the phase stays live and later output still arrives
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add retry, final reasons, `reconnectIfNeeded()` and `suspend()` to the client (D4, D5, D6)
+- [x] 1.3 Add retry, final reasons, `reconnectIfNeeded()` and `suspend()` to the client (D4, D5, D6)
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter TerminalWebSocketClientTests
   - **Expected Output**: All tests pass
@@ -69,7 +69,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC5: closed idle, closed engine_lost, error chat_engine_offline, upgrade refused 502, 20 s without ready, and an own ping with no pong → waiting, with the server's reason for the error frame
     - TC6: suspend while waiting, then let the clock pass → no new socket until reconnectIfNeeded
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 Add the Peek size, live mode changes and size updates to the client (D7, D8)
+- [x] 1.4 Add the Peek size, live mode changes and size updates to the client (D7, D8)
 <!-- opsx:tdd:1.4:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter TerminalWebSocketClientTests
   - **Expected Output**: All tests pass
@@ -91,7 +91,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `TerminalInput` with the keybar bytes and the composer text rules (D10)
+- [x] 2.1 Add `TerminalInput` with the keybar bytes and the composer text rules (D10)
 <!-- opsx:tdd:2.1:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter TerminalInputTests
   - **Expected Output**: All tests pass
@@ -100,7 +100,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: ask for the bytes of each keybar key, with application cursor keys on and off → the bytes in D10
     - TC2: compose a two-line text with an embedded paste-end sequence, with bracketed paste on and off → no escape character from the text remains, line breaks are carriage returns, and only the on case is wrapped; the submit return is a separate item
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Extend `InboxSession` with `attachedClients`, `target` and the first mode, and add `SessionInboxCore` with load, stop and create (D9, D11)
+- [x] 2.2 Extend `InboxSession` with `attachedClients`, `target` and the first mode, and add `SessionInboxCore` with load, stop and create (D9, D11)
 <!-- opsx:tdd:2.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter SessionInboxCoreTests
   - **Expected Output**: All tests pass
@@ -123,14 +123,14 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Split `ServerGatedContent` into `ServerGate` and `PlaceholderList`, and remove `TerminalsPanel`; Desk, Conductor and Runs look the same as before (D14)
+- [x] 3.1 Split `ServerGatedContent` into `ServerGate` and `PlaceholderList`, and remove `TerminalsPanel`; Desk, Conductor and Runs look the same as before (D14)
 <!-- opsx:tdd:3.1:begin -->
   - **Input**: git diff origin/main -- App/RootTabView.swift
   - **Expected Output**: Unpaired state and the three other tabs keep their text, rows and refresh
   - **Validation**: Simulator build step is green in CI
 <!-- opsx:tdd:3.1:end -->
-- [ ] 3.2 Add `SessionInboxModel` and `SessionInboxView` with every D15 state, the refresh rules in D14 and the stop dialog
-- [ ] 3.3 Add `NewSessionSheet`, and open the created session in Fit (D9, D15)
+- [x] 3.2 Add `SessionInboxModel` and `SessionInboxView` with every D15 state, the refresh rules in D14 and the stop dialog
+- [x] 3.3 Add `NewSessionSheet`, and open the created session in Fit (D9, D15)
 
 ## 4. Terminal screen
 
@@ -142,10 +142,10 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Add `TerminalHostView`: the `TerminalView` subclass, its `UIViewRepresentable`, the Fit and Peek layouts, screen loading, links and font changes (D12, R1)
-- [ ] 4.2 Add `TerminalScreenModel`, which joins the client and the host view, passes `scenePhase` changes to `reconnectIfNeeded()` and `suspend()`, and closes the stream when the screen closes (D6, D8, D13)
-- [ ] 4.3 Add `TerminalScreen` with the mode switch, menu, status pill, bottom pill and pinch, and open it from the inbox (D13, D16)
-- [ ] 4.4 Add `TerminalKeybar` with the keys, haptics and the composer (D10, D16)
+- [x] 4.1 Add `TerminalHostView`: the `TerminalView` subclass, its `UIViewRepresentable`, the Fit and Peek layouts, screen loading, links and font changes (D12, R1)
+- [x] 4.2 Add `TerminalScreenModel`, which joins the client and the host view, passes `scenePhase` changes to `reconnectIfNeeded()` and `suspend()`, and closes the stream when the screen closes (D6, D8, D13)
+- [x] 4.3 Add `TerminalScreen` with the mode switch, menu, status pill, bottom pill and pinch, and open it from the inbox (D13, D16)
+- [x] 4.4 Add `TerminalKeybar` with the keys, haptics and the composer (D10, D16)
 
 ## 5. Verification
 
@@ -157,14 +157,14 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 Update `README.md`: what the Terminals tab does, and what Peek and Fit mean for a desktop session (R1, R2)
+- [x] 5.1 Update `README.md`: what the Terminals tab does, and what Peek and Fit mean for a desktop session (R1, R2)
 - [ ] 5.2 Run the package tests on Linux, and get the macOS CI job green on the pull request (R3)
 <!-- opsx:tdd:5.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build ; gh pr checks <pull request number>
   - **Expected Output**: All tests pass, and the macOS job is green
   - **Validation**: Quote the Linux summary line and the CI run link in the pull request
 <!-- opsx:tdd:5.2:end -->
-- [ ] 5.3 Compare each view with D15 and D16 and fix differences; write `## UI evidence` in the pull request: no render was made and why, differences kept, and the R4 list for the operator's first sideload
+- [x] 5.3 Compare each view with D15 and D16 and fix differences; write `## UI evidence` in the pull request: no render was made and why, differences kept, and the R4 list for the operator's first sideload
 <!-- opsx:tdd:5.3:begin -->
   - **Input**: Read each view beside the D15 and D16 tables
   - **Expected Output**: Each row of both tables has a matching part in the code
