@@ -178,6 +178,10 @@ final class LoopbackRedirectServer: @unchecked Sendable {
         let size = socklen_t(MemoryLayout<timeval>.size)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receiveTimeout, size)
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, size)
+#if canImport(Darwin)
+        var noSigPipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+#endif
     }
 
     private func readRequestHeaders(_ fd: Int32) -> Data? {
