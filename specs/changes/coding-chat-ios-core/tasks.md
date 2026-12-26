@@ -114,7 +114,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add `Chat/CodingTurnStream.swift`: `CodingTurnEvent` line decoding and the `LiveTurn`
+- [x] 3.1 Add `Chat/CodingTurnStream.swift`: `CodingTurnEvent` line decoding and the `LiveTurn`
       fold, following the stored-row rules (D5)
 <!-- opsx:tdd:3.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingTurnStreamTests
@@ -126,7 +126,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC3: fold done{isError true, result "boom"} → a text part "boom" is added; done{isError false} adds no part
     - TC4: decode lines: invalid JSON, an unknown type, a valid queued → each is .other and none throws
 <!-- opsx:tdd:3.1:end -->
-- [ ] 3.2 Add `Chat/MarkdownBlocks.swift`: split paragraphs and fenced code blocks; an unclosed
+- [x] 3.2 Add `Chat/MarkdownBlocks.swift`: split paragraphs and fenced code blocks; an unclosed
       fence runs to the end (D8)
 <!-- opsx:tdd:3.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter MarkdownBlocksTests
