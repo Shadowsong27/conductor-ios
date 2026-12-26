@@ -33,7 +33,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Rebase onto `main`. Confirm HARN-4735 is merged. In the read-only
+- [x] 1.1 Rebase onto `main`. Confirm HARN-4735 is merged. In the read-only
       `agentic-conductor` checkout, read its `/api/v1/coding-chats` routes, the open-terminal
       answer, the options source and `capabilities.coding_chats`. List every path, field
       name and status code that differs from design D2 and D4 in the PR body. The merged code
@@ -43,7 +43,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Expected Output**: The merged HARN-4735 routes, bodies and the coding_chats capability are found; a list of differences from design D2/D4 is written
   - **Validation**: PR body has the alignment list; every route D4 needs exists, else the run stops with needs_input
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add `Packages/ConductorCore/Sources/ConductorCore/Models/CodingChatModels.swift`
+- [x] 1.2 Add `Packages/ConductorCore/Sources/ConductorCore/Models/CodingChatModels.swift`
       with the D2 types and lenient `init(from:)`. Derive the tool `inputSummary` from
       `card`, else `input`. Mark stored tool parts finished. Drop an unknown part type
       and a bad list row alone. Fixtures copy the merged HARN-4735 responses (D1, D2)
@@ -56,7 +56,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC2: decode a chat view whose messages hold one malformed row, one part of an unknown type and an unknown status, harness and mode → the bad row and the unknown part are dropped; status and harness are unknown(value); mode is build
     - TC3: decode tool parts with (a) a card string map, (b) only input.command, (c) only input.file_path, (d) neither → inputSummary is the card text, the command, the path, and ""; each stored tool is finished
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add `codingChats` (`coding_chats`, default `false`) to `MobileCapabilities` in
+- [x] 1.3 Add `codingChats` (`coding_chats`, default `false`) to `MobileCapabilities` in
       `Models/MobileSummary.swift` (D2)
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter ModelDecodingTests
