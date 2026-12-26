@@ -184,6 +184,50 @@ final class CodingChatsCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testDetachIgnoresInFlightLoadAndStopsSeenMarks() async throws {
+        let store = CodingTestPreferenceStore()
+        let transport = ControlledTransport()
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: store
+        )
+
+        let loadTask = Task { @MainActor in await core.load() }
+        _ = await transport.waitForRequestCount(1)
+        core.detach()
+
+        var changes: [CodingChatsCore.State] = []
+        core.onChange = { changes.append($0) }
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            listJSON([
+                summaryJSON(id: "stale", lastTurnAt: "2026-12-26T03:00:00+00:00")
+            ])
+        ))
+        await loadTask.value
+
+        XCTAssertTrue(changes.isEmpty)
+        XCTAssertTrue(core.state.chats.isEmpty)
+        XCTAssertNil(store.object(forKey: CodingChatsCore.seenKey))
+
+        let detachedTransport = StubTransport(responses: [])
+        let detachedCore = CodingChatsCore(
+            client: try testClient(transport: detachedTransport),
+            preferences: store
+        )
+        detachedCore.detach()
+        await detachedCore.load()
+        XCTAssertTrue(detachedTransport.requests.isEmpty)
+        XCTAssertTrue(detachedCore.state.chats.isEmpty)
+
+        let newerDate = try XCTUnwrap(
+            ConductorJSON.parseDate("2026-12-26T04:00:00+00:00")
+        )
+        core.markSeen(id: "stale", lastTurnAt: newerDate)
+        XCTAssertNil(store.object(forKey: CodingChatsCore.seenKey))
+    }
+
+    @MainActor
     func testLoadPrunesSeenEntriesForChatsNoLongerListed() async throws {
         let store = CodingTestPreferenceStore()
         let both = listJSON([

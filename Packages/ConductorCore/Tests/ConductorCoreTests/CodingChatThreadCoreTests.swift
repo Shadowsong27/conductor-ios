@@ -718,6 +718,58 @@ final class CodingChatThreadCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testWakeReloadFailureClearsStaleLiveTurnAndRestoresSend() async throws {
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON(
+                status: "running",
+                activeTurn: true,
+                messages: [CodingChatTestFixtures.userMessage("hello")]
+            )
+        ))
+        await activateTask.value
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertNotNil(core.state.liveTurn)
+
+        core.deactivate()
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            CodingChatTestFixtures.streamBody([
+                "{\"type\":\"text\",\"text\":\"partial\"}",
+                "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+            ])
+        ))
+        for _ in 0..<20 {
+            await Task.yield()
+        }
+        XCTAssertNotNil(core.state.liveTurn)
+        XCTAssertFalse(core.canSend)
+
+        let wakeTask = Task { @MainActor in await core.wake() }
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            status: 500,
+            "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+        ))
+        await wakeTask.value
+
+        XCTAssertNil(core.state.liveTurn)
+        XCTAssertFalse(core.state.hasTurnRunning)
+        XCTAssertTrue(core.canSend)
+        XCTAssertEqual(core.state.error, "Server error 500: bad.")
+        XCTAssertEqual(transport.requests.count, 3)
+    }
+
+    @MainActor
     func testSendWaitsForReloadOfEndedTurn() async throws {
         let transport = ControlledTransport()
         let core = CodingChatThreadCore(

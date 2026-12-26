@@ -30,24 +30,28 @@ final class CodingChatsModel: ObservableObject {
         hasCapability = capability
         if credentialsChanged {
             poller = nil
+            core?.detach()
+            core = nil
             if let credentials {
                 let client = ConductorAPIClient(
                     baseURL: credentials.serverURL,
                     token: credentials.token,
                     transport: transport
                 )
-                let core = CodingChatsCore(
+                let newCore = CodingChatsCore(
                     client: client,
                     preferences: UserDefaults.standard
                 )
-                self.core = core
-                apply(core.state)
-                core.onChange = { [weak self] newState in
-                    self?.apply(newState)
+                core = newCore
+                apply(newCore.state, from: newCore)
+                newCore.onChange = { [weak self, weak newCore] newState in
+                    guard let self, let newCore else {
+                        return
+                    }
+                    self.apply(newState, from: newCore)
                 }
             } else {
-                core = nil
-                apply(CodingChatsCore.State())
+                apply(CodingChatsCore.State(), from: nil)
             }
         }
         updatePoller()
@@ -106,7 +110,10 @@ final class CodingChatsModel: ObservableObject {
         core?.markSeen(id: id, lastTurnAt: lastTurnAt)
     }
 
-    private func apply(_ newState: CodingChatsCore.State) {
+    private func apply(_ newState: CodingChatsCore.State, from sender: CodingChatsCore?) {
+        if let sender, core !== sender {
+            return
+        }
         state = newState
         onUnseenCountChange?(newState.unseenCount)
     }

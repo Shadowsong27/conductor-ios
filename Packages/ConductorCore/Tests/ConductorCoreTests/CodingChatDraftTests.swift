@@ -70,6 +70,75 @@ final class CodingChatDraftTests: XCTestCase {
         XCTAssertEqual(longLabel.request?.label, String(repeating: "a", count: 80))
     }
 
+    func testNotReadyHarnessIsReplacedAndBlocksRequest() throws {
+        let options = try ConductorJSON.decoder().decode(
+            CodingChatOptions.self,
+            from: Data("""
+            {
+              "harnesses": [
+                {"harness": "claude", "chat_ready": false, "models": []},
+                {
+                  "harness": "agy",
+                  "chat_ready": true,
+                  "models": [{"model": "m-agy", "efforts": ["low"]}]
+                },
+                {"harness": "codex", "chat_ready": false, "models": []}
+              ]
+            }
+            """.utf8)
+        )
+        var draft = CodingChatDraft(
+            workspace: .repository(id: "repo-1"),
+            options: options
+        )
+        XCTAssertFalse(draft.harnessReady)
+        XCTAssertNil(draft.request)
+
+        draft.selectReadyHarnessIfNeeded()
+        XCTAssertEqual(draft.harness, .agy)
+        XCTAssertTrue(draft.harnessReady)
+        XCTAssertEqual(draft.request?.harness, .agy)
+
+        let noneReady = try ConductorJSON.decoder().decode(
+            CodingChatOptions.self,
+            from: Data("""
+            {
+              "harnesses": [
+                {"harness": "claude", "chat_ready": false, "models": []},
+                {"harness": "codex", "chat_ready": false, "models": []}
+              ]
+            }
+            """.utf8)
+        )
+        var blocked = CodingChatDraft(
+            workspace: .repository(id: "repo-1"),
+            options: noneReady
+        )
+        blocked.selectReadyHarnessIfNeeded()
+        XCTAssertEqual(blocked.harness, .claude)
+        XCTAssertFalse(blocked.harnessReady)
+        XCTAssertNil(blocked.request)
+
+        let omittedClaude = try ConductorJSON.decoder().decode(
+            CodingChatOptions.self,
+            from: Data("""
+            {
+              "harnesses": [
+                {"harness": "agy", "chat_ready": true, "models": []}
+              ]
+            }
+            """.utf8)
+        )
+        var omitted = CodingChatDraft(
+            workspace: .repository(id: "repo-1"),
+            options: omittedClaude
+        )
+        XCTAssertFalse(omitted.harnessReady)
+        XCTAssertNil(omitted.request)
+        omitted.selectReadyHarnessIfNeeded()
+        XCTAssertEqual(omitted.harness, .agy)
+    }
+
     func testSelectHarnessFolderModeAndEffortDefault() throws {
         let options = try ConductorJSON.decoder().decode(
             CodingChatOptions.self,

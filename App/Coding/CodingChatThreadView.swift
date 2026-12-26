@@ -280,7 +280,17 @@ struct CodingChatThreadView: View {
     private var composer: some View {
         VStack(spacing: 8) {
             if let error = model.state.error {
-                InlineErrorLine(text: error)
+                HStack(spacing: 8) {
+                    InlineErrorLine(text: error)
+                    Button("Try again") {
+                        Task { @MainActor in
+                            await model.wake()
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .disabled(model.state.isLoading)
+                    .frame(minHeight: 44)
+                }
             }
             if let reason = dictation.unavailableReason {
                 InlineErrorLine(text: reason)

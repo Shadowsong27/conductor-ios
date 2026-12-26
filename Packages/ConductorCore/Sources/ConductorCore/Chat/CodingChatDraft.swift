@@ -45,7 +45,30 @@ public struct CodingChatDraft: Sendable, Equatable {
         }
     }
 
+    public func isHarnessReady(_ harness: CodingHarness) -> Bool {
+        guard let options else {
+            return true
+        }
+        return options.option(for: harness)?.chatReady == true
+    }
+
+    public var harnessReady: Bool {
+        isHarnessReady(harness)
+    }
+
+    public mutating func selectReadyHarnessIfNeeded() {
+        guard !harnessReady,
+              let ready = options?.harnesses.first(where: { $0.chatReady })
+        else {
+            return
+        }
+        selectHarness(ready.harness)
+    }
+
     public var request: CodingChatCreate? {
+        guard harnessReady else {
+            return nil
+        }
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let labelValue: String? = trimmedLabel.isEmpty
             ? nil

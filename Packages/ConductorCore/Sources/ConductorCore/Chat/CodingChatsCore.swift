@@ -58,6 +58,7 @@ public final class CodingChatsCore {
     private var loadGeneration = 0
     private var seenMarks: [String: String]
     private var hasRequestedOptions = false
+    private var isDetached = false
 
     public init(
         client: ConductorAPIClient,
@@ -73,7 +74,16 @@ public final class CodingChatsCore {
         self.state = State()
     }
 
+    public func detach() {
+        isDetached = true
+        loadGeneration &+= 1
+        onChange = nil
+    }
+
     public func load() async {
+        guard !isDetached else {
+            return
+        }
         loadGeneration &+= 1
         let generation = loadGeneration
         state.isLoading = true
@@ -103,12 +113,15 @@ public final class CodingChatsCore {
     }
 
     public func loadOptions(chatId: String) async {
-        guard state.options == nil, !hasRequestedOptions else {
+        guard !isDetached, state.options == nil, !hasRequestedOptions else {
             return
         }
         hasRequestedOptions = true
         do {
             let options = try await client.codingChatOptions(chatId: chatId)
+            guard !isDetached else {
+                return
+            }
             state.options = options
             if options == nil {
                 hasRequestedOptions = false
@@ -122,8 +135,14 @@ public final class CodingChatsCore {
     }
 
     public func loadRepos() async {
+        guard !isDetached else {
+            return
+        }
         do {
             let repos = try await client.repos()
+            guard !isDetached else {
+                return
+            }
             state.repos = repos.sorted { $0.name < $1.name }
             state.reposError = nil
         } catch is CancellationError {
@@ -135,7 +154,7 @@ public final class CodingChatsCore {
     }
 
     public func create(_ request: CodingChatCreate) async -> CodingChatSummary? {
-        guard !state.isCreating else {
+        guard !isDetached, !state.isCreating else {
             return nil
         }
         state.isCreating = true
@@ -161,6 +180,9 @@ public final class CodingChatsCore {
 
     @discardableResult
     public func close(id: String) async -> Bool {
+        guard !isDetached else {
+            return false
+        }
         state.error = nil
         do {
             _ = try await client.closeCodingChat(id: id)
@@ -175,7 +197,7 @@ public final class CodingChatsCore {
     }
 
     public func markSeen(id: String, lastTurnAt: Date?) {
-        guard let lastTurnAt else {
+        guard !isDetached, let lastTurnAt else {
             return
         }
         if let existing = seenMarks[id],

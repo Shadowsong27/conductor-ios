@@ -71,7 +71,7 @@ struct NewCodingChatSheet: View {
                         Button("Start") {
                             start()
                         }
-                        .disabled(draft.request == nil)
+                        .disabled(draft.request == nil || !isChatReady(draft.harness))
                     }
                 }
             }
@@ -310,6 +310,7 @@ struct NewCodingChatSheet: View {
 
     private func syncOptions() {
         draft.options = model.state.options
+        draft.selectReadyHarnessIfNeeded()
         syncModelSelection()
     }
 
@@ -324,6 +325,7 @@ struct NewCodingChatSheet: View {
     }
 
     private func loadInitialData() async {
+        syncOptions()
         if let first = model.state.chats.first {
             await model.loadOptions(chatId: first.id)
         }

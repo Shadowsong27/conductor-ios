@@ -209,6 +209,10 @@ public final class CodingChatThreadCore {
             state.error = conductorErrorMessage(for: error)
             state.isLoading = false
             state.hasLoaded = true
+            if state.liveTurn != nil, followTask == nil {
+                state.liveTurn = nil
+                state.chat?.activeTurn = nil
+            }
         }
     }
 
