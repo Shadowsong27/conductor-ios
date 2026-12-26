@@ -312,6 +312,73 @@ final class CodingChatsCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testLoadOptionsForceRefreshReplacesOptionsAndKeepsPreviousOnFailure() async throws {
+        func optionsJSON(_ model: String) -> String {
+            """
+            {
+              "harnesses": [
+                {
+                  "harness": "claude",
+                  "chat_ready": true,
+                  "models": [{"model": "\(model)", "efforts": ["low"]}]
+                }
+              ],
+              "models": ["\(model)"],
+              "efforts": ["low"]
+            }
+            """
+        }
+
+        func chatView(options: String) -> String {
+            """
+            {
+              "id": "c1",
+              "harness": "claude",
+              "model": "m-claude",
+              "effort": "low",
+              "mode": "build",
+              "cwd": "/work/c1",
+              "status": "idle",
+              "options": \(options)
+            }
+            """
+        }
+
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, chatView(options: optionsJSON("m-old"))),
+            jsonResponse(200, chatView(options: optionsJSON("m-new"))),
+            jsonResponse(500, "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"),
+        ])
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: CodingTestPreferenceStore()
+        )
+
+        await core.loadOptions(chatId: "c1")
+        XCTAssertEqual(
+            core.state.options?.option(for: .claude)?.models.map(\.model),
+            ["m-old"]
+        )
+
+        await core.loadOptions(chatId: "c1")
+        XCTAssertEqual(transport.requests.count, 1)
+
+        await core.loadOptions(chatId: "c1", forceRefresh: true)
+        XCTAssertEqual(
+            core.state.options?.option(for: .claude)?.models.map(\.model),
+            ["m-new"]
+        )
+        XCTAssertEqual(transport.requests.count, 2)
+
+        await core.loadOptions(chatId: "c1", forceRefresh: true)
+        XCTAssertEqual(
+            core.state.options?.option(for: .claude)?.models.map(\.model),
+            ["m-new"]
+        )
+        XCTAssertEqual(transport.requests.count, 3)
+    }
+
+    @MainActor
     func testCreateReturnsAndListsChatAndCloseReloadsClosed() async throws {
         let store = CodingTestPreferenceStore()
         let created = summaryJSON(id: "c-new", status: "idle")

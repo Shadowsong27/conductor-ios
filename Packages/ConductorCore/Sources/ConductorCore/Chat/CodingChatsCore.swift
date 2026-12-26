@@ -56,6 +56,7 @@ public final class CodingChatsCore {
     private let client: ConductorAPIClient
     private let preferences: PreferenceStore
     private var loadGeneration = 0
+    private var optionsGeneration = 0
     private var seenMarks: [String: String]
     private var hasRequestedOptions = false
     private var isDetached = false
@@ -112,14 +113,19 @@ public final class CodingChatsCore {
         }
     }
 
-    public func loadOptions(chatId: String) async {
-        guard !isDetached, state.options == nil, !hasRequestedOptions else {
+    public func loadOptions(chatId: String, forceRefresh: Bool = false) async {
+        guard !isDetached else {
+            return
+        }
+        guard forceRefresh || (state.options == nil && !hasRequestedOptions) else {
             return
         }
         hasRequestedOptions = true
+        optionsGeneration &+= 1
+        let generation = optionsGeneration
         do {
             let options = try await client.codingChatOptions(chatId: chatId)
-            guard !isDetached else {
+            guard !isDetached, generation == optionsGeneration else {
                 return
             }
             state.options = options
@@ -127,9 +133,15 @@ public final class CodingChatsCore {
                 hasRequestedOptions = false
             }
         } catch is CancellationError {
+            guard generation == optionsGeneration else {
+                return
+            }
             hasRequestedOptions = false
         } catch {
             // Options are optional; the chat's own stored pick remains usable.
+            guard generation == optionsGeneration else {
+                return
+            }
             hasRequestedOptions = false
         }
     }

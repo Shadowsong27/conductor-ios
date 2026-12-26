@@ -327,7 +327,8 @@ struct NewCodingChatSheet: View {
     private func loadInitialData() async {
         syncOptions()
         if let first = model.state.chats.first {
-            await model.loadOptions(chatId: first.id)
+            await model.loadOptions(chatId: first.id, forceRefresh: true)
+            syncOptions()
         }
         await model.loadRepos()
         syncOptions()

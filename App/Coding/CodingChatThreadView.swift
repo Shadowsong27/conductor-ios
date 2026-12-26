@@ -226,8 +226,16 @@ struct CodingChatThreadView: View {
             .onAppear {
                 proxy.scrollTo("coding-chat-bottom", anchor: .bottom)
             }
+            .onChange(of: model.state.pendingText != nil) { wasPending, isPending in
+                guard isPending, !wasPending else {
+                    return
+                }
+                withAnimation {
+                    proxy.scrollTo("coding-chat-bottom", anchor: .bottom)
+                }
+            }
             .onChange(of: scrollTrigger) { oldValue, newValue in
-                guard isAtBottom || model.state.pendingText != nil else {
+                guard isAtBottom else {
                     return
                 }
                 if isTextGrowthOnly(old: oldValue, new: newValue) {
