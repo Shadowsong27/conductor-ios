@@ -230,7 +230,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 On `feat/harn-4739-coding-chat-ui`, in `Chat/CodingChatThreadCore.swift`: a failed
+- [x] 5.1 On `feat/harn-4739-coding-chat-ui`, in `Chat/CodingChatThreadCore.swift`: a failed
       `load()` keeps the last known turn; a 202 marks the turn running, active or not; `stop()`
       reloads on 409 `no_turn_in_progress` (D13)
 <!-- opsx:tdd:5.1:begin -->
@@ -246,7 +246,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC4: send() with deactivate() before its 202 arrives, then wake() with a 500 → hasTurnRunning true and canSend false after the 202 and after the 500 (extend the send half of testDeactivateCancelsFollowAndWakeRefollowsFromEmptyLiveTurn)
     - TC5: stop() during a running turn answered 409 no_turn_in_progress, then an idle view → error nil, hasTurnRunning false, canSend true (extend testStopCloseAndOpenTerminalReloadAndSetTerminal)
 <!-- opsx:tdd:5.1:end -->
-- [ ] 5.2 Add `Chat/ToolCardRowWidths.swift` and use it from a private `Layout` in
+- [x] 5.2 Add `Chat/ToolCardRowWidths.swift` and use it from a private `Layout` in
       `App/Coding/ToolCallCard.swift`, in place of the `HStack` and `ViewThatFits` (D14)
 <!-- opsx:tdd:5.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter ToolCardRowWidthsTests, then the CI macos simulator build

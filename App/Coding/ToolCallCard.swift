@@ -29,36 +29,21 @@ struct ToolCallCard: View {
     }
 
     private var collapsedRow: some View {
-        HStack(spacing: 8) {
+        ToolCallRowLayout {
             statusMark
-            // Hug short names; cap long names (e.g. MCP tools) at 180pt with middle truncation.
-            ViewThatFits(in: .horizontal) {
-                Text(tool.name)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                Text(tool.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(width: 180, alignment: .leading)
-            }
-            .font(.system(.caption, design: .monospaced))
-            .foregroundStyle(Theme.foreground)
-            .layoutPriority(1)
-            if !summaryText.isEmpty {
-                Text(summaryText)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Theme.mutedForeground)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .layoutPriority(0)
-            } else {
-                Spacer(minLength: 0)
-            }
+            Text(tool.name)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(Theme.foreground)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text(summaryText)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(Theme.mutedForeground)
+                .lineLimit(1)
+                .truncationMode(.middle)
             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                 .font(.caption2)
                 .foregroundStyle(Theme.mutedForeground)
-                .layoutPriority(2)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 10)
@@ -129,5 +114,99 @@ struct ToolCallCard: View {
 
     private func resultSizeText(_ count: Int) -> String {
         count == 1 ? "1 character" : "\(count) characters"
+    }
+}
+
+private struct ToolCallRowLayout: Layout {
+    private let spacing: CGFloat = 8
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        let idealSizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let idealHeight = idealSizes.map(\.height).max() ?? 0
+        let gaps = spacing * CGFloat(max(subviews.count - 1, 0))
+        let idealWidth = idealSizes.reduce(CGFloat.zero) { $0 + $1.width } + gaps
+        if let width = proposal.width, width.isFinite {
+            return CGSize(width: width, height: idealHeight)
+        }
+        return CGSize(width: idealWidth, height: idealHeight)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        guard subviews.count == 4 else {
+            placeFallback(in: bounds, subviews: subviews)
+            return
+        }
+
+        let markSize = subviews[0].sizeThatFits(.unspecified)
+        let nameSize = subviews[1].sizeThatFits(.unspecified)
+        let summarySize = subviews[2].sizeThatFits(.unspecified)
+        let chevronSize = subviews[3].sizeThatFits(.unspecified)
+
+        let fixedWidth = markSize.width + chevronSize.width + spacing * 3
+        let nameWidth: CGFloat
+        let summaryWidth: CGFloat
+        if let proposedWidth = proposal.width, proposedWidth.isFinite {
+            let available = max(0, bounds.width - fixedWidth)
+            let computed = ToolCardRowWidths.widths(
+                nameIdeal: Double(nameSize.width),
+                summaryIdeal: Double(summarySize.width),
+                available: Double(available)
+            )
+            nameWidth = CGFloat(computed.name)
+            summaryWidth = CGFloat(computed.summary)
+        } else {
+            nameWidth = nameSize.width
+            summaryWidth = summarySize.width
+        }
+
+        var x = bounds.minX
+        subviews[0].place(
+            at: CGPoint(x: x, y: bounds.midY),
+            anchor: .leading,
+            proposal: ProposedViewSize(width: markSize.width, height: markSize.height)
+        )
+        x += markSize.width + spacing
+
+        subviews[1].place(
+            at: CGPoint(x: x, y: bounds.midY),
+            anchor: .leading,
+            proposal: ProposedViewSize(width: nameWidth, height: nil)
+        )
+        x += nameWidth + spacing
+
+        subviews[2].place(
+            at: CGPoint(x: x, y: bounds.midY),
+            anchor: .leading,
+            proposal: ProposedViewSize(width: summaryWidth, height: nil)
+        )
+        x += summaryWidth + spacing
+
+        subviews[3].place(
+            at: CGPoint(x: x, y: bounds.midY),
+            anchor: .leading,
+            proposal: ProposedViewSize(width: chevronSize.width, height: chevronSize.height)
+        )
+    }
+
+    private func placeFallback(in bounds: CGRect, subviews: Subviews) {
+        var x = bounds.minX
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            subview.place(
+                at: CGPoint(x: x, y: bounds.midY),
+                anchor: .leading,
+                proposal: ProposedViewSize(width: size.width, height: size.height)
+            )
+            x += size.width + spacing
+        }
     }
 }
