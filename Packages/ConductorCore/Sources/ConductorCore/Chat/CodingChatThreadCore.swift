@@ -79,7 +79,7 @@ public final class CodingChatThreadCore {
             guard let chat, chat.status != .closed else {
                 return false
             }
-            return !isSending && !hasTurnRunning
+            return !isSending && !hasTurnRunning && liveTurn == nil
         }
     }
 
@@ -212,10 +212,7 @@ public final class CodingChatThreadCore {
     }
 
     public func send(_ text: String? = nil) async {
-        guard let chat = state.chat, chat.status != .closed else {
-            return
-        }
-        guard !state.isSending, !state.hasTurnRunning else {
+        guard state.canSend else {
             return
         }
         let outgoing = text ?? state.composerText
@@ -328,10 +325,11 @@ public final class CodingChatThreadCore {
         }
         state.liveTurn = nil
         if state.pendingText != nil {
-            if view.activeTurn == nil
-                || !state.isSending
-                || pendingIsLastStoredUserMessage(in: view.messages)
-            {
+            if state.isSending {
+                if pendingIsLastStoredUserMessage(in: view.messages) {
+                    state.pendingText = nil
+                }
+            } else {
                 state.pendingText = nil
             }
         }

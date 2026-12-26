@@ -716,4 +716,104 @@ final class CodingChatThreadCoreTests: XCTestCase {
         }
         XCTAssertEqual(sendCore.state.messages.last?.text, "answer")
     }
+
+    @MainActor
+    func testSendWaitsForReloadOfEndedTurn() async throws {
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON(
+                status: "running",
+                activeTurn: true,
+                messages: [CodingChatTestFixtures.userMessage("hello")]
+            )
+        ))
+        await activateTask.value
+        _ = await transport.waitForRequestCount(2)
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            CodingChatTestFixtures.streamBody([
+                "{\"type\":\"text\",\"text\":\"reply\"}",
+                "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+            ])
+        ))
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertEqual(core.state.liveTurn?.isEnded, true)
+        XCTAssertFalse(core.state.hasTurnRunning)
+        XCTAssertFalse(core.canSend)
+
+        core.setComposerText("next")
+        await core.send("next")
+        XCTAssertEqual(transport.requests.count, 3)
+        XCTAssertEqual(core.state.composerText, "next")
+        XCTAssertNil(core.state.pendingText)
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                sessionId: "s1",
+                messages: [
+                    CodingChatTestFixtures.userMessage("hello"),
+                    CodingChatTestFixtures.assistantMessage("reply"),
+                ]
+            )
+        ))
+        await waitUntil { core.state.liveTurn == nil }
+        XCTAssertTrue(core.canSend)
+        XCTAssertEqual(core.state.messages.count, 2)
+    }
+
+    @MainActor
+    func testWakeDuringInFlightSendKeepsPendingText() async throws {
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON(
+                messages: [CodingChatTestFixtures.userMessage("old")]
+            )
+        ))
+        await activateTask.value
+
+        let sendTask = Task { @MainActor in await core.send("queued") }
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertTrue(core.state.isSending)
+
+        let wakeTask = Task { @MainActor in await core.wake() }
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                messages: [CodingChatTestFixtures.userMessage("old")]
+            )
+        ))
+        await wakeTask.value
+
+        XCTAssertEqual(core.state.pendingText, "queued")
+        XCTAssertTrue(core.state.isSending)
+
+        core.deactivate()
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            status: 202,
+            Fixtures.codingTurnStartedJSON
+        ))
+        await sendTask.value
+    }
 }
