@@ -102,21 +102,21 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `App/Chat/ChatPrimitives.swift` with `UserMessageBubble`, `ComposerTextField` and
+- [x] 2.1 Add `App/Chat/ChatPrimitives.swift` with `UserMessageBubble`, `ComposerTextField` and
       `ComposerSendButton`, moved from `ChatThreadView`. Use them there with the same look (D8)
 <!-- opsx:tdd:2.1:begin -->
   - **Input**: CI macos job: xcodegen generate, then xcodebuild build -scheme ConductorMobile for the iOS Simulator
   - **Expected Output**: BUILD SUCCEEDED
   - **Validation**: The build succeeds; the moved views keep every font, colour, padding and disabled rule of the old code in the diff
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Add `App/Coding/CodingChatsModel.swift` with the poller. Own it in `AppSession`, pass
+- [x] 2.2 Add `App/Coding/CodingChatsModel.swift` with the poller. Own it in `AppSession`, pass
       credentials and the capability, and publish `codingUnseenCount` (D1)
 <!-- opsx:tdd:2.2:begin -->
   - **Input**: CI macos job: xcodegen generate, then xcodebuild build -scheme ConductorMobile for the iOS Simulator
   - **Expected Output**: BUILD SUCCEEDED
   - **Validation**: The build succeeds; with codingChats false the poller is never eligible, so no coding-chat request is made
 <!-- opsx:tdd:2.2:end -->
-- [ ] 2.3 In `App/RootTabView.swift`, add `AppTab`, the selection starting at `.code`, the first
+- [x] 2.3 In `App/RootTabView.swift`, add `AppTab`, the selection starting at `.code`, the first
       "Code" tab with its badge, and the `scenePhase` feed to the model. Add
       `App/Coding/CodingTabView.swift` with the four D9 states (D1, D9)
 <!-- opsx:tdd:2.3:begin -->
@@ -124,14 +124,14 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Expected Output**: BUILD SUCCEEDED
   - **Validation**: The build succeeds; tab order is Code, Terminals, Desk, Conductor, Runs and the start selection is .code
 <!-- opsx:tdd:2.3:end -->
-- [ ] 2.4 Add `App/Coding/CodingChatsView.swift`: rows, unseen dot, closed section, swipe to
+- [x] 2.4 Add `App/Coding/CodingChatsView.swift`: rows, unseen dot, closed section, swipe to
       close with the alert, empty state, new-chat button and thread navigation (D10)
 <!-- opsx:tdd:2.4:begin -->
   - **Input**: CI macos job: xcodegen generate, then xcodebuild build -scheme ConductorMobile for the iOS Simulator
   - **Expected Output**: BUILD SUCCEEDED
   - **Validation**: The build succeeds; every D10 row and state exists
 <!-- opsx:tdd:2.4:end -->
-- [ ] 2.5 Add `App/Coding/NewCodingChatSheet.swift` on `CodingChatDraft`, with options and
+- [x] 2.5 Add `App/Coding/NewCodingChatSheet.swift` on `CodingChatDraft`, with options and
       repositories loaded when it opens (D4, D11)
 <!-- opsx:tdd:2.5:begin -->
   - **Input**: CI macos job: xcodegen generate, then xcodebuild build -scheme ConductorMobile for the iOS Simulator
@@ -149,7 +149,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add `App/Coding/CodingChatThreadModel.swift` and `CodingChatThreadView.swift`:
+- [x] 3.1 Add `App/Coding/CodingChatThreadModel.swift` and `CodingChatThreadView.swift`:
       lifecycle, transcript, scroll-follow, working line, load failure, closed state, and
       `markSeen` whenever `chat.lastTurnAt` changes (D2, D12)
 <!-- opsx:tdd:3.1:begin -->
@@ -157,7 +157,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Expected Output**: BUILD SUCCEEDED
   - **Validation**: The build succeeds; every D12 state exists
 <!-- opsx:tdd:3.1:end -->
-- [ ] 3.2 Add `App/Coding/CodingMessageRow.swift` (Markdown blocks, code box with copy, compact
+- [x] 3.2 Add `App/Coding/CodingMessageRow.swift` (Markdown blocks, code box with copy, compact
       line) and `App/Coding/ToolCallCard.swift`. Test `isFinished` before `isError`. Keep
       expanded ids in the thread view (D12)
 <!-- opsx:tdd:3.2:begin -->
@@ -166,21 +166,21 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Validation**: The build succeeds; a running tool shows the spinner, not the failed mark
   - **Note**: A live, unfinished tool has isError true. Test isFinished first.
 <!-- opsx:tdd:3.2:end -->
-- [ ] 3.3 Add the controls bar and the composer row, with Stop in place of send while a turn
+- [x] 3.3 Add the controls bar and the composer row, with Stop in place of send while a turn
       runs (D12)
 <!-- opsx:tdd:3.3:begin -->
   - **Input**: CI macos job: xcodegen generate, then xcodebuild build -scheme ConductorMobile for the iOS Simulator
   - **Expected Output**: BUILD SUCCEEDED
   - **Validation**: The build succeeds; Build cannot be picked when buildAllowed is false
 <!-- opsx:tdd:3.3:end -->
-- [ ] 3.4 Add the "Open in Terminal" toolbar button and push `TerminalScreen` for the returned
+- [x] 3.4 Add the "Open in Terminal" toolbar button and push `TerminalScreen` for the returned
       record (D7)
 <!-- opsx:tdd:3.4:begin -->
   - **Input**: CI macos job: xcodegen generate, then xcodebuild build -scheme ConductorMobile for the iOS Simulator
   - **Expected Output**: BUILD SUCCEEDED
   - **Validation**: The build succeeds; the button is off without a sessionId, while a turn runs, on a closed chat and during an open
 <!-- opsx:tdd:3.4:end -->
-- [ ] 3.5 Add `App/Coding/SpeechDictation.swift` and the mic button. Add both usage strings to
+- [x] 3.5 Add `App/Coding/SpeechDictation.swift` and the mic button. Add both usage strings to
       `project.yml`. Create the audio tap and Speech callbacks in `nonisolated static`
       functions (D6, R3)
 <!-- opsx:tdd:3.5:begin -->
