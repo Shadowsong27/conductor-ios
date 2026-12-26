@@ -72,19 +72,7 @@ struct ChatThreadView: View {
                         messageRow(model.state.messages[index])
                     }
                     if let pending = model.state.pendingText {
-                        HStack(spacing: 0) {
-                            Spacer(minLength: 48)
-                            Text(pending)
-                                .font(.body)
-                                .foregroundStyle(Theme.foreground)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(
-                                    RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                                        .fill(Theme.elevated)
-                                )
-                                .opacity(0.6)
-                        }
+                        UserMessageBubble(text: pending, isPending: true)
                     }
                     if model.state.turnInProgress && !model.state.isReadOnly {
                         HStack(spacing: 8) {
@@ -132,18 +120,7 @@ struct ChatThreadView: View {
     @ViewBuilder
     private func messageRow(_ message: ConductorMessage) -> some View {
         if message.isUser {
-            HStack(spacing: 0) {
-                Spacer(minLength: 48)
-                Text(message.text)
-                    .font(.body)
-                    .foregroundStyle(Theme.foreground)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                            .fill(Theme.elevated)
-                    )
-            }
+            UserMessageBubble(text: message.text)
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 if !message.text.isEmpty {
@@ -187,34 +164,17 @@ struct ChatThreadView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField(
-                        "Message",
+                    ComposerTextField(
+                        placeholder: "Message",
                         text: Binding(
                             get: { model.state.composerText },
                             set: { model.setComposerText($0) }
                         ),
-                        axis: .vertical
+                        isDisabled: model.state.isDecisionAnswered
                     )
-                    .font(.system(size: 16))
-                    .lineLimit(1...6)
-                    .textFieldStyle(.plain)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
-                            .fill(Theme.elevated)
-                    )
-                    .disabled(model.state.isDecisionAnswered)
-                    Button {
+                    ComposerSendButton(canSend: canTapSend) {
                         Task { await model.send() }
-                    } label: {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 28))
-                            .foregroundStyle(canTapSend ? Theme.primary : Theme.mutedForeground)
-                            .frame(width: 44, height: 44)
                     }
-                    .disabled(!canTapSend)
-                    .accessibilityLabel("Send")
                 }
             }
         }

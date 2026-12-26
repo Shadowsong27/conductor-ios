@@ -25,6 +25,7 @@ private enum CodingChatTestFixtures {
         model: String = "m-claude",
         effort: String = "medium",
         mode: String = "build",
+        buildAllowed: Bool = true,
         sessionId: String? = nil,
         activeTurn: Bool = false,
         messages: [String] = [],
@@ -47,6 +48,7 @@ private enum CodingChatTestFixtures {
             "\"model\": \"\(model)\"",
             "\"effort\": \"\(effort)\"",
             "\"mode\": \"\(mode)\"",
+            "\"build_allowed\": \(buildAllowed ? "true" : "false")",
             "\"cwd\": \"/work/proj\"",
             "\"status\": \"\(status)\"",
             "\"session_id\": \(session)",
@@ -573,6 +575,50 @@ final class CodingChatThreadCoreTests: XCTestCase {
         await refusalCore.openTerminal()
         XCTAssertNil(refusalCore.state.openedTerminal)
         XCTAssertEqual(refusalCore.state.error, "Server error 409: no stored session.")
+
+        let runningTransport = ControlledTransport()
+        let runningCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: runningTransport)
+        )
+        let runningActivate = Task { @MainActor in await runningCore.activate() }
+        _ = await runningTransport.waitForRequestCount(1)
+        XCTAssertTrue(runningTransport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON(status: "running", sessionId: "s1", activeTurn: true)
+        ))
+        await runningActivate.value
+        _ = await runningTransport.waitForRequestCount(2)
+        XCTAssertTrue(runningCore.state.hasTurnRunning)
+
+        runningCore.deactivate()
+        XCTAssertTrue(runningTransport.respondJSON(
+            at: 1,
+            CodingChatTestFixtures.streamBody([
+                "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+            ])
+        ))
+        for _ in 0..<20 {
+            await Task.yield()
+        }
+
+        let stopTask = Task { @MainActor in await runningCore.stop() }
+        _ = await runningTransport.waitForRequestCount(3)
+        XCTAssertEqual(runningTransport.requests[2].httpMethod, "POST")
+        XCTAssertTrue(runningTransport.respond(
+            at: 2,
+            with: CodingChatTestFixtures.serverError(409, code: "no_turn_in_progress", message: "no turn")
+        ))
+        _ = await runningTransport.waitForRequestCount(4)
+        XCTAssertTrue(runningTransport.respondJSON(
+            at: 3,
+            CodingChatTestFixtures.viewJSON(status: "idle", sessionId: "s1")
+        ))
+        await stopTask.value
+
+        XCTAssertNil(runningCore.state.error)
+        XCTAssertFalse(runningCore.state.hasTurnRunning)
+        XCTAssertTrue(runningCore.canSend)
     }
 
     @MainActor
@@ -677,31 +723,47 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertFalse(sendCore.state.isSending)
         XCTAssertEqual(sendTransport.requests.count, 2)
         XCTAssertEqual(sendCore.state.pendingText, "queued")
+        XCTAssertTrue(sendCore.state.hasTurnRunning)
+        XCTAssertFalse(sendCore.canSend)
 
         let sendWake = Task { @MainActor in await sendCore.wake() }
         _ = await sendTransport.waitForRequestCount(3)
+        XCTAssertTrue(sendCore.state.hasTurnRunning)
+        XCTAssertFalse(sendCore.canSend)
         XCTAssertTrue(sendTransport.respondJSON(
             at: 2,
+            status: 500,
+            "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+        ))
+        await sendWake.value
+        XCTAssertTrue(sendCore.state.hasTurnRunning)
+        XCTAssertFalse(sendCore.canSend)
+        XCTAssertEqual(sendCore.state.error, "Server error 500: bad.")
+
+        let sendFollowWake = Task { @MainActor in await sendCore.wake() }
+        _ = await sendTransport.waitForRequestCount(4)
+        XCTAssertTrue(sendTransport.respondJSON(
+            at: 3,
             CodingChatTestFixtures.viewJSON(
                 status: "running",
                 activeTurn: true,
                 messages: [CodingChatTestFixtures.userMessage("queued")]
             )
         ))
-        await sendWake.value
-        _ = await sendTransport.waitForRequestCount(4)
+        await sendFollowWake.value
+        _ = await sendTransport.waitForRequestCount(5)
         XCTAssertEqual(sendCore.state.liveTurn, LiveTurn())
         XCTAssertNil(sendCore.state.pendingText)
         XCTAssertTrue(sendTransport.respondJSON(
-            at: 3,
+            at: 4,
             CodingChatTestFixtures.streamBody([
                 "{\"type\":\"text\",\"text\":\"answer\"}",
                 "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
             ])
         ))
-        _ = await sendTransport.waitForRequestCount(5)
+        _ = await sendTransport.waitForRequestCount(6)
         XCTAssertTrue(sendTransport.respondJSON(
-            at: 4,
+            at: 5,
             CodingChatTestFixtures.viewJSON(
                 status: "idle",
                 sessionId: "s1",
@@ -715,6 +777,126 @@ final class CodingChatThreadCoreTests: XCTestCase {
             sendCore.state.liveTurn == nil && sendCore.state.messages.count == 2
         }
         XCTAssertEqual(sendCore.state.messages.last?.text, "answer")
+    }
+
+    @MainActor
+    private func makeFailedWakeState() async throws -> (CodingChatThreadCore, ControlledTransport) {
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(at: 0, CodingChatTestFixtures.viewJSON()))
+        await activateTask.value
+
+        let sendTask = Task { @MainActor in await core.send("hello") }
+        _ = await transport.waitForRequestCount(2)
+        core.deactivate()
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            status: 202,
+            Fixtures.codingTurnStartedJSON
+        ))
+        await sendTask.value
+
+        let wakeTask = Task { @MainActor in await core.wake() }
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            status: 500,
+            "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+        ))
+        await wakeTask.value
+        return (core, transport)
+    }
+
+    @MainActor
+    func testWakeReloadFailureKeepsRunningTurnAndBlocksSend() async throws {
+        let (core, transport) = try await makeFailedWakeState()
+
+        XCTAssertTrue(core.state.hasTurnRunning)
+        XCTAssertFalse(core.canSend)
+        XCTAssertEqual(core.state.pendingText, "hello")
+        XCTAssertEqual(core.state.error, "Server error 500: bad.")
+        XCTAssertEqual(transport.requests.count, 3)
+
+        let blockedSend = Task { @MainActor in await core.send("next") }
+        for _ in 0..<20 {
+            await Task.yield()
+        }
+        XCTAssertEqual(transport.requests.count, 3)
+        // On a regression the blocked send would post; answer it so the task can finish.
+        if transport.requests.count > 3 {
+            _ = transport.respondJSON(
+                at: 3,
+                status: 500,
+                "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+            )
+        }
+        await blockedSend.value
+    }
+
+    @MainActor
+    func testSecondWakeAfterFailedWakeFollowsActiveTurnOrClearsForIdleView() async throws {
+        // (a) Still active: refollow the stream, keep the pending text, keep Send blocked.
+        let (activeCore, activeTransport) = try await makeFailedWakeState()
+        let activeWake = Task { @MainActor in await activeCore.wake() }
+        _ = await activeTransport.waitForRequestCount(4)
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 3,
+            CodingChatTestFixtures.viewJSON(status: "running", activeTurn: true)
+        ))
+        await activeWake.value
+        _ = await activeTransport.waitForRequestCount(5)
+        XCTAssertEqual(
+            activeTransport.requests[4].url?.absoluteString,
+            "https://conductor.example.test\(CodingChatTestFixtures.streamPath)"
+        )
+        XCTAssertEqual(activeCore.state.liveTurn, LiveTurn())
+        XCTAssertTrue(activeCore.state.hasTurnRunning)
+        XCTAssertEqual(activeCore.state.pendingText, "hello")
+        XCTAssertFalse(activeCore.canSend)
+
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 4,
+            CodingChatTestFixtures.streamBody([
+                "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+            ])
+        ))
+        _ = await activeTransport.waitForRequestCount(6)
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 5,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                sessionId: "s1",
+                messages: [CodingChatTestFixtures.userMessage("hello")]
+            )
+        ))
+        await waitUntil {
+            activeCore.state.liveTurn == nil && activeCore.state.pendingText == nil
+        }
+
+        // (b) Finished: an idle view with the stored row clears the turn and pending text.
+        let (idleCore, idleTransport) = try await makeFailedWakeState()
+        let idleWake = Task { @MainActor in await idleCore.wake() }
+        _ = await idleTransport.waitForRequestCount(4)
+        XCTAssertTrue(idleTransport.respondJSON(
+            at: 3,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                sessionId: "s1",
+                messages: [CodingChatTestFixtures.userMessage("hello")]
+            )
+        ))
+        await idleWake.value
+
+        XCTAssertNil(idleCore.state.liveTurn)
+        XCTAssertNil(idleCore.state.pendingText)
+        XCTAssertNil(idleCore.state.error)
+        XCTAssertTrue(idleCore.canSend)
+        XCTAssertEqual(idleTransport.requests.count, 4)
     }
 
     @MainActor
@@ -756,6 +938,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertEqual(core.state.composerText, "next")
         XCTAssertNil(core.state.pendingText)
 
+        core.deactivate()
         XCTAssertTrue(transport.respondJSON(
             at: 2,
             CodingChatTestFixtures.viewJSON(
@@ -767,7 +950,42 @@ final class CodingChatThreadCoreTests: XCTestCase {
                 ]
             )
         ))
-        await waitUntil { core.state.liveTurn == nil }
+        for _ in 0..<20 {
+            await Task.yield()
+        }
+
+        let failedWake = Task { @MainActor in await core.wake() }
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(transport.respondJSON(
+            at: 3,
+            status: 500,
+            "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+        ))
+        await failedWake.value
+
+        XCTAssertEqual(core.state.liveTurn?.isEnded, true)
+        XCTAssertEqual(core.state.liveTurn?.parts, [.text("reply")])
+        XCTAssertFalse(core.state.hasTurnRunning)
+        XCTAssertFalse(core.canSend)
+        XCTAssertEqual(core.state.error, "Server error 500: bad.")
+
+        let goodWake = Task { @MainActor in await core.wake() }
+        _ = await transport.waitForRequestCount(5)
+        XCTAssertTrue(transport.respondJSON(
+            at: 4,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                sessionId: "s1",
+                messages: [
+                    CodingChatTestFixtures.userMessage("hello"),
+                    CodingChatTestFixtures.assistantMessage("reply"),
+                ]
+            )
+        ))
+        await goodWake.value
+
+        XCTAssertNil(core.state.liveTurn)
+        XCTAssertNil(core.state.error)
         XCTAssertTrue(core.canSend)
         XCTAssertEqual(core.state.messages.count, 2)
     }
@@ -818,14 +1036,27 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertEqual(core.state.pendingText, "queued")
         XCTAssertFalse(core.state.isSending)
 
-        let resendTask = Task { @MainActor in await core.send("queued") }
+        let clearWake = Task { @MainActor in await core.wake() }
         _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(transport.respondJSON(
+            at: 3,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                messages: [CodingChatTestFixtures.userMessage("queued")]
+            )
+        ))
+        await clearWake.value
+        XCTAssertNil(core.state.pendingText)
+        XCTAssertNil(core.state.liveTurn)
+
+        let resendTask = Task { @MainActor in await core.send("queued") }
+        _ = await transport.waitForRequestCount(5)
         XCTAssertTrue(core.state.isSending)
 
         let resendWake = Task { @MainActor in await core.wake() }
-        _ = await transport.waitForRequestCount(5)
+        _ = await transport.waitForRequestCount(6)
         XCTAssertTrue(transport.respondJSON(
-            at: 4,
+            at: 5,
             CodingChatTestFixtures.viewJSON(
                 status: "idle",
                 messages: [
@@ -841,12 +1072,69 @@ final class CodingChatThreadCoreTests: XCTestCase {
 
         core.deactivate()
         XCTAssertTrue(transport.respondJSON(
-            at: 3,
+            at: 4,
             status: 202,
             Fixtures.codingTurnStartedJSON
         ))
         await resendTask.value
         XCTAssertNil(core.state.pendingText)
+
+        let activeTransport = ControlledTransport()
+        let activeCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: activeTransport)
+        )
+        let activeActivate = Task { @MainActor in await activeCore.activate() }
+        _ = await activeTransport.waitForRequestCount(1)
+        XCTAssertTrue(activeTransport.respondJSON(at: 0, CodingChatTestFixtures.viewJSON()))
+        await activeActivate.value
+
+        let activeSend = Task { @MainActor in await activeCore.send("queued") }
+        _ = await activeTransport.waitForRequestCount(2)
+        activeCore.deactivate()
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 1,
+            status: 202,
+            Fixtures.codingTurnStartedJSON
+        ))
+        await activeSend.value
+        XCTAssertEqual(activeCore.state.pendingText, "queued")
+        XCTAssertFalse(activeCore.state.isSending)
+
+        let activeWake = Task { @MainActor in await activeCore.wake() }
+        _ = await activeTransport.waitForRequestCount(3)
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 2,
+            CodingChatTestFixtures.viewJSON(
+                status: "running",
+                activeTurn: true,
+                messages: []
+            )
+        ))
+        await activeWake.value
+        _ = await activeTransport.waitForRequestCount(4)
+        XCTAssertEqual(activeCore.state.pendingText, "queued")
+
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 3,
+            CodingChatTestFixtures.streamBody([
+                "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+            ])
+        ))
+        _ = await activeTransport.waitForRequestCount(5)
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 4,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                sessionId: "s1",
+                messages: [CodingChatTestFixtures.userMessage("queued")]
+            )
+        ))
+        await waitUntil {
+            activeCore.state.liveTurn == nil && activeCore.state.pendingText == nil
+        }
+        XCTAssertNil(activeCore.state.pendingText)
+        XCTAssertEqual(activeCore.state.messages.count, 1)
     }
 
     @MainActor
@@ -892,5 +1180,51 @@ final class CodingChatThreadCoreTests: XCTestCase {
         await sendTask.value
         XCTAssertNil(core.state.pendingText)
         XCTAssertFalse(core.state.isSending)
+    }
+
+    @MainActor
+    func testBuildDisallowedChatForcesPlanAndBuildAllowedKeepsChosenMode() async throws {
+        let disallowed = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: StubTransport(responses: [
+                .success(jsonResponse(
+                    200,
+                    CodingChatTestFixtures.viewJSON(mode: "build", buildAllowed: false)
+                )),
+            ]))
+        )
+        await disallowed.activate()
+        XCTAssertEqual(disallowed.state.turnOptions.mode, .plan)
+
+        disallowed.selectMode(.build)
+        XCTAssertEqual(disallowed.state.turnOptions.mode, .plan)
+        disallowed.selectMode(.plan)
+        XCTAssertEqual(disallowed.state.turnOptions.mode, .plan)
+
+        let allowed = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: StubTransport(responses: [
+                .success(jsonResponse(
+                    200,
+                    CodingChatTestFixtures.viewJSON(mode: "build", buildAllowed: true)
+                )),
+                .success(jsonResponse(
+                    200,
+                    CodingChatTestFixtures.viewJSON(mode: "build", buildAllowed: false)
+                )),
+            ]))
+        )
+        await allowed.activate()
+        XCTAssertEqual(allowed.state.turnOptions.mode, .build)
+
+        allowed.selectMode(.plan)
+        XCTAssertEqual(allowed.state.turnOptions.mode, .plan)
+        allowed.selectMode(.build)
+        XCTAssertEqual(allowed.state.turnOptions.mode, .build)
+
+        await allowed.load()
+        XCTAssertEqual(allowed.state.turnOptions.mode, .plan)
+        allowed.selectMode(.build)
+        XCTAssertEqual(allowed.state.turnOptions.mode, .plan)
     }
 }

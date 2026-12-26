@@ -166,10 +166,14 @@ public final class CodingChatThreadCore {
     }
 
     public func selectMode(_ mode: CodingMode) {
-        state.turnOptions.mode = mode
+        if mode == .plan || state.chat?.buildAllowed != false {
+            state.turnOptions.mode = mode
+        } else {
+            state.turnOptions.mode = .plan
+        }
     }
 
-    private static func defaultEffort(current: String, offered: [String]) -> String {
+    nonisolated static func defaultEffort(current: String, offered: [String]) -> String {
         if offered.contains(current) {
             return current
         }
@@ -236,6 +240,7 @@ public final class CodingChatThreadCore {
             readGeneration &+= 1
             state.isLoading = false
             state.hasLoaded = true
+            state.liveTurn = LiveTurn()
             state.isSending = false
             if pendingMessageIsStored(in: state.messages) {
                 state.pendingText = nil
@@ -325,13 +330,16 @@ public final class CodingChatThreadCore {
             )
             hasSeededTurnOptions = true
         }
+        if !view.summary.buildAllowed {
+            state.turnOptions.mode = .plan
+        }
         state.liveTurn = nil
         if state.pendingText != nil {
-            if state.isSending {
-                if pendingMessageIsStored(in: view.messages) {
-                    state.pendingText = nil
-                }
-            } else {
+            let stored = pendingMessageIsStored(in: view.messages)
+            let hasActiveTurn = view.activeTurn != nil
+            if stored {
+                state.pendingText = nil
+            } else if !state.isSending && !hasActiveTurn {
                 state.pendingText = nil
             }
         }

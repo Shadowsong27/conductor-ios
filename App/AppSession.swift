@@ -8,6 +8,7 @@ final class AppSession: ObservableObject {
     @Published private(set) var summary: MobileSummary? = nil
     @Published private(set) var refreshError: String? = nil
     @Published private(set) var isRefreshing = false
+    @Published private(set) var codingUnseenCount = 0
 
     @Published var refreshInterval: RefreshInterval {
         didSet {
@@ -29,6 +30,7 @@ final class AppSession: ObservableObject {
     let runsModel: RunsModel
     let projectsModel: ProjectsModel
     let pushTestModel: PushTestModel
+    let codingChatsModel: CodingChatsModel
 
     private let core: AppSessionCore
 
@@ -57,8 +59,16 @@ final class AppSession: ObservableObject {
         self.runsModel = runsModel
         self.projectsModel = ProjectsModel(store: store, transport: transport)
         self.pushTestModel = PushTestModel(store: store, transport: transport)
+        let codingChatsModel = CodingChatsModel(
+            transport: transport,
+            interval: { resolvedPreferences.refreshInterval.seconds }
+        )
+        self.codingChatsModel = codingChatsModel
         let core = AppSessionCore(store: store, transport: transport)
         self.core = core
+        codingChatsModel.onUnseenCountChange = { [weak self] count in
+            self?.codingUnseenCount = count
+        }
         apply(core.state)
         core.onChange = { [weak self] state in
             self?.apply(state)
@@ -83,6 +93,8 @@ final class AppSession: ObservableObject {
 
     private func apply(_ state: AppSessionCore.State) {
         let previousCredentials = credentials
+        let previousCapability = summary?.capabilities.codingChats ?? false
+        let newCapability = state.summary?.capabilities.codingChats ?? false
         credentials = state.credentials
         summary = state.summary
         refreshError = state.refreshError
@@ -91,6 +103,12 @@ final class AppSession: ObservableObject {
             runsModel.credentialsChanged()
             projectsModel.credentialsChanged()
             pushTestModel.credentialsChanged()
+        }
+        if previousCredentials != state.credentials || previousCapability != newCapability {
+            codingChatsModel.configure(
+                credentials: state.credentials,
+                capability: newCapability
+            )
         }
     }
 }

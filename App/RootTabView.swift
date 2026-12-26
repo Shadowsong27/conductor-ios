@@ -1,12 +1,41 @@
 import SwiftUI
 import ConductorCore
 
+enum AppTab: Hashable {
+    case code
+    case terminals
+    case desk
+    case conductor
+    case runs
+}
+
 struct RootTabView: View {
     @EnvironmentObject private var session: AppSession
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingSettings = false
+    @State private var selection: AppTab = .code
 
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
+            NavigationStack {
+                ServerGate(showingSettings: $showingSettings) {
+                    if let credentials = session.credentials {
+                        CodingTabView(credentials: credentials, selection: $selection)
+                            .id(credentials)
+                    }
+                }
+                .navigationTitle("Code")
+                .toolbar { settingsToolbar }
+            }
+            .tabItem {
+                Label(
+                    "Code",
+                    systemImage: "chevron.left.forwardslash.chevron.right"
+                )
+            }
+            .tag(AppTab.code)
+            .badge(session.codingUnseenCount)
+
             NavigationStack {
                 ServerGate(showingSettings: $showingSettings) {
                     SessionInboxView()
@@ -17,6 +46,7 @@ struct RootTabView: View {
             .tabItem {
                 Label("Terminals", systemImage: "terminal")
             }
+            .tag(AppTab.terminals)
 
             NavigationStack {
                 ServerGate(showingSettings: $showingSettings) {
@@ -38,6 +68,7 @@ struct RootTabView: View {
             .tabItem {
                 Label("Desk", systemImage: "tray.full")
             }
+            .tag(AppTab.desk)
             .badge(deskWaitingCount)
 
             NavigationStack {
@@ -53,6 +84,7 @@ struct RootTabView: View {
             .tabItem {
                 Label("Conductor", systemImage: "bubble.left.and.bubble.right")
             }
+            .tag(AppTab.conductor)
 
             NavigationStack {
                 ServerGate(showingSettings: $showingSettings) {
@@ -64,12 +96,29 @@ struct RootTabView: View {
             .tabItem {
                 Label("Runs", systemImage: "play.circle")
             }
+            .tag(AppTab.runs)
         }
         .tint(Theme.primary)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingSettings) {
             PairingSettingsSheet()
                 .environmentObject(session)
+        }
+        .onAppear {
+            let isActive = scenePhase == .active
+            Task { @MainActor in
+                session.codingChatsModel.setActive(isActive)
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            Task { @MainActor in
+                session.codingChatsModel.setActive(newPhase == .active)
+            }
+        }
+        .onChange(of: session.refreshInterval) { _, _ in
+            Task { @MainActor in
+                session.codingChatsModel.refreshIntervalChanged()
+            }
         }
     }
 

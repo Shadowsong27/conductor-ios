@@ -1,0 +1,507 @@
+import Foundation
+import SwiftUI
+import ConductorCore
+
+private struct CodingScrollTrigger: Equatable {
+    let messageCount: Int
+    let pendingText: String?
+    let running: Bool
+    let livePartCount: Int
+    let liveTextLength: Int
+}
+
+@MainActor
+struct CodingChatThreadView: View {
+    @StateObject private var model: CodingChatThreadModel
+    @StateObject private var dictation: SpeechDictation
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var expandedTools: Set<String> = []
+    @State private var terminalRoute: TerminalRoute?
+    @State private var isVisible = false
+    @State private var isAtBottom = true
+    private let title: String
+
+    init(
+        chatId: String,
+        title: String,
+        credentials: ServerCredentials,
+        onMarkSeen: @escaping @MainActor (String, Date?) -> Void
+    ) {
+        _model = StateObject(
+            wrappedValue: CodingChatThreadModel(
+                chatId: chatId,
+                credentials: credentials,
+                onMarkSeen: onMarkSeen
+            )
+        )
+        _dictation = StateObject(wrappedValue: SpeechDictation())
+        self.title = title
+    }
+
+    var body: some View {
+        content
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    terminalButton
+                }
+            }
+            .task {
+                await model.activate()
+            }
+            .onAppear {
+                isVisible = true
+                dictation.onTextChange = { text in
+                    model.setComposerText(text)
+                }
+            }
+            .onDisappear {
+                isVisible = false
+                dictation.stop()
+                model.deactivate()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                handleScenePhase(newPhase)
+            }
+            .onChange(of: model.state.isClosed) { _, isClosed in
+                if isClosed {
+                    dictation.stop()
+                }
+            }
+            .onChange(of: model.state.isSending) { _, isSending in
+                if isSending {
+                    dictation.stop()
+                }
+            }
+            .onChange(of: model.state.openedTerminal) { _, record in
+                guard let record else {
+                    return
+                }
+                terminalRoute = TerminalRoute(
+                    target: .conductor(id: record.id),
+                    title: record.label ?? record.tmuxSession,
+                    initialMode: .fit,
+                    isConductor: true
+                )
+                model.clearOpenedTerminal()
+            }
+            .navigationDestination(item: $terminalRoute) { route in
+                TerminalScreen(route: route)
+            }
+    }
+
+    private var terminalButton: some View {
+        Button {
+            Task { @MainActor in
+                await model.openTerminal()
+            }
+        } label: {
+            Image(systemName: "terminal")
+        }
+        .accessibilityLabel("Open in Terminal")
+        .disabled(!canOpenTerminal)
+    }
+
+    private var canOpenTerminal: Bool {
+        guard let chat = model.state.chat else {
+            return false
+        }
+        return chat.sessionId != nil
+            && chat.status != .closed
+            && !model.state.hasTurnRunning
+            && !model.isOpeningTerminal
+    }
+
+    private func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .background:
+            dictation.stop()
+            model.deactivate()
+        case .inactive:
+            model.deactivate()
+        case .active:
+            guard isVisible else {
+                return
+            }
+            Task { @MainActor in
+                await model.wake()
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if model.state.chat == nil {
+            if let error = model.state.error, !model.state.isLoading {
+                firstLoadError(error)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            VStack(spacing: 0) {
+                transcript
+                composer
+            }
+        }
+    }
+
+    private func firstLoadError(_ error: String) -> some View {
+        VStack(spacing: 12) {
+            InlineErrorLine(text: error, alignment: .center)
+                .multilineTextAlignment(.center)
+            Button("Try again") {
+                Task { @MainActor in
+                    await model.reload()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.primary)
+            .disabled(model.state.isLoading)
+            .frame(minHeight: 44)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var scrollTrigger: CodingScrollTrigger {
+        let live = model.state.liveTurn
+        let textLength = live?.parts.reduce(into: 0) { total, part in
+            if case .text(let text) = part {
+                total += text.count
+            }
+        } ?? 0
+        return CodingScrollTrigger(
+            messageCount: model.state.messages.count,
+            pendingText: model.state.pendingText,
+            running: model.state.hasTurnRunning,
+            livePartCount: live?.parts.count ?? 0,
+            liveTextLength: textLength
+        )
+    }
+
+    private var showsWorkingLine: Bool {
+        guard model.state.hasTurnRunning else {
+            return false
+        }
+        return (model.state.liveTurn?.parts.count ?? 0) == 0
+    }
+
+    private var transcript: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(model.state.messages.indices, id: \.self) { index in
+                        storedRow(index: index)
+                    }
+                    if let pending = model.state.pendingText {
+                        UserMessageBubble(text: pending, isPending: true)
+                    }
+                    if let live = model.state.liveTurn, !live.parts.isEmpty {
+                        CodingMessageRow(
+                            message: live.message,
+                            rowIndex: model.state.messages.count + 1,
+                            expandedTools: expandedTools,
+                            onToggleTool: { key in
+                                toggleTool(key)
+                            }
+                        )
+                    }
+                    if showsWorkingLine {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Working…")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.mutedForeground)
+                        }
+                    }
+                    Color.clear
+                        .frame(height: 1)
+                        .id("coding-chat-bottom")
+                        .onAppear { isAtBottom = true }
+                        .onDisappear { isAtBottom = false }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .onAppear {
+                proxy.scrollTo("coding-chat-bottom", anchor: .bottom)
+            }
+            .onChange(of: model.state.pendingText != nil) { wasPending, isPending in
+                guard isPending, !wasPending else {
+                    return
+                }
+                withAnimation {
+                    proxy.scrollTo("coding-chat-bottom", anchor: .bottom)
+                }
+            }
+            .onChange(of: scrollTrigger) { oldValue, newValue in
+                guard isAtBottom else {
+                    return
+                }
+                if isTextGrowthOnly(old: oldValue, new: newValue) {
+                    proxy.scrollTo("coding-chat-bottom", anchor: .bottom)
+                } else {
+                    withAnimation {
+                        proxy.scrollTo("coding-chat-bottom", anchor: .bottom)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func storedRow(index: Int) -> some View {
+        let message = model.state.messages[index]
+        if message.isUser {
+            UserMessageBubble(text: message.text)
+        } else {
+            CodingMessageRow(
+                message: message,
+                rowIndex: index,
+                expandedTools: expandedTools,
+                onToggleTool: { key in
+                    toggleTool(key)
+                }
+            )
+        }
+    }
+
+    private func isTextGrowthOnly(
+        old: CodingScrollTrigger,
+        new: CodingScrollTrigger
+    ) -> Bool {
+        old.messageCount == new.messageCount
+            && old.pendingText == new.pendingText
+            && old.running == new.running
+            && old.livePartCount == new.livePartCount
+            && old.liveTextLength != new.liveTextLength
+    }
+
+    private func toggleTool(_ key: String) {
+        if expandedTools.contains(key) {
+            expandedTools.remove(key)
+        } else {
+            expandedTools.insert(key)
+        }
+    }
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            if let error = model.state.error {
+                HStack(spacing: 8) {
+                    InlineErrorLine(text: error)
+                    Button("Try again") {
+                        Task { @MainActor in
+                            await model.wake()
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .disabled(model.state.isLoading)
+                    .frame(minHeight: 44)
+                }
+            }
+            if let reason = dictation.unavailableReason {
+                InlineErrorLine(text: reason)
+            }
+            if model.state.isClosed {
+                Text("This chat is closed.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.mutedForeground)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            } else {
+                controlsBar
+                composerRow
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.card)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Theme.border)
+                .frame(height: 1)
+        }
+    }
+
+    private var controlsBar: some View {
+        HStack(spacing: 8) {
+            modelMenu
+            effortMenu
+            Spacer(minLength: 4)
+            modePicker
+        }
+    }
+
+    private var chatHarness: CodingHarness {
+        model.state.chat?.harness ?? .unknown("")
+    }
+
+    private var modelOptions: [CodingModelOption] {
+        model.state.options?.option(for: chatHarness)?.models ?? []
+    }
+
+    private var effortOptions: [String] {
+        modelOptions.first { $0.model == model.state.turnOptions.model }?.efforts ?? []
+    }
+
+    private var modelMenu: some View {
+        Menu {
+            ForEach(modelOptions, id: \.model) { option in
+                Button {
+                    model.selectModel(option.model)
+                } label: {
+                    if option.model == model.state.turnOptions.model {
+                        Label(option.model, systemImage: "checkmark")
+                    } else {
+                        Text(option.model)
+                    }
+                }
+            }
+        } label: {
+            menuLabel(modelTitle, maxWidth: 120)
+        }
+        .disabled(modelOptions.isEmpty)
+        .accessibilityLabel("Model")
+    }
+
+    private var effortMenu: some View {
+        Menu {
+            ForEach(effortOptions, id: \.self) { effort in
+                Button {
+                    model.selectEffort(effort)
+                } label: {
+                    if effort == model.state.turnOptions.effort {
+                        Label(effort, systemImage: "checkmark")
+                    } else {
+                        Text(effort)
+                    }
+                }
+            }
+        } label: {
+            menuLabel(effortTitle, maxWidth: 80)
+        }
+        .disabled(effortOptions.isEmpty)
+        .accessibilityLabel("Effort")
+    }
+
+    private var modelTitle: String {
+        let value = model.state.turnOptions.model
+        return value.isEmpty ? "Model" : value
+    }
+
+    private var effortTitle: String {
+        let value = model.state.turnOptions.effort
+        return value.isEmpty ? "Effort" : value
+    }
+
+    private func menuLabel(_ text: String, maxWidth: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            Text(text)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(Theme.foreground)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.caption2)
+                .foregroundStyle(Theme.mutedForeground)
+        }
+        .frame(maxWidth: maxWidth, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var buildAllowed: Bool {
+        model.state.chat?.buildAllowed ?? true
+    }
+
+    private var modePicker: some View {
+        Picker(
+            "Mode",
+            selection: Binding(
+                get: { buildAllowed ? model.state.turnOptions.mode : .plan },
+                set: { model.selectMode($0) }
+            )
+        ) {
+            Text("Plan").tag(CodingMode.plan)
+            Text("Build").tag(CodingMode.build)
+        }
+        .pickerStyle(.segmented)
+        .frame(width: 116)
+        .disabled(!buildAllowed)
+        .accessibilityLabel("Mode")
+    }
+
+    private var composerRow: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            micButton
+            ComposerTextField(
+                placeholder: "Message",
+                text: Binding(
+                    get: { model.state.composerText },
+                    set: { model.setComposerText($0) }
+                ),
+                isDisabled: dictation.isDictating
+            )
+            if model.state.hasTurnRunning {
+                stopButton
+            } else {
+                ComposerSendButton(canSend: canTapSend) {
+                    sendMessage()
+                }
+            }
+        }
+    }
+
+    private var canTapSend: Bool {
+        model.state.canSend
+            && !model.state.composerText
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty
+    }
+
+    private func sendMessage() {
+        dictation.stop()
+        Task { @MainActor in
+            await model.send()
+        }
+    }
+
+    private var micButton: some View {
+        Button {
+            if dictation.isDictating {
+                dictation.stop()
+            } else {
+                dictation.start(base: model.state.composerText)
+            }
+        } label: {
+            Image(systemName: dictation.isDictating ? "stop.circle.fill" : "mic.fill")
+                .font(.system(size: 22))
+                .foregroundStyle(
+                    dictation.isDictating ? Theme.destructive : Theme.mutedForeground
+                )
+                .opacity(model.state.isSending ? 0.4 : 1)
+                .frame(width: 44, height: 44)
+        }
+        .disabled(model.state.isSending)
+        .accessibilityLabel(dictation.isDictating ? "Stop dictation" : "Dictate")
+    }
+
+    private var stopButton: some View {
+        Button {
+            Task { @MainActor in
+                await model.stop()
+            }
+        } label: {
+            Image(systemName: "stop.circle.fill")
+                .font(.system(size: 28))
+                .foregroundStyle(Theme.destructive)
+                .frame(width: 44, height: 44)
+        }
+        .disabled(model.state.isStopping)
+        .accessibilityLabel("Stop")
+    }
+}

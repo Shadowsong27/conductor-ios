@@ -12,7 +12,11 @@ public final class CodingChatsCore {
         public var hasLoadedSuccessfully: Bool
         public var isCreating: Bool
         public var error: String?
-        public var unseenCount: Int
+        public var unseenIDs: Set<String>
+        public var repos: [RepoRef]
+        public var reposError: String?
+
+        public var unseenCount: Int { unseenIDs.count }
 
         public init(
             chats: [CodingChatSummary] = [],
@@ -22,7 +26,9 @@ public final class CodingChatsCore {
             hasLoadedSuccessfully: Bool = false,
             isCreating: Bool = false,
             error: String? = nil,
-            unseenCount: Int = 0
+            unseenIDs: Set<String> = [],
+            repos: [RepoRef] = [],
+            reposError: String? = nil
         ) {
             self.chats = chats
             self.options = options
@@ -31,7 +37,9 @@ public final class CodingChatsCore {
             self.hasLoadedSuccessfully = hasLoadedSuccessfully
             self.isCreating = isCreating
             self.error = error
-            self.unseenCount = unseenCount
+            self.unseenIDs = unseenIDs
+            self.repos = repos
+            self.reposError = reposError
         }
     }
 
@@ -48,8 +56,10 @@ public final class CodingChatsCore {
     private let client: ConductorAPIClient
     private let preferences: PreferenceStore
     private var loadGeneration = 0
+    private var optionsGeneration = 0
     private var seenMarks: [String: String]
     private var hasRequestedOptions = false
+    private var isDetached = false
 
     public init(
         client: ConductorAPIClient,
@@ -65,7 +75,16 @@ public final class CodingChatsCore {
         self.state = State()
     }
 
+    public func detach() {
+        isDetached = true
+        loadGeneration &+= 1
+        onChange = nil
+    }
+
     public func load() async {
+        guard !isDetached else {
+            return
+        }
         loadGeneration &+= 1
         let generation = loadGeneration
         state.isLoading = true
@@ -94,27 +113,60 @@ public final class CodingChatsCore {
         }
     }
 
-    public func loadOptions(chatId: String) async {
-        guard state.options == nil, !hasRequestedOptions else {
+    public func loadOptions(chatId: String, forceRefresh: Bool = false) async {
+        guard !isDetached else {
+            return
+        }
+        guard forceRefresh || (state.options == nil && !hasRequestedOptions) else {
             return
         }
         hasRequestedOptions = true
+        optionsGeneration &+= 1
+        let generation = optionsGeneration
         do {
             let options = try await client.codingChatOptions(chatId: chatId)
+            guard !isDetached, generation == optionsGeneration else {
+                return
+            }
             state.options = options
             if options == nil {
                 hasRequestedOptions = false
             }
         } catch is CancellationError {
+            guard generation == optionsGeneration else {
+                return
+            }
             hasRequestedOptions = false
         } catch {
             // Options are optional; the chat's own stored pick remains usable.
+            guard generation == optionsGeneration else {
+                return
+            }
             hasRequestedOptions = false
         }
     }
 
+    public func loadRepos() async {
+        guard !isDetached else {
+            return
+        }
+        do {
+            let repos = try await client.repos()
+            guard !isDetached else {
+                return
+            }
+            state.repos = repos.sorted { $0.name < $1.name }
+            state.reposError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            state.repos = []
+            state.reposError = conductorErrorMessage(for: error)
+        }
+    }
+
     public func create(_ request: CodingChatCreate) async -> CodingChatSummary? {
-        guard !state.isCreating else {
+        guard !isDetached, !state.isCreating else {
             return nil
         }
         state.isCreating = true
@@ -127,13 +179,22 @@ public final class CodingChatsCore {
         } catch is CancellationError {
             return nil
         } catch {
-            state.error = conductorErrorMessage(for: error)
+            let message = conductorErrorMessage(for: error)
+            if let apiError = error as? ConductorAPIError,
+               case .transport = apiError
+            {
+                await load()
+            }
+            state.error = message
             return nil
         }
     }
 
     @discardableResult
     public func close(id: String) async -> Bool {
+        guard !isDetached else {
+            return false
+        }
         state.error = nil
         do {
             _ = try await client.closeCodingChat(id: id)
@@ -147,13 +208,21 @@ public final class CodingChatsCore {
         return true
     }
 
-    public func markSeen(id: String) {
-        guard let chat = state.chats.first(where: { $0.id == id }) else {
+    public func markSeen(id: String, lastTurnAt: Date?) {
+        guard !isDetached, let lastTurnAt else {
             return
         }
-        seenMarks[id] = Self.markString(for: chat)
-        preferences.set(seenMarks, forKey: Self.seenKey)
-        state.unseenCount = Self.countUnseen(chats: state.chats, marks: seenMarks)
+        if let existing = seenMarks[id],
+           !existing.isEmpty,
+           let seenAt = ConductorJSON.parseDate(existing),
+           lastTurnAt <= seenAt
+        {
+            // Never move a mark back.
+        } else {
+            seenMarks[id] = ConductorJSON.formatDate(lastTurnAt)
+            preferences.set(seenMarks, forKey: Self.seenKey)
+        }
+        state.unseenIDs = Self.unseenIDs(chats: state.chats, marks: seenMarks)
     }
 
     private func applyLoaded(_ chats: [CodingChatSummary]) {
@@ -169,7 +238,7 @@ public final class CodingChatsCore {
             preferences.set(marks, forKey: Self.seenKey)
         }
         state.chats = chats
-        state.unseenCount = Self.countUnseen(chats: chats, marks: marks)
+        state.unseenIDs = Self.unseenIDs(chats: chats, marks: marks)
     }
 
     private static func markString(for chat: CodingChatSummary) -> String {
@@ -179,11 +248,11 @@ public final class CodingChatsCore {
         return ConductorJSON.formatDate(lastTurnAt)
     }
 
-    private static func countUnseen(
+    private static func unseenIDs(
         chats: [CodingChatSummary],
         marks: [String: String]
-    ) -> Int {
-        var count = 0
+    ) -> Set<String> {
+        var result = Set<String>()
         for chat in chats {
             guard chat.status != .running else {
                 continue
@@ -195,15 +264,15 @@ public final class CodingChatsCore {
                 continue
             }
             if mark.isEmpty {
-                count += 1
+                result.insert(chat.id)
             } else if let seenAt = ConductorJSON.parseDate(mark) {
                 if lastTurnAt.timeIntervalSince(seenAt) > 0.001 {
-                    count += 1
+                    result.insert(chat.id)
                 }
             } else {
-                count += 1
+                result.insert(chat.id)
             }
         }
-        return count
+        return result
     }
 }

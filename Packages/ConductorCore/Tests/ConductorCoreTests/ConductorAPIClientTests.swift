@@ -28,6 +28,7 @@ final class ConductorAPIClientTests: XCTestCase {
             jsonResponse(200, Fixtures.runsDocumentJSON),
             jsonResponse(200, Fixtures.daemonStateJSON),
             jsonResponse(200, Fixtures.trackerProjectsJSON),
+            jsonResponse(200, Fixtures.trackerReposJSON),
             jsonResponse(200, Fixtures.trackerItemsJSON),
             jsonResponse(200, Fixtures.stopRunResultJSON),
             jsonResponse(202, Fixtures.runHandOverResultJSON),
@@ -72,6 +73,11 @@ final class ConductorAPIClientTests: XCTestCase {
         XCTAssertEqual(projects.count, 2)
         XCTAssertEqual(projects.first?.id, "proj-1")
 
+        let repos = try await client.repos()
+        XCTAssertEqual(repos.count, 2)
+        XCTAssertEqual(repos.map(\.id), ["repo-z", "repo-a"])
+        XCTAssertEqual(repos.map(\.name), ["zebra", "alpha"])
+
         let projectID = "11111111-2222-3333-4444-555555555555"
         let epics = try await client.projectEpics(projectID: projectID)
         XCTAssertEqual(epics.total, 4)
@@ -84,7 +90,7 @@ final class ConductorAPIClientTests: XCTestCase {
         XCTAssertEqual(handOverResult, RunHandOverResult(handedOver: true))
 
         let requests = transport.requests
-        XCTAssertEqual(requests.count, 13)
+        XCTAssertEqual(requests.count, 14)
         let expected: [(String, String)] = [
             ("GET", "/api/v1/auth/status"),
             ("GET", "/api/v1/mobile/summary"),
@@ -96,6 +102,7 @@ final class ConductorAPIClientTests: XCTestCase {
             ("GET", "/api/v1/runs?status=all&window=24h&limit=100"),
             ("GET", "/api/v1/state"),
             ("GET", "/api/tracker/v1/projects"),
+            ("GET", "/api/tracker/v1/repos"),
             (
                 "GET",
                 "/api/tracker/v1/projects/11111111-2222-3333-4444-555555555555/items?level=epic&limit=200&include_goal=false"
@@ -123,7 +130,7 @@ final class ConductorAPIClientTests: XCTestCase {
         XCTAssertEqual(bodyObject["preset"] as? String, "claude")
         XCTAssertEqual(bodyObject["cwd"] as? String, "/srv/fixture/project")
 
-        let handOverRequest = requests[12]
+        let handOverRequest = requests[13]
         XCTAssertEqual(handOverRequest.value(forHTTPHeaderField: "Content-Type"), "application/json")
         let handOverBody = try XCTUnwrap(handOverRequest.httpBody)
         let handOverObject = try XCTUnwrap(
@@ -768,6 +775,7 @@ final class ConductorAPIClientTests: XCTestCase {
             )
         }
 
+        XCTAssertEqual(requests[1].timeoutInterval, 60)
         let createObject = try XCTUnwrap(
             JSONSerialization.jsonObject(
                 with: try XCTUnwrap(requests[1].httpBody)

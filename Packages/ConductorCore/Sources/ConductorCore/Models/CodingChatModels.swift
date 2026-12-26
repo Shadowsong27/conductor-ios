@@ -168,7 +168,7 @@ public struct CodingChatSummary: Sendable, Equatable, Decodable {
     public let updatedAt: Date?
     public let lastTurnAt: Date?
     public let closedAt: Date?
-    public let activeTurn: CodingActiveTurn?
+    public var activeTurn: CodingActiveTurn?
 
     enum CodingKeys: String, CodingKey {
         case id

@@ -5,7 +5,7 @@ Native SwiftUI + SwiftTerm iOS operator app for Agentic Conductor.
 The repository contains:
 
 - `Packages/ConductorCore/` — pure Swift package with the REST client, wire models, terminal control frames, Session Inbox sorter, credential store protocol and pairing verifier. It has no UIKit, SwiftUI or Security dependency.
-- `App/` — the SwiftUI app shell (`ConductorMobile`): dark/zinc theme, four tabs (`Terminals`, `Desk`, `Conductor`, `Runs`) and the Settings sheet (pairing, capabilities, push test and preferences).
+- `App/` — the SwiftUI app shell (`ConductorMobile`): dark/zinc theme, five tabs (`Code`, `Terminals`, `Desk`, `Conductor`, `Runs`) and the Settings sheet (pairing, capabilities, push test and preferences).
 - `project.yml` — the XcodeGen source of truth for `ConductorMobile.xcodeproj`. Never commit the generated `.xcodeproj`.
 - `Config/Base.xcconfig` — neutral bundle identifier; `Config/LocalSigning.xcconfig` (gitignored) holds personal signing values.
 - `.github/workflows/ci.yml` — macOS CI for package tests, the unsigned simulator build and the sideload build.
@@ -42,6 +42,16 @@ The macOS CI job runs those checks plus the unsigned sideload build on every pul
 ## Server pairing (HTTPS only)
 
 Pair with the server's `https://` address and a Bearer token in the Settings sheet (gear button on every tab). `http://` addresses are refused; use the HTTPS address published by the Conductor deployment. Pairing checks `GET /api/v1/auth/status` and then `GET /api/v1/mobile/summary`, and saves the URL and token in the Keychain only after both checks pass. The stored token is never displayed.
+
+## Code tab
+
+The **Code** tab is the first tab and is selected at launch. It lists Native Coding Chat sessions and runs coding turns from the phone. On a server without the Coding Chat capability it shows **Coding Chat is not on this server yet** with an **Open Terminals** button and makes no coding-chat request.
+
+- **Chat list:** open chats first, each card showing the label, status (`running` in green, others muted), the last reply preview and `harness · folder · plan|build · age`. An amber dot marks a chat with an unseen reply, and the tab badge shows the unseen count. Closed chats sit in a collapsed **Closed (n)** section and open read-only. Swipe an idle chat to **Close** (the worktree is kept). Pull to refresh; the list polls while the app is active and stops in the background.
+- **New chat:** the compose button opens a sheet to choose the tool (`Claude Code`, `Antigravity` or `Codex`), the workspace (repository with a worktree, new folder or existing folder), **Plan** or **Build**, model and effort when the server offers them, and an optional label. Build needs an isolated workspace; choosing an existing folder defaults to Plan. **Start** creates the chat and opens its thread.
+- **Thread:** streamed replies render Markdown paragraphs and monospaced code blocks with a copy button, and collapsible tool cards show the tool name, path or input summary and a spinner, check or failed mark. A **Working…** line shows while a turn has no parts yet. The controls bar above the composer sets the model, effort and **Plan/Build** for the next turn, and the composer stays editable while a turn runs; Send is replaced by a red **Stop**. A closed chat shows **This chat is closed.** instead of the controls.
+- **Dictation:** the microphone button dictates into the composer using on-device speech recognition only (`requiresOnDeviceRecognition`); iOS asks for microphone and speech permission on the first tap, and `project.yml` declares `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription`. If permission is refused or on-device recognition is unavailable, one inline line says why and the keyboard's own dictation still works.
+- **Open in Terminal:** the toolbar terminal button hands off to a tmux terminal when the chat has a session and no turn is running.
 
 ## Terminals tab
 
