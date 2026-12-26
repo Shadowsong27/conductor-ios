@@ -35,7 +35,9 @@ struct ToolCallCard: View {
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(Theme.foreground)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .truncationMode(.middle)
+                .frame(maxWidth: 180, alignment: .leading)
+                .layoutPriority(1)
             if !summaryText.isEmpty {
                 Text(summaryText)
                     .font(.system(.caption, design: .monospaced))
@@ -43,12 +45,14 @@ struct ToolCallCard: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(0)
             } else {
                 Spacer(minLength: 0)
             }
             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                 .font(.caption2)
                 .foregroundStyle(Theme.mutedForeground)
+                .layoutPriority(2)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 10)
