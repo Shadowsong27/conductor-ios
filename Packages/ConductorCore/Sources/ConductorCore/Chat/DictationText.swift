@@ -18,7 +18,7 @@ public struct DictationText: Sendable, Equatable {
     public mutating func update(transcript: String, endsSegment: Bool) {
         let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         if endsSegment {
-            if let last = segments.last, trimmed.hasPrefix(last) {
+            if let last = segments.last, isContinuation(trimmed, of: last) {
                 segments[segments.count - 1] = trimmed
             } else if !trimmed.isEmpty {
                 segments.append(trimmed)
@@ -26,10 +26,29 @@ public struct DictationText: Sendable, Equatable {
             live = ""
             return
         }
-        if let last = segments.last, !trimmed.isEmpty, trimmed.hasPrefix(last) {
+        if let last = segments.last, !trimmed.isEmpty, isContinuation(trimmed, of: last) {
             segments.removeLast()
         }
         live = trimmed
+    }
+
+    /// True when `transcript` is the same utterance as `segment` or continues
+    /// it on a word boundary. A bare character prefix is not a continuation:
+    /// kept "no" followed by "now run the tests" must keep both.
+    private func isContinuation(_ transcript: String, of segment: String) -> Bool {
+        guard !segment.isEmpty else {
+            return false
+        }
+        if transcript == segment {
+            return true
+        }
+        guard transcript.hasPrefix(segment) else {
+            return false
+        }
+        guard let next = transcript.dropFirst(segment.count).first else {
+            return false
+        }
+        return next.isWhitespace
     }
 
     public var text: String {

@@ -26,4 +26,26 @@ final class DictationTextTests: XCTestCase {
         emptyBase.update(transcript: "hi", endsSegment: false)
         XCTAssertEqual(emptyBase.text, "hi")
     }
+
+    func testShortKeptSegmentsAreNotSwallowedByCharacterPrefixMatch() {
+        var ended = DictationText(base: "")
+        ended.update(transcript: "no", endsSegment: true)
+        ended.update(transcript: "now run the tests", endsSegment: true)
+        XCTAssertEqual(ended.text, "no now run the tests")
+
+        var partial = DictationText(base: "")
+        partial.update(transcript: "no", endsSegment: true)
+        partial.update(transcript: "now run the tests", endsSegment: false)
+        XCTAssertEqual(partial.text, "no now run the tests")
+
+        var shortSegment = DictationText(base: "")
+        shortSegment.update(transcript: "I", endsSegment: true)
+        shortSegment.update(transcript: "It fails", endsSegment: false)
+        XCTAssertEqual(shortSegment.text, "I It fails")
+
+        var shortEnded = DictationText(base: "")
+        shortEnded.update(transcript: "I", endsSegment: true)
+        shortEnded.update(transcript: "It fails", endsSegment: true)
+        XCTAssertEqual(shortEnded.text, "I It fails")
+    }
 }

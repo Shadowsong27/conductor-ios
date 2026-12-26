@@ -71,7 +71,7 @@ struct NewCodingChatSheet: View {
                         Button("Start") {
                             start()
                         }
-                        .disabled(draft.request == nil || !isChatReady(draft.harness))
+                        .disabled(draft.request == nil || !draft.harnessReady)
                     }
                 }
             }
@@ -94,7 +94,7 @@ struct NewCodingChatSheet: View {
     }
 
     private func harnessRow(_ harness: CodingHarness) -> some View {
-        let ready = isChatReady(harness)
+        let ready = draft.isHarnessReady(harness)
         return Button {
             selectHarness(harness)
         } label: {
@@ -279,16 +279,6 @@ struct NewCodingChatSheet: View {
         case .unknown(let raw):
             return raw
         }
-    }
-
-    private func isChatReady(_ harness: CodingHarness) -> Bool {
-        guard let options = model.state.options else {
-            return true
-        }
-        guard let option = options.option(for: harness) else {
-            return false
-        }
-        return option.chatReady
     }
 
     private func selectHarness(_ harness: CodingHarness) {
