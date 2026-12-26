@@ -169,7 +169,7 @@ public final class CodingChatThreadCore {
         state.turnOptions.mode = mode
     }
 
-    private static func defaultEffort(current: String, offered: [String]) -> String {
+    nonisolated static func defaultEffort(current: String, offered: [String]) -> String {
         if offered.contains(current) {
             return current
         }
@@ -327,11 +327,11 @@ public final class CodingChatThreadCore {
         }
         state.liveTurn = nil
         if state.pendingText != nil {
-            if state.isSending {
-                if pendingMessageIsStored(in: view.messages) {
-                    state.pendingText = nil
-                }
-            } else {
+            let stored = pendingMessageIsStored(in: view.messages)
+            let hasActiveTurn = view.activeTurn != nil
+            if stored {
+                state.pendingText = nil
+            } else if !state.isSending && !hasActiveTurn {
                 state.pendingText = nil
             }
         }

@@ -77,6 +77,31 @@ public enum TrackerItemStatus: Sendable, Equatable, Hashable, Codable {
     }
 }
 
+public struct RepoRef: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let org: String
+    public let name: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case org
+        case name
+    }
+
+    public init(id: String, org: String, name: String) {
+        self.id = id
+        self.org = org
+        self.name = name
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        org = try container.decode(String.self, forKey: .org)
+        name = try container.decode(String.self, forKey: .name)
+    }
+}
+
 public struct TrackerItem: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let level: String?

@@ -90,6 +90,7 @@ final class CodingChatsCoreTests: XCTestCase {
 
         await core.load()
         XCTAssertEqual(core.state.unseenCount, 1)
+        XCTAssertEqual(core.state.unseenIDs, ["c1"])
         XCTAssertEqual(core.state.chats.count, 2)
     }
 
@@ -114,8 +115,12 @@ final class CodingChatsCoreTests: XCTestCase {
         await core.load()
         XCTAssertEqual(core.state.unseenCount, 1)
 
-        core.markSeen(id: "c1")
+        let newerDate = try XCTUnwrap(
+            ConductorJSON.parseDate("2026-12-26T05:00:00+00:00")
+        )
+        core.markSeen(id: "c1", lastTurnAt: newerDate)
         XCTAssertEqual(core.state.unseenCount, 0)
+        XCTAssertTrue(core.state.unseenIDs.isEmpty)
 
         let secondTransport = StubTransport(httpResponses: [
             jsonResponse(200, newer)
@@ -127,6 +132,19 @@ final class CodingChatsCoreTests: XCTestCase {
         await secondCore.load()
         XCTAssertEqual(secondCore.state.unseenCount, 0)
         XCTAssertEqual(secondCore.state.chats.count, 1)
+
+        let olderDate = try XCTUnwrap(
+            ConductorJSON.parseDate("2026-12-26T02:00:00+00:00")
+        )
+        core.markSeen(id: "c1", lastTurnAt: olderDate)
+        let marksAfterOlderMark = try XCTUnwrap(
+            store.object(forKey: CodingChatsCore.seenKey) as? [String: String]
+        )
+        XCTAssertEqual(
+            marksAfterOlderMark["c1"],
+            ConductorJSON.formatDate(newerDate)
+        )
+        XCTAssertEqual(core.state.unseenCount, 0)
 
         let fractionalStore = CodingTestPreferenceStore()
         let baselineList = listJSON([
@@ -148,7 +166,10 @@ final class CodingChatsCoreTests: XCTestCase {
         await fractionalCore.load()
         XCTAssertEqual(fractionalCore.state.unseenCount, 1)
 
-        fractionalCore.markSeen(id: "c1")
+        let fractionalDate = try XCTUnwrap(
+            ConductorJSON.parseDate("2026-12-26T03:00:00.123123+00:00")
+        )
+        fractionalCore.markSeen(id: "c1", lastTurnAt: fractionalDate)
         XCTAssertEqual(fractionalCore.state.unseenCount, 0)
 
         let fractionalSecondTransport = StubTransport(httpResponses: [
@@ -187,6 +208,35 @@ final class CodingChatsCoreTests: XCTestCase {
             store.object(forKey: CodingChatsCore.seenKey) as? [String: String]
         )
         XCTAssertEqual(Set(marks.keys), ["c1"])
+    }
+
+    @MainActor
+    func testLoadReposSortsAndRecordsError() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, Fixtures.trackerReposJSON),
+            jsonResponse(500, "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"),
+            jsonResponse(500, "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"),
+        ])
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: CodingTestPreferenceStore()
+        )
+
+        await core.loadRepos()
+        XCTAssertEqual(core.state.repos.map(\.id), ["repo-a", "repo-z"])
+        XCTAssertNil(core.state.reposError)
+        XCTAssertNil(core.state.error)
+        XCTAssertEqual(
+            transport.requests[0].url?.absoluteString,
+            "https://conductor.example.test/api/tracker/v1/repos"
+        )
+
+        await core.load()
+        XCTAssertEqual(core.state.error, "Server error 500: bad.")
+        await core.loadRepos()
+        XCTAssertTrue(core.state.repos.isEmpty)
+        XCTAssertEqual(core.state.reposError, "Server error 500: bad.")
+        XCTAssertEqual(core.state.error, "Server error 500: bad.")
     }
 
     @MainActor
@@ -280,6 +330,30 @@ final class CodingChatsCoreTests: XCTestCase {
         XCTAssertEqual(
             refusalCore.state.error,
             "Server error 422: harness must be one of claude."
+        )
+
+        let transportFailure = StubTransport(responses: [
+            .failure(URLError(.timedOut)),
+            .success(jsonResponse(200, listJSON([created]))),
+        ])
+        let transportCore = CodingChatsCore(
+            client: try testClient(transport: transportFailure),
+            preferences: CodingTestPreferenceStore()
+        )
+        let transportRefused = await transportCore.create(
+            CodingChatCreate(harness: .claude, repoId: "repo-1")
+        )
+        XCTAssertNil(transportRefused)
+        XCTAssertEqual(transportCore.state.chats.map(\.id), ["c-new"])
+        XCTAssertEqual(
+            transportCore.state.error,
+            "Cannot reach this server. Check the address and your connection."
+        )
+        XCTAssertEqual(transportFailure.requests.count, 2)
+        XCTAssertEqual(transportFailure.requests[1].httpMethod, "GET")
+        XCTAssertEqual(
+            transportFailure.requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats"
         )
     }
 }

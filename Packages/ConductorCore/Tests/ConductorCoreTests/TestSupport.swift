@@ -654,6 +654,27 @@ enum Fixtures {
     ]
     """
 
+    static let trackerReposJSON = """
+    [
+      {
+        "id": "repo-z",
+        "org": "Shadowsong27",
+        "name": "zebra",
+        "default_branch": "main"
+      },
+      {
+        "id": 42,
+        "org": "Shadowsong27",
+        "name": "malformed"
+      },
+      {
+        "id": "repo-a",
+        "org": "Shadowsong27",
+        "name": "alpha"
+      }
+    ]
+    """
+
     static let stopRunResultJSON = """
     {"stopped": true, "issue_identifier": "HARN-1", "attempt_id": "attempt-1", "escalated": false}
     """

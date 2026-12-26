@@ -67,6 +67,11 @@ public struct ConductorAPIClient: Sendable {
         return list.values
     }
 
+    public func repos() async throws -> [RepoRef] {
+        let list: LossyArray<RepoRef> = try await get("/api/tracker/v1/repos")
+        return list.values
+    }
+
     public func projectEpics(projectID: String) async throws -> TrackerItemList {
         let segment = try Self.percentEncodedSegment(projectID)
         return try await get("/api/tracker/v1/projects/\(segment)/items", query: [
@@ -223,7 +228,7 @@ public struct ConductorAPIClient: Sendable {
     }
 
     public func createCodingChat(_ request: CodingChatCreate) async throws -> CodingChatSummary {
-        try await postJSON(path: "/api/v1/coding-chats", body: request)
+        try await postJSON(path: "/api/v1/coding-chats", body: request, timeout: 60)
     }
 
     public func codingChat(id: String) async throws -> CodingChatView {
@@ -409,7 +414,8 @@ public struct ConductorAPIClient: Sendable {
 
     private func postJSON<Body: Encodable, Response: Decodable>(
         path: String,
-        body: Body
+        body: Body,
+        timeout: TimeInterval? = nil
     ) async throws -> Response {
         let encoded: Data
         do {
@@ -418,6 +424,9 @@ public struct ConductorAPIClient: Sendable {
             throw ConductorAPIError.decoding("request body encoding failed")
         }
         var urlRequest = try makeRequest(method: "POST", path: path)
+        if let timeout {
+            urlRequest.timeoutInterval = timeout
+        }
         urlRequest.httpBody = encoded
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return try await perform(urlRequest, as: Response.self)

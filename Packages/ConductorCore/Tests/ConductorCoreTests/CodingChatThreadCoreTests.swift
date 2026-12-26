@@ -847,6 +847,63 @@ final class CodingChatThreadCoreTests: XCTestCase {
         ))
         await resendTask.value
         XCTAssertNil(core.state.pendingText)
+
+        let activeTransport = ControlledTransport()
+        let activeCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: activeTransport)
+        )
+        let activeActivate = Task { @MainActor in await activeCore.activate() }
+        _ = await activeTransport.waitForRequestCount(1)
+        XCTAssertTrue(activeTransport.respondJSON(at: 0, CodingChatTestFixtures.viewJSON()))
+        await activeActivate.value
+
+        let activeSend = Task { @MainActor in await activeCore.send("queued") }
+        _ = await activeTransport.waitForRequestCount(2)
+        activeCore.deactivate()
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 1,
+            status: 202,
+            Fixtures.codingTurnStartedJSON
+        ))
+        await activeSend.value
+        XCTAssertEqual(activeCore.state.pendingText, "queued")
+        XCTAssertFalse(activeCore.state.isSending)
+
+        let activeWake = Task { @MainActor in await activeCore.wake() }
+        _ = await activeTransport.waitForRequestCount(3)
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 2,
+            CodingChatTestFixtures.viewJSON(
+                status: "running",
+                activeTurn: true,
+                messages: []
+            )
+        ))
+        await activeWake.value
+        _ = await activeTransport.waitForRequestCount(4)
+        XCTAssertEqual(activeCore.state.pendingText, "queued")
+
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 3,
+            CodingChatTestFixtures.streamBody([
+                "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+            ])
+        ))
+        _ = await activeTransport.waitForRequestCount(5)
+        XCTAssertTrue(activeTransport.respondJSON(
+            at: 4,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                sessionId: "s1",
+                messages: [CodingChatTestFixtures.userMessage("queued")]
+            )
+        ))
+        await waitUntil {
+            activeCore.state.liveTurn == nil && activeCore.state.pendingText == nil
+        }
+        XCTAssertNil(activeCore.state.pendingText)
+        XCTAssertEqual(activeCore.state.messages.count, 1)
     }
 
     @MainActor

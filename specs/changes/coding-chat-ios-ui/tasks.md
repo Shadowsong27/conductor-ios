@@ -32,7 +32,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 In `Chat/CodingChatsCore.swift`, store `unseenIDs`, make `unseenCount` computed, and
+- [x] 1.1 In `Chat/CodingChatsCore.swift`, store `unseenIDs`, make `unseenCount` computed, and
       replace `markSeen(id:)` with `markSeen(id:lastTurnAt:)`, which never moves a mark back.
       Update the existing tests to the new call (D2)
 <!-- opsx:tdd:1.1:begin -->
@@ -43,7 +43,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: load() where one idle chat has a newer lastTurnAt than its mark and one running chat too → unseenIDs holds only the idle chat's id (extend testFirstLoadMarksChatsAndLaterReplyCountsOnlyIdleChats)
     - TC2: markSeen(id:lastTurnAt:) with (a) a time newer than the listed lastTurnAt, then a load that returns that newer time, (b) a time older than the stored mark → (a) the chat stays seen after the load, (b) the stored mark is unchanged (extend testMarkSeenClearsUnseenAndPersistsForNewCore)
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add `RepoRef` to `Models/TrackerModels.swift`, `ConductorAPIClient.repos()`, and
+- [x] 1.2 Add `RepoRef` to `Models/TrackerModels.swift`, `ConductorAPIClient.repos()`, and
       `CodingChatsCore.loadRepos()` with `repos` sorted by name and `reposError` (D4)
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter ConductorCoreTests
@@ -53,7 +53,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: repos() on a stub body with two rows and one malformed row → GET /api/tracker/v1/repos is requested and the two valid repos are returned (extend the existing client route test)
     - TC2: loadRepos() on (a) an unsorted list, (b) a 500 → (a) repos sorted by name and reposError nil, (b) repos empty and reposError set, error unchanged
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Send the create request with a 60 s timeout. When create fails in transport, reload
+- [x] 1.3 Send the create request with a 60 s timeout. When create fails in transport, reload
       the list and keep the error (D4, R6)
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingChatsCoreTests
@@ -62,7 +62,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Test Cases (behaviours to cover):**
     - TC1: create(_:) where the POST fails in transport and the next list holds the new chat → nil is returned, the chat is listed and error is still set (extend testCreateReturnsAndListsChatAndCloseReloadsClosed)
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 Add `Chat/CodingChatDraft.swift` with the workspace, mode, model, effort and label
+- [x] 1.4 Add `Chat/CodingChatDraft.swift` with the workspace, mode, model, effort and label
       rules. Make `CodingChatThreadCore.defaultEffort` internal and use it (D3)
 <!-- opsx:tdd:1.4:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingChatDraftTests
@@ -74,7 +74,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC3: request with a blank label, a 100-character label, a blank model with an effort set → label nil; label of 80 characters; model and effort both nil
     - TC4: selectHarness after a model and effort were picked → both are empty. Choosing an existing folder → mode is plan. The effort rule itself is covered by testModelSelectionKeepsOrDefaultsEffort
 <!-- opsx:tdd:1.4:end -->
-- [ ] 1.5 In `CodingChatThreadCore.applyView`, keep `pendingText` while the view has an active
+- [x] 1.5 In `CodingChatThreadCore.applyView`, keep `pendingText` while the view has an active
       turn and the message is not stored (D5)
 <!-- opsx:tdd:1.5:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingChatThreadCoreTests
@@ -83,7 +83,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Test Cases (behaviours to cover):**
     - TC1: send returns 202, then wake() loads a view with an active turn and no stored row for the message → pendingText still shows it; the next view with no active turn and the stored row → pendingText is nil (extend testWakeDuringInFlightSendKeepsPendingText)
 <!-- opsx:tdd:1.5:end -->
-- [ ] 1.6 Add `Chat/DictationText.swift` (D6)
+- [x] 1.6 Add `Chat/DictationText.swift` (D6)
 <!-- opsx:tdd:1.6:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter DictationTextTests
   - **Expected Output**: Exit 0
