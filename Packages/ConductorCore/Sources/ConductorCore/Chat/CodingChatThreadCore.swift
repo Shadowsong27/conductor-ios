@@ -209,10 +209,6 @@ public final class CodingChatThreadCore {
             state.error = conductorErrorMessage(for: error)
             state.isLoading = false
             state.hasLoaded = true
-            if state.liveTurn != nil, followTask == nil {
-                state.liveTurn = nil
-                state.chat?.activeTurn = nil
-            }
         }
     }
 
@@ -240,6 +236,7 @@ public final class CodingChatThreadCore {
             readGeneration &+= 1
             state.isLoading = false
             state.hasLoaded = true
+            state.liveTurn = LiveTurn()
             state.isSending = false
             if pendingMessageIsStored(in: state.messages) {
                 state.pendingText = nil
@@ -271,6 +268,10 @@ public final class CodingChatThreadCore {
         } catch is CancellationError {
             return
         } catch {
+            if Self.hasCode(error, "no_turn_in_progress") {
+                await load()
+                return
+            }
             state.error = conductorErrorMessage(for: error)
             return
         }
