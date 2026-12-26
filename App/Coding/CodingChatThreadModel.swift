@@ -11,8 +11,7 @@ final class CodingChatThreadModel: ObservableObject {
     private let core: CodingChatThreadCore
     private let chatId: String
     private var isActive = false
-    private var hasMarked = false
-    private var lastMarkedTurnAt: Date?
+    private var seenMarker = SeenMarker()
 
     init(
         chatId: String,
@@ -98,27 +97,18 @@ final class CodingChatThreadModel: ObservableObject {
     private func apply(_ newState: CodingChatThreadCore.State) {
         state = newState
         markSeenIfNeeded()
-        enforceBuildAllowed(newState)
-    }
-
-    private func enforceBuildAllowed(_ newState: CodingChatThreadCore.State) {
-        guard let chat = newState.chat, !chat.buildAllowed else {
-            return
-        }
-        if newState.turnOptions.mode != .plan {
-            core.selectMode(.plan)
-        }
     }
 
     private func markSeenIfNeeded() {
-        guard isActive, let chat = state.chat else {
+        guard let chat = state.chat,
+              let mark = seenMarker.nextMark(
+                  isActive: isActive,
+                  chatId: chat.id,
+                  lastTurnAt: chat.lastTurnAt
+              )
+        else {
             return
         }
-        let turnAt = chat.lastTurnAt
-        if !hasMarked || turnAt != lastMarkedTurnAt {
-            hasMarked = true
-            lastMarkedTurnAt = turnAt
-            onMarkSeen?(chat.id, turnAt)
-        }
+        onMarkSeen?(mark.id, mark.lastTurnAt)
     }
 }

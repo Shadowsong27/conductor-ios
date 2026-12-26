@@ -25,6 +25,7 @@ private enum CodingChatTestFixtures {
         model: String = "m-claude",
         effort: String = "medium",
         mode: String = "build",
+        buildAllowed: Bool = true,
         sessionId: String? = nil,
         activeTurn: Bool = false,
         messages: [String] = [],
@@ -47,6 +48,7 @@ private enum CodingChatTestFixtures {
             "\"model\": \"\(model)\"",
             "\"effort\": \"\(effort)\"",
             "\"mode\": \"\(mode)\"",
+            "\"build_allowed\": \(buildAllowed ? "true" : "false")",
             "\"cwd\": \"/work/proj\"",
             "\"status\": \"\(status)\"",
             "\"session_id\": \(session)",
@@ -1178,5 +1180,51 @@ final class CodingChatThreadCoreTests: XCTestCase {
         await sendTask.value
         XCTAssertNil(core.state.pendingText)
         XCTAssertFalse(core.state.isSending)
+    }
+
+    @MainActor
+    func testBuildDisallowedChatForcesPlanAndBuildAllowedKeepsChosenMode() async throws {
+        let disallowed = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: StubTransport(responses: [
+                .success(jsonResponse(
+                    200,
+                    CodingChatTestFixtures.viewJSON(mode: "build", buildAllowed: false)
+                )),
+            ]))
+        )
+        await disallowed.activate()
+        XCTAssertEqual(disallowed.state.turnOptions.mode, .plan)
+
+        disallowed.selectMode(.build)
+        XCTAssertEqual(disallowed.state.turnOptions.mode, .plan)
+        disallowed.selectMode(.plan)
+        XCTAssertEqual(disallowed.state.turnOptions.mode, .plan)
+
+        let allowed = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: StubTransport(responses: [
+                .success(jsonResponse(
+                    200,
+                    CodingChatTestFixtures.viewJSON(mode: "build", buildAllowed: true)
+                )),
+                .success(jsonResponse(
+                    200,
+                    CodingChatTestFixtures.viewJSON(mode: "build", buildAllowed: false)
+                )),
+            ]))
+        )
+        await allowed.activate()
+        XCTAssertEqual(allowed.state.turnOptions.mode, .build)
+
+        allowed.selectMode(.plan)
+        XCTAssertEqual(allowed.state.turnOptions.mode, .plan)
+        allowed.selectMode(.build)
+        XCTAssertEqual(allowed.state.turnOptions.mode, .build)
+
+        await allowed.load()
+        XCTAssertEqual(allowed.state.turnOptions.mode, .plan)
+        allowed.selectMode(.build)
+        XCTAssertEqual(allowed.state.turnOptions.mode, .plan)
     }
 }

@@ -166,7 +166,11 @@ public final class CodingChatThreadCore {
     }
 
     public func selectMode(_ mode: CodingMode) {
-        state.turnOptions.mode = mode
+        if mode == .plan || state.chat?.buildAllowed != false {
+            state.turnOptions.mode = mode
+        } else {
+            state.turnOptions.mode = .plan
+        }
     }
 
     nonisolated static func defaultEffort(current: String, offered: [String]) -> String {
@@ -268,10 +272,6 @@ public final class CodingChatThreadCore {
         } catch is CancellationError {
             return
         } catch {
-            if Self.hasCode(error, "no_turn_in_progress") {
-                await load()
-                return
-            }
             state.error = conductorErrorMessage(for: error)
             return
         }
@@ -329,6 +329,9 @@ public final class CodingChatThreadCore {
                 mode: view.summary.mode
             )
             hasSeededTurnOptions = true
+        }
+        if !view.summary.buildAllowed {
+            state.turnOptions.mode = .plan
         }
         state.liveTurn = nil
         if state.pendingText != nil {
