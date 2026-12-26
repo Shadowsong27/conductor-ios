@@ -33,6 +33,10 @@ public struct HTTPLineStream: @unchecked Sendable {
 
 struct UncheckedSendable<Value>: @unchecked Sendable {
     let value: Value
+
+    init(_ value: Value) {
+        self.value = value
+    }
 }
 
 func makeHTTPLineStream(statusCode: Int, headers: [String: String], body: Data) -> HTTPLineStream {
