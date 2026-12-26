@@ -1,0 +1,450 @@
+import Foundation
+
+public struct CodingTurnOptions: Sendable, Equatable {
+    public var model: String
+    public var effort: String
+    public var mode: CodingMode
+
+    public init(model: String = "", effort: String = "", mode: CodingMode = .build) {
+        self.model = model
+        self.effort = effort
+        self.mode = mode
+    }
+}
+
+@MainActor
+public final class CodingChatThreadCore {
+    public struct State: Equatable, Sendable {
+        public var chat: CodingChatSummary?
+        public var messages: [CodingMessage]
+        public var liveTurn: LiveTurn?
+        public var pendingText: String?
+        public var turnOptions: CodingTurnOptions
+        public var options: CodingChatOptions?
+        public var isLoading: Bool
+        public var hasLoaded: Bool
+        public var isSending: Bool
+        public var isStopping: Bool
+        public var error: String?
+        public var openedTerminal: TerminalRecord?
+        public var composerText: String
+
+        public init(
+            chat: CodingChatSummary? = nil,
+            messages: [CodingMessage] = [],
+            liveTurn: LiveTurn? = nil,
+            pendingText: String? = nil,
+            turnOptions: CodingTurnOptions = CodingTurnOptions(),
+            options: CodingChatOptions? = nil,
+            isLoading: Bool = false,
+            hasLoaded: Bool = false,
+            isSending: Bool = false,
+            isStopping: Bool = false,
+            error: String? = nil,
+            openedTerminal: TerminalRecord? = nil,
+            composerText: String = ""
+        ) {
+            self.chat = chat
+            self.messages = messages
+            self.liveTurn = liveTurn
+            self.pendingText = pendingText
+            self.turnOptions = turnOptions
+            self.options = options
+            self.isLoading = isLoading
+            self.hasLoaded = hasLoaded
+            self.isSending = isSending
+            self.isStopping = isStopping
+            self.error = error
+            self.openedTerminal = openedTerminal
+            self.composerText = composerText
+        }
+
+        public var sessionId: String? { chat?.sessionId }
+
+        public var isClosed: Bool {
+            guard let chat else {
+                return false
+            }
+            return chat.status == .closed
+        }
+
+        public var hasTurnRunning: Bool {
+            if let liveTurn {
+                return !liveTurn.isEnded
+            }
+            return chat?.activeTurn != nil
+        }
+
+        public var canSend: Bool {
+            guard let chat, chat.status != .closed else {
+                return false
+            }
+            return !isSending && !hasTurnRunning
+        }
+    }
+
+    public private(set) var state: State {
+        didSet {
+            if state != oldValue {
+                onChange?(state)
+            }
+        }
+    }
+
+    public var onChange: ((State) -> Void)?
+
+    public let chatId: String
+
+    private let client: ConductorAPIClient
+    private let sleep: @MainActor (TimeInterval) async -> Void
+    private let retryDelay: TimeInterval
+
+    private var isActive = false
+    private var hasSeededTurnOptions = false
+    private var readGeneration = 0
+    private var followGeneration = 0
+    private var followTask: Task<Void, Never>?
+
+    private static let maxFailedReloads = 3
+
+    public init(
+        chatId: String,
+        client: ConductorAPIClient,
+        retryDelay: TimeInterval = 2,
+        sleep: @escaping @MainActor (TimeInterval) async -> Void = { seconds in
+            try? await Task<Never, Never>.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        }
+    ) {
+        self.chatId = chatId
+        self.client = client
+        self.retryDelay = retryDelay
+        self.sleep = sleep
+        self.state = State()
+    }
+
+    public var canSend: Bool {
+        state.canSend
+    }
+
+    public func activate() async {
+        isActive = true
+        await load()
+    }
+
+    public func deactivate() {
+        isActive = false
+        stopFollow()
+    }
+
+    public func wake() async {
+        isActive = true
+        await load()
+    }
+
+    public func setComposerText(_ text: String) {
+        state.composerText = text
+    }
+
+    public func clearOpenedTerminal() {
+        state.openedTerminal = nil
+    }
+
+    public func selectModel(_ model: String) {
+        state.turnOptions.model = model
+        let harness = state.chat?.harness ?? CodingHarness.unknown("")
+        let options = state.options?.option(for: harness)
+        let efforts = options?.models.first { $0.model == model }?.efforts ?? []
+        state.turnOptions.effort = Self.defaultEffort(
+            current: state.turnOptions.effort,
+            offered: efforts
+        )
+    }
+
+    public func selectEffort(_ effort: String) {
+        state.turnOptions.effort = effort
+    }
+
+    public func selectMode(_ mode: CodingMode) {
+        state.turnOptions.mode = mode
+    }
+
+    private static func defaultEffort(current: String, offered: [String]) -> String {
+        if offered.contains(current) {
+            return current
+        }
+        if offered.contains("medium") {
+            return "medium"
+        }
+        if let first = offered.first {
+            return first
+        }
+        return ""
+    }
+
+    public func load() async {
+        readGeneration &+= 1
+        let generation = readGeneration
+        state.isLoading = true
+        do {
+            let view = try await client.codingChat(id: chatId)
+            guard generation == readGeneration else {
+                return
+            }
+            applyView(view)
+            if isActive, let streamPath = view.activeTurn?.streamPath, !streamPath.isEmpty {
+                startFollow(streamPath: streamPath)
+            } else {
+                stopFollow()
+            }
+        } catch is CancellationError {
+            guard generation == readGeneration else {
+                return
+            }
+            state.isLoading = false
+        } catch {
+            guard generation == readGeneration else {
+                return
+            }
+            state.error = conductorErrorMessage(for: error)
+            state.isLoading = false
+            state.hasLoaded = true
+        }
+    }
+
+    public func send(_ text: String? = nil) async {
+        guard let chat = state.chat, chat.status != .closed else {
+            return
+        }
+        guard !state.isSending, !state.hasTurnRunning else {
+            return
+        }
+        let outgoing = text ?? state.composerText
+        guard trimmedNonEmpty(outgoing) != nil else {
+            return
+        }
+        state.error = nil
+        state.composerText = ""
+        state.pendingText = outgoing
+        state.isSending = true
+        let request = CodingTurnRequest(
+            message: outgoing,
+            model: trimmedNonEmpty(state.turnOptions.model),
+            effort: trimmedNonEmpty(state.turnOptions.effort),
+            mode: state.turnOptions.mode
+        )
+        do {
+            let started = try await client.startCodingTurn(chatId: chatId, request)
+            readGeneration &+= 1
+            state.isLoading = false
+            state.hasLoaded = true
+            state.isSending = false
+            startFollow(streamPath: started.streamPath)
+        } catch is CancellationError {
+            finishSendFailure(outgoing)
+        } catch {
+            if Self.hasCode(error, "turn_in_progress") {
+                finishSendFailure(outgoing, showError: false)
+                await load()
+            } else {
+                finishSendFailure(outgoing, error: error)
+            }
+        }
+    }
+
+    public func stop() async {
+        guard state.chat != nil, !state.isStopping else {
+            return
+        }
+        state.isStopping = true
+        state.error = nil
+        defer { state.isStopping = false }
+        do {
+            try await client.stopCodingTurn(chatId: chatId)
+        } catch is CancellationError {
+            return
+        } catch {
+            state.error = conductorErrorMessage(for: error)
+            return
+        }
+        await load()
+    }
+
+    public func close() async {
+        state.error = nil
+        do {
+            _ = try await client.closeCodingChat(id: chatId)
+        } catch is CancellationError {
+            return
+        } catch {
+            state.error = conductorErrorMessage(for: error)
+            return
+        }
+        await load()
+    }
+
+    public func openTerminal() async {
+        state.error = nil
+        do {
+            let record = try await client.openCodingChatTerminal(chatId: chatId)
+            state.openedTerminal = record
+        } catch is CancellationError {
+            return
+        } catch {
+            state.error = conductorErrorMessage(for: error)
+        }
+    }
+
+    private func finishSendFailure(
+        _ outgoing: String,
+        error: Error? = nil,
+        showError: Bool = true
+    ) {
+        state.isSending = false
+        state.pendingText = nil
+        if state.composerText.isEmpty {
+            state.composerText = outgoing
+        }
+        if showError, let error {
+            state.error = conductorErrorMessage(for: error)
+        }
+    }
+
+    private func applyView(_ view: CodingChatView) {
+        state.chat = view.summary
+        state.messages = view.messages
+        state.options = view.options
+        if !hasSeededTurnOptions {
+            state.turnOptions = CodingTurnOptions(
+                model: view.summary.model,
+                effort: view.summary.effort,
+                mode: view.summary.mode
+            )
+            hasSeededTurnOptions = true
+        }
+        state.liveTurn = nil
+        if view.activeTurn == nil {
+            state.pendingText = nil
+        }
+        state.error = nil
+        state.isLoading = false
+        state.hasLoaded = true
+    }
+
+    private func stopFollow() {
+        followGeneration &+= 1
+        followTask?.cancel()
+        followTask = nil
+    }
+
+    private func startFollow(streamPath: String) {
+        stopFollow()
+        let generation = followGeneration
+        state.liveTurn = LiveTurn()
+        followTask = Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            await self.runFollow(streamPath: streamPath, generation: generation)
+            if self.followGeneration == generation {
+                self.followTask = nil
+            }
+        }
+    }
+
+    private func isCurrent(_ generation: Int) -> Bool {
+        !Task.isCancelled && followGeneration == generation
+    }
+
+    private func consumeStream(path: String, generation: Int) async throws {
+        let stream = try await client.codingTurnStream(path: path)
+        for try await event in stream {
+            guard isCurrent(generation) else {
+                return
+            }
+            var live = state.liveTurn ?? LiveTurn()
+            live.apply(event)
+            state.liveTurn = live
+        }
+    }
+
+    private func runFollow(streamPath: String, generation: Int) async {
+        var nextPath: String? = streamPath
+        var failedReloads = 0
+        while isCurrent(generation) {
+            var streamFailed = false
+            if let path = nextPath {
+                do {
+                    try await consumeStream(path: path, generation: generation)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard isCurrent(generation) else {
+                        return
+                    }
+                    if !Self.isNotFound(error) {
+                        streamFailed = true
+                    }
+                }
+                guard isCurrent(generation) else {
+                    return
+                }
+                if streamFailed {
+                    await sleep(retryDelay)
+                    guard isCurrent(generation) else {
+                        return
+                    }
+                }
+            }
+            do {
+                let view = try await client.codingChat(id: chatId)
+                guard isCurrent(generation) else {
+                    return
+                }
+                applyView(view)
+                failedReloads = 0
+                if let activePath = view.activeTurn?.streamPath, !activePath.isEmpty {
+                    state.liveTurn = LiveTurn()
+                    nextPath = activePath
+                    continue
+                }
+                return
+            } catch is CancellationError {
+                return
+            } catch {
+                guard isCurrent(generation) else {
+                    return
+                }
+                failedReloads += 1
+                if failedReloads >= Self.maxFailedReloads {
+                    state.error = conductorErrorMessage(for: error)
+                    state.isLoading = false
+                    return
+                }
+                await sleep(retryDelay)
+                guard isCurrent(generation) else {
+                    return
+                }
+                nextPath = nil
+                continue
+            }
+        }
+    }
+
+    private static func hasCode(_ error: Error, _ expected: String) -> Bool {
+        guard let apiError = error as? ConductorAPIError,
+              case .server(_, let code, _) = apiError
+        else {
+            return false
+        }
+        return code == expected
+    }
+
+    private static func isNotFound(_ error: Error) -> Bool {
+        guard let apiError = error as? ConductorAPIError,
+              case .server(let status, _, _) = apiError
+        else {
+            return false
+        }
+        return status == 404
+    }
+}

@@ -1,0 +1,224 @@
+import XCTest
+import ConductorCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+private final class CodingTestPreferenceStore: PreferenceStore {
+    private var values: [String: Any] = [:]
+
+    func integer(forKey key: String) -> Int {
+        values[key] as? Int ?? 0
+    }
+
+    func string(forKey key: String) -> String? {
+        values[key] as? String
+    }
+
+    func object(forKey key: String) -> Any? {
+        values[key]
+    }
+
+    func set(_ value: Any?, forKey key: String) {
+        if let value {
+            values[key] = value
+        } else {
+            values.removeValue(forKey: key)
+        }
+    }
+}
+
+final class CodingChatsCoreTests: XCTestCase {
+    private func summaryJSON(
+        id: String,
+        status: String = "idle",
+        lastTurnAt: String? = nil
+    ) -> String {
+        let last = lastTurnAt.map { "\"\($0)\"" } ?? "null"
+        return """
+        {
+          "id": "\(id)",
+          "label": "\(id)",
+          "harness": "claude",
+          "model": "m-claude",
+          "effort": "medium",
+          "mode": "build",
+          "cwd": "/work/\(id)",
+          "status": "\(status)",
+          "last_turn_at": \(last),
+          "created_at": "2026-12-26T03:00:00+00:00",
+          "active_turn": null
+        }
+        """
+    }
+
+    private func listJSON(_ entries: [String]) -> String {
+        "{\"chats\": [\(entries.joined(separator: ","))]}"
+    }
+
+    private func bodyObject(of request: URLRequest) throws -> [String: Any] {
+        let body = try XCTUnwrap(request.httpBody)
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+    }
+
+    @MainActor
+    func testFirstLoadMarksChatsAndLaterReplyCountsOnlyIdleChats() async throws {
+        let store = CodingTestPreferenceStore()
+        let firstList = listJSON([
+            summaryJSON(id: "c1", status: "idle", lastTurnAt: "2026-12-26T03:00:00+00:00"),
+            summaryJSON(id: "c2", status: "running", lastTurnAt: "2026-12-26T03:00:00+00:00"),
+        ])
+        let secondList = listJSON([
+            summaryJSON(id: "c1", status: "idle", lastTurnAt: "2026-12-26T04:00:00+00:00"),
+            summaryJSON(id: "c2", status: "running", lastTurnAt: "2026-12-26T04:00:00+00:00"),
+        ])
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, firstList),
+            jsonResponse(200, secondList),
+        ])
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: store
+        )
+
+        await core.load()
+        XCTAssertEqual(core.state.unseenCount, 0)
+        let firstMarks = try XCTUnwrap(
+            store.object(forKey: CodingChatsCore.seenKey) as? [String: String]
+        )
+        XCTAssertEqual(Set(firstMarks.keys), ["c1", "c2"])
+
+        await core.load()
+        XCTAssertEqual(core.state.unseenCount, 1)
+        XCTAssertEqual(core.state.chats.count, 2)
+    }
+
+    @MainActor
+    func testMarkSeenClearsUnseenAndPersistsForNewCore() async throws {
+        let store = CodingTestPreferenceStore()
+        let baseline = listJSON([
+            summaryJSON(id: "c1", status: "idle", lastTurnAt: "2026-12-26T03:00:00+00:00")
+        ])
+        let newer = listJSON([
+            summaryJSON(id: "c1", status: "idle", lastTurnAt: "2026-12-26T04:00:00+00:00")
+        ])
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, baseline),
+            jsonResponse(200, newer),
+        ])
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: store
+        )
+        await core.load()
+        await core.load()
+        XCTAssertEqual(core.state.unseenCount, 1)
+
+        core.markSeen(id: "c1")
+        XCTAssertEqual(core.state.unseenCount, 0)
+
+        let secondTransport = StubTransport(httpResponses: [
+            jsonResponse(200, newer)
+        ])
+        let secondCore = CodingChatsCore(
+            client: try testClient(transport: secondTransport),
+            preferences: store
+        )
+        await secondCore.load()
+        XCTAssertEqual(secondCore.state.unseenCount, 0)
+        XCTAssertEqual(secondCore.state.chats.count, 1)
+    }
+
+    @MainActor
+    func testLoadPrunesSeenEntriesForChatsNoLongerListed() async throws {
+        let store = CodingTestPreferenceStore()
+        let both = listJSON([
+            summaryJSON(id: "c1", lastTurnAt: "2026-12-26T03:00:00+00:00"),
+            summaryJSON(id: "c2", lastTurnAt: "2026-12-26T03:00:00+00:00"),
+        ])
+        let onlyFirst = listJSON([
+            summaryJSON(id: "c1", lastTurnAt: "2026-12-26T03:00:00+00:00")
+        ])
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, both),
+            jsonResponse(200, onlyFirst),
+        ])
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: store
+        )
+        await core.load()
+        await core.load()
+
+        let marks = try XCTUnwrap(
+            store.object(forKey: CodingChatsCore.seenKey) as? [String: String]
+        )
+        XCTAssertEqual(Set(marks.keys), ["c1"])
+    }
+
+    @MainActor
+    func testCreateReturnsAndListsChatAndCloseReloadsClosed() async throws {
+        let store = CodingTestPreferenceStore()
+        let created = summaryJSON(id: "c-new", status: "idle")
+        let closed = summaryJSON(id: "c-new", status: "closed")
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, listJSON([])),
+            jsonResponse(201, created),
+            jsonResponse(200, listJSON([created])),
+            jsonResponse(200, closed),
+            jsonResponse(200, listJSON([closed])),
+        ])
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: store
+        )
+        await core.load()
+        XCTAssertTrue(core.state.chats.isEmpty)
+
+        let request = CodingChatCreate(
+            label: "new",
+            harness: .claude,
+            cwd: "/work/new"
+        )
+        let result = await core.create(request)
+        XCTAssertEqual(result?.id, "c-new")
+        XCTAssertEqual(core.state.chats.map(\.id), ["c-new"])
+        XCTAssertEqual(transport.requests[1].httpMethod, "POST")
+        XCTAssertEqual(
+            transport.requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats"
+        )
+        let createBody = try bodyObject(of: transport.requests[1])
+        XCTAssertEqual(createBody["harness"] as? String, "claude")
+        XCTAssertEqual(createBody["cwd"] as? String, "/work/new")
+        XCTAssertEqual(createBody["label"] as? String, "new")
+
+        let closedOK = await core.close(id: "c-new")
+        XCTAssertTrue(closedOK)
+        XCTAssertEqual(core.state.chats.first?.status, .closed)
+        XCTAssertEqual(transport.requests[3].httpMethod, "DELETE")
+        XCTAssertEqual(
+            transport.requests[3].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c-new"
+        )
+
+        let refusalTransport = StubTransport(httpResponses: [
+            jsonResponse(
+                422,
+                "{\"detail\": {\"code\": \"bad_harness\", \"message\": \"harness must be one of claude\"}}"
+            )
+        ])
+        let refusalCore = CodingChatsCore(
+            client: try testClient(transport: refusalTransport),
+            preferences: CodingTestPreferenceStore()
+        )
+        let refused = await refusalCore.create(
+            CodingChatCreate(harness: .claude, cwd: "/work/new")
+        )
+        XCTAssertNil(refused)
+        XCTAssertEqual(
+            refusalCore.state.error,
+            "Server error 422: harness must be one of claude."
+        )
+    }
+}

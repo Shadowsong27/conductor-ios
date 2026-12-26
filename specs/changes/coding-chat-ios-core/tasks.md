@@ -148,7 +148,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Add `Chat/CodingChatThreadCore.swift`: activate/wake load and re-follow, send with
+- [x] 4.1 Add `Chat/CodingChatThreadCore.swift`: activate/wake load and re-follow, send with
       `turnOptions`, single follow task by generation, reload when the stream ends, retry
       after a stream error (injected `sleep`, at most 3 reloads in a row), 404 stream as
       ended, stop, close, `openTerminal`, and model/effort defaulting (D6, R3)
@@ -166,7 +166,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC7: stop, close and openTerminal → stop and close reload the view (close makes it read-only); openTerminal sets openedTerminal to the returned record; a refusal sets the error
     - TC8: deactivate while following, then wake → the old follow ends without changing state and a fresh view load starts a new follow from an empty LiveTurn
 <!-- opsx:tdd:4.1:end -->
-- [ ] 4.2 Add `Chat/CodingChatsCore.swift`: load, create, close, options, and seen marks in one
+- [x] 4.2 Add `Chat/CodingChatsCore.swift`: load, create, close, options, and seen marks in one
       `PreferenceStore` dictionary, pruned on load, with `unseenCount` (D7, R5)
 <!-- opsx:tdd:4.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingChatsCoreTests
