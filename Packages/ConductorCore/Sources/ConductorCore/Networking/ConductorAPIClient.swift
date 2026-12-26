@@ -206,6 +206,134 @@ public struct ConductorAPIClient: Sendable {
         )
     }
 
+    public func codingChats() async throws -> [CodingChatSummary] {
+        let response: CodingChatListResponse = try await get("/api/v1/coding-chats")
+        return response.chats
+    }
+
+    public func codingChatOptions(chatId: String) async throws -> CodingChatOptions? {
+        do {
+            return try await codingChat(id: chatId).options
+        } catch let error as ConductorAPIError {
+            if case .server(let status, _, _) = error, status == 404 {
+                return nil
+            }
+            throw error
+        }
+    }
+
+    public func createCodingChat(_ request: CodingChatCreate) async throws -> CodingChatSummary {
+        try await postJSON(path: "/api/v1/coding-chats", body: request)
+    }
+
+    public func codingChat(id: String) async throws -> CodingChatView {
+        let segment = try Self.percentEncodedSegment(id)
+        return try await get("/api/v1/coding-chats/\(segment)")
+    }
+
+    public func startCodingTurn(
+        chatId: String,
+        _ request: CodingTurnRequest
+    ) async throws -> CodingTurnStarted {
+        let segment = try Self.percentEncodedSegment(chatId)
+        return try await postJSON(
+            path: "/api/v1/coding-chats/\(segment)/turns",
+            body: request
+        )
+    }
+
+    public func codingTurnStream(path: String) async throws -> AsyncThrowingStream<CodingTurnEvent, any Error> {
+        guard path.hasPrefix("/api/v1/coding-chats/") else {
+            throw ConductorAPIError.unexpectedResponse(status: 0)
+        }
+        let request = try makeRequest(method: "GET", path: path)
+        let lineStream: HTTPLineStream
+        do {
+            lineStream = try await transport.lines(request)
+        } catch {
+            throw Self.streamError(from: error)
+        }
+        if !(200..<300).contains(lineStream.statusCode) {
+            var body = ""
+            do {
+                for try await line in lineStream.lines {
+                    if !body.isEmpty {
+                        body.append("\n")
+                    }
+                    body.append(line)
+                }
+            } catch {
+                throw Self.streamError(from: error)
+            }
+            try verifyStatus(
+                HTTPResponse(
+                    statusCode: lineStream.statusCode,
+                    headers: lineStream.headers,
+                    body: Data(body.utf8)
+                )
+            )
+            throw ConductorAPIError.unexpectedResponse(status: lineStream.statusCode)
+        }
+        let source = UncheckedSendable(lineStream.lines)
+        return AsyncThrowingStream<CodingTurnEvent, any Error> { continuation in
+            let task = Task {
+                do {
+                    for try await line in source.value {
+                        if Task.isCancelled {
+                            break
+                        }
+                        continuation.yield(CodingTurnEvent.decode(line: line))
+                    }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish(throwing: CancellationError())
+                } catch {
+                    continuation.finish(throwing: Self.streamError(from: error))
+                }
+            }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
+        }
+    }
+
+    public func stopCodingTurn(chatId: String) async throws {
+        let segment = try Self.percentEncodedSegment(chatId)
+        do {
+            _ = try await post(
+                "/api/v1/coding-chats/\(segment)/stop",
+                body: nil,
+                as: CodingStopResponse.self
+            )
+        } catch let error as ConductorAPIError {
+            if case .server(let status, let code, _) = error,
+               status == 409,
+               code == "no_turn_in_progress"
+            {
+                return
+            }
+            throw error
+        }
+    }
+
+    public func openCodingChatTerminal(chatId: String) async throws -> TerminalRecord {
+        let segment = try Self.percentEncodedSegment(chatId)
+        return try await post(
+            "/api/v1/coding-chats/\(segment)/open-terminal",
+            body: nil,
+            as: TerminalRecord.self
+        )
+    }
+
+    public func closeCodingChat(id: String) async throws -> CodingChatSummary {
+        let segment = try Self.percentEncodedSegment(id)
+        let request = try makeRequest(
+            method: "DELETE",
+            path: "/api/v1/coding-chats/\(segment)"
+        )
+        return try await perform(request, as: CodingChatSummary.self)
+    }
+
     public func stopTerminal(id: String) async throws -> Bool {
         let segment = try Self.percentEncodedSegment(id)
         let urlRequest = try makeRequest(method: "DELETE", path: "/api/v1/terminals/\(segment)")
@@ -355,6 +483,22 @@ public struct ConductorAPIClient: Sendable {
         } catch {
             throw ConductorAPIError.decoding(Self.describeDecodingFailure(error))
         }
+    }
+
+    private static func streamError(from error: Error) -> any Error {
+        if error is CancellationError {
+            return CancellationError()
+        }
+        if let urlError = error as? URLError {
+            if urlError.code == .cancelled {
+                return CancellationError()
+            }
+            return ConductorAPIError.transport(urlError.code)
+        }
+        if error is ConductorAPIError {
+            return error
+        }
+        return ConductorAPIError.transport(.unknown)
     }
 
     private func sendTransport(
@@ -532,6 +676,37 @@ private struct SendMessageRequest: Encodable, Sendable {
 
 private struct DiscardResponse: Decodable, Sendable {
     init(from decoder: Decoder) throws {}
+}
+
+private struct CodingChatListResponse: Decodable, Sendable {
+    let chats: [CodingChatSummary]
+
+    enum CodingKeys: String, CodingKey {
+        case chats
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let wrappers = lenientDecode(
+            [FailableDecodable<CodingChatSummary>].self,
+            from: container,
+            forKey: .chats
+        ) ?? []
+        chats = wrappers.compactMap(\.value)
+    }
+}
+
+private struct CodingStopResponse: Decodable, Sendable {
+    let stopped: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case stopped
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        stopped = container.lenientBool(forKey: .stopped)
+    }
 }
 
 private struct DecisionChatResponse: Decodable, Sendable {

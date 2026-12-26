@@ -648,4 +648,256 @@ final class ConductorAPIClientTests: XCTestCase {
             // expected
         }
     }
+
+    func testDefaultLinesSplitsBodyAndKeepsStatus() async throws {
+        let transport = StubTransport(httpResponses: [
+            HTTPResponse(statusCode: 201, body: Data("a\n\nb\n".utf8))
+        ])
+        let request = try XCTUnwrap(
+            URLRequest(url: URL(string: "https://conductor.example.test/stream"))
+        )
+
+        let stream = try await transport.lines(request)
+        var lines: [String] = []
+        for try await line in stream.lines {
+            lines.append(line)
+        }
+
+        XCTAssertEqual(stream.statusCode, 201)
+        XCTAssertEqual(lines, ["a", "b"])
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testCodingChatClientMethodsSendMergedRoutesAndDecodeAnswers() async throws {
+        let closedJSON = Fixtures.codingChatSummaryJSON.replacingOccurrences(
+            of: "\"status\": \"idle\"",
+            with: "\"status\": \"closed\""
+        )
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, Fixtures.codingChatListJSON),
+            jsonResponse(201, Fixtures.codingChatSummaryJSON),
+            jsonResponse(200, Fixtures.codingChatViewJSON),
+            jsonResponse(200, Fixtures.codingChatViewJSON),
+            jsonResponse(202, Fixtures.codingTurnStartedJSON),
+            jsonResponse(200, "{\"stopped\": true}"),
+            jsonResponse(201, Fixtures.terminalRecordJSON),
+            jsonResponse(200, closedJSON),
+        ])
+        let client = try makeClient(transport: transport)
+        let chatID = "a/b c"
+
+        let chats = try await client.codingChats()
+        XCTAssertEqual(chats.count, 1)
+        XCTAssertEqual(chats.first?.id, "11111111-1111-1111-1111-111111111111")
+
+        let createBody = CodingChatCreate(
+            label: "proj",
+            harness: .claude,
+            model: "m-claude",
+            effort: "medium",
+            mode: .build,
+            repoId: "repo-1",
+            cwd: "/work/proj",
+            worktree: true
+        )
+        let created = try await client.createCodingChat(createBody)
+        XCTAssertEqual(created.label, "proj")
+        XCTAssertEqual(created.harness, .claude)
+
+        let view = try await client.codingChat(id: chatID)
+        XCTAssertEqual(view.id, "11111111-1111-1111-1111-111111111111")
+        XCTAssertEqual(view.messages.count, 2)
+
+        let options = try await client.codingChatOptions(chatId: chatID)
+        XCTAssertEqual(options?.harnesses.count, 3)
+        XCTAssertEqual(options?.harnesses.first?.harness, .claude)
+
+        let turnRequest = CodingTurnRequest(
+            message: "fix it",
+            model: "m-claude-high",
+            effort: "high",
+            mode: .plan
+        )
+        let started = try await client.startCodingTurn(chatId: chatID, turnRequest)
+        XCTAssertEqual(started.turnId, "turn-1")
+        XCTAssertEqual(
+            started.streamPath,
+            "/api/v1/coding-chats/11111111-1111-1111-1111-111111111111/chat-turns/chats/11111111-1111-1111-1111-111111111111/turns/turn-1/stream"
+        )
+
+        try await client.stopCodingTurn(chatId: chatID)
+
+        let terminal = try await client.openCodingChatTerminal(chatId: chatID)
+        XCTAssertEqual(terminal.id, "a1b2c3d4")
+        XCTAssertEqual(terminal.preset, .claude)
+
+        let closed = try await client.closeCodingChat(id: chatID)
+        XCTAssertEqual(closed.status, .closed)
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.count, 8)
+        let expected: [(String, String)] = [
+            ("GET", "/api/v1/coding-chats"),
+            ("POST", "/api/v1/coding-chats"),
+            ("GET", "/api/v1/coding-chats/a%2Fb%20c"),
+            ("GET", "/api/v1/coding-chats/a%2Fb%20c"),
+            ("POST", "/api/v1/coding-chats/a%2Fb%20c/turns"),
+            ("POST", "/api/v1/coding-chats/a%2Fb%20c/stop"),
+            ("POST", "/api/v1/coding-chats/a%2Fb%20c/open-terminal"),
+            ("DELETE", "/api/v1/coding-chats/a%2Fb%20c"),
+        ]
+        for (index, pair) in expected.enumerated() {
+            XCTAssertEqual(requests[index].httpMethod, pair.0, "request \(index)")
+            XCTAssertEqual(
+                requests[index].url?.absoluteString,
+                "https://conductor.example.test\(pair.1)",
+                "request \(index)"
+            )
+            XCTAssertEqual(
+                requests[index].value(forHTTPHeaderField: "Authorization"),
+                "Bearer test-token-123"
+            )
+        }
+
+        let createObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: try XCTUnwrap(requests[1].httpBody)
+            ) as? [String: Any]
+        )
+        XCTAssertEqual(
+            Set(createObject.keys),
+            ["label", "harness", "model", "effort", "mode", "repo_id", "cwd", "worktree"]
+        )
+        XCTAssertEqual(createObject["harness"] as? String, "claude")
+        XCTAssertEqual(createObject["repo_id"] as? String, "repo-1")
+        XCTAssertEqual(createObject["mode"] as? String, "build")
+        XCTAssertEqual(createObject["worktree"] as? Bool, true)
+
+        let turnObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: try XCTUnwrap(requests[4].httpBody)
+            ) as? [String: Any]
+        )
+        XCTAssertEqual(turnObject["message"] as? String, "fix it")
+        XCTAssertEqual(turnObject["model"] as? String, "m-claude-high")
+        XCTAssertEqual(turnObject["effort"] as? String, "high")
+        XCTAssertEqual(turnObject["mode"] as? String, "plan")
+    }
+
+    func testCodingTurnStreamRefusesPathsOutsideCodingChats() async throws {
+        let transport = StubTransport(httpResponses: [])
+        let client = try makeClient(transport: transport)
+        let paths = [
+            "/api/v1/conductor/chats",
+            "https://conductor.example.test/api/v1/coding-chats/c1/stream",
+            "//conductor.example.test/api/v1/coding-chats/c1/stream",
+            "api/v1/coding-chats/c1/stream",
+        ]
+        for path in paths {
+            do {
+                _ = try await client.codingTurnStream(path: path)
+                XCTFail("expected refusal for \(path)")
+            } catch let error as ConductorAPIError {
+                guard case .unexpectedResponse = error else {
+                    XCTFail("expected unexpectedResponse for \(path), got \(error)")
+                    continue
+                }
+            }
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testCodingTurnStreamDecodesNDJSONEventsInOrder() async throws {
+        let body = """
+        {"type":"meta","model":"m-claude"}
+        {"type":"text","text":"hello"}
+        {"type":"tool","id":"t1","name":"Read","path":"a.swift"}
+        {"type":"tool_result","id":"t1","isError":false}
+        {"type":"done","sessionId":"s1","result":"","isError":false}
+        """
+        let transport = StubTransport(httpResponses: [
+            HTTPResponse(statusCode: 200, body: Data((body + "\n").utf8))
+        ])
+        let client = try makeClient(transport: transport)
+        let path = "/api/v1/coding-chats/c1/chat-turns/chats/c1/turns/t1/stream"
+
+        let stream = try await client.codingTurnStream(path: path)
+        var events: [CodingTurnEvent] = []
+        for try await event in stream {
+            events.append(event)
+        }
+
+        XCTAssertEqual(events, [
+            .meta(model: "m-claude"),
+            .text("hello"),
+            .tool(id: "t1", name: "Read", path: "a.swift"),
+            .toolResult(id: "t1", isError: false),
+            .done(sessionId: "s1", isError: false, result: ""),
+        ])
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(
+            request.url?.absoluteString,
+            "https://conductor.example.test\(path)"
+        )
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-token-123")
+    }
+
+    func testStopCodingTurnTreatsNoTurnInProgressAsSuccess() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(
+                409,
+                "{\"detail\": {\"code\": \"no_turn_in_progress\", \"reason\": \"no coding chat turn is running\"}}"
+            ),
+            jsonResponse(
+                500,
+                "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+            ),
+        ])
+        let client = try makeClient(transport: transport)
+
+        try await client.stopCodingTurn(chatId: "c1")
+        do {
+            try await client.stopCodingTurn(chatId: "c1")
+            XCTFail("expected server error")
+        } catch let error as ConductorAPIError {
+            XCTAssertEqual(error, .server(status: 500, code: "boom", message: "bad"))
+        }
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(
+            transport.requests[0].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1/stop"
+        )
+        XCTAssertEqual(transport.requests[0].httpMethod, "POST")
+    }
+
+    func testCodingChatOptionsReturnsNilOn404AndOptionsOn200() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(
+                404,
+                "{\"detail\": {\"code\": \"coding_chat_not_found\", \"reason\": \"no coding chat missing\"}}"
+            ),
+            jsonResponse(200, Fixtures.codingChatViewJSON),
+        ])
+        let client = try makeClient(transport: transport)
+
+        let missing = try await client.codingChatOptions(chatId: "missing")
+        XCTAssertNil(missing)
+
+        let options = try await client.codingChatOptions(chatId: "chat-1")
+        XCTAssertEqual(
+            options?.harnesses.map(\.harness),
+            [CodingHarness.claude, CodingHarness.agy, CodingHarness.codex]
+        )
+        XCTAssertEqual(options?.option(for: .agy)?.models.map(\.model), ["m-agy"])
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(
+            transport.requests[0].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/missing"
+        )
+        XCTAssertEqual(
+            transport.requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/chat-1"
+        )
+    }
 }

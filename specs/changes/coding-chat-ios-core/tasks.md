@@ -76,7 +76,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `HTTPLineStream` and `HTTPTransport.lines(_:)` in `Networking/HTTPTransport.swift`.
+- [x] 2.1 Add `HTTPLineStream` and `HTTPTransport.lines(_:)` in `Networking/HTTPTransport.swift`.
       The protocol default buffers through `send` and splits lines. `URLSessionTransport`
       uses `bytes(for:)` on a second session with a 300 s idle timeout, and cancels the bytes
       task when the consumer is cancelled (D3, R2, R4)
@@ -88,7 +88,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Test Cases (behaviours to cover):**
     - TC1: lines(_:) on a stub transport whose body is "a\n\nb\n" → the stream yields "a" then "b" and finishes, with the stub's status code
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Add the D4 client methods in `Networking/ConductorAPIClient.swift`.
+- [x] 2.2 Add the D4 client methods in `Networking/ConductorAPIClient.swift`.
       `codingTurnStream(path:)` refuses a path outside `/api/v1/coding-chats/`.
       `stopCodingTurn` treats 409 `no_turn_in_progress` as success. `codingChatOptions`
       answers `nil` on 404 (D4)
