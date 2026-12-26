@@ -849,6 +849,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertNil(core.state.pendingText)
     }
 
+    @MainActor
     func testPendingMessageMatchesStoredRowIgnoringSurroundingWhitespace() async throws {
         let transport = ControlledTransport()
         let core = CodingChatThreadCore(
