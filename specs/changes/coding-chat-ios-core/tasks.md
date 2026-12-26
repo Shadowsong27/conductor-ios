@@ -189,7 +189,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 Run `swift test --package-path Packages/ConductorCore` and the CI simulator build
+- [x] 5.1 Run `swift test --package-path Packages/ConductorCore` and the CI simulator build
       (`xcodegen generate && xcodebuild build -project ConductorMobile.xcodeproj -scheme
       ConductorMobile -destination 'generic/platform=iOS Simulator'
       -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO`) on a macOS host or in PR CI.
