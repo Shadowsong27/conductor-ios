@@ -157,6 +157,34 @@ final class CodingChatsCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testLoadOptionsRetriesAfterFailureAndMissingChat() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(500, "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"),
+            jsonResponse(
+                404,
+                "{\"detail\": {\"code\": \"coding_chat_not_found\", \"reason\": \"missing\"}}"
+            ),
+            jsonResponse(200, Fixtures.codingChatViewJSON),
+        ])
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: CodingTestPreferenceStore()
+        )
+
+        await core.loadOptions(chatId: "c1")
+        XCTAssertNil(core.state.options)
+        await core.loadOptions(chatId: "c1")
+        XCTAssertNil(core.state.options)
+        await core.loadOptions(chatId: "c1")
+        XCTAssertEqual(core.state.options?.harnesses.count, 3)
+        XCTAssertEqual(transport.requests.count, 3)
+        XCTAssertEqual(
+            transport.requests[0].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1"
+        )
+    }
+
+    @MainActor
     func testCreateReturnsAndListsChatAndCloseReloadsClosed() async throws {
         let store = CodingTestPreferenceStore()
         let created = summaryJSON(id: "c-new", status: "idle")

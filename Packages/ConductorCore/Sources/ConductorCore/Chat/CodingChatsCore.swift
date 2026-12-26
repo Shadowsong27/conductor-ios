@@ -100,11 +100,16 @@ public final class CodingChatsCore {
         }
         hasRequestedOptions = true
         do {
-            state.options = try await client.codingChatOptions(chatId: chatId)
+            let options = try await client.codingChatOptions(chatId: chatId)
+            state.options = options
+            if options == nil {
+                hasRequestedOptions = false
+            }
         } catch is CancellationError {
             hasRequestedOptions = false
         } catch {
             // Options are optional; the chat's own stored pick remains usable.
+            hasRequestedOptions = false
         }
     }
 
