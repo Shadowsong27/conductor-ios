@@ -18,7 +18,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 
 | Repo | Path | Branch | Role |
 |------|------|--------|------|
-| `conductor-ios` | `the prepared workspace` | `the branch the build run prepares` | Code changes — App/ screens, small ConductorCore additions, project.yml and README |
+| `conductor-ios` | `the prepared workspace` | `feat/harn-4739-coding-chat-ui (existing, open PR #7)` | Code changes — phases 1-3 and 4.1 are built there; the repair adds commits on its head |
 | `agentic-conductor` | `read-only sibling checkout` | `main` | Not involved — source of the merged coding-chat and repos routes, read only |
 <!-- opsx:repos-table:end -->
 
@@ -193,30 +193,70 @@ The `testing` context has the full rules. It wins over any other test instructio
 
 <!-- opsx:phase-summary:4:begin -->
 **Goal**: Document the tab and prove the build and the look.
-**Input**: Phases 1-3
-**Output**: README, green CI and UI evidence
-**Validation**: CI macos job green; PR body has ## UI evidence
+**Input**: Phases 1-3 and 5
+**Output**: README, green CI, a fresh review and UI evidence on the updated head of PR #7
+**Validation**: CI macos job and conductor-review green at the PR head; PR body has ## UI evidence
 <!-- opsx:phase-summary:4:end -->
 
 
 - [x] 4.1 Update `README.md`: five tabs, a "Code tab" section (list, new chat, Plan and Build,
       tool cards, dictation, Open in Terminal, badge), and the microphone and speech permissions
-- [ ] 4.2 Push and read the `macos-15` CI job: `swift test`, the simulator build and the sideload
-      build. Fix until green. Quote the results in the PR body (R1)
+- [ ] 4.2 After phase 5, push to the branch of PR #7 and read the `macos-15` CI
+      job: `swift test`, the simulator build and the sideload build. Fix until green. Quote the results in the PR body (R1)
 <!-- opsx:tdd:4.2:begin -->
   - **Input**: gh pr checks <pr> and gh run view <run> --log-failed
   - **Expected Output**: The macos job passes: swift test, simulator build, sideload build
   - **Validation**: Job conclusion is success at the PR head; results are quoted in the PR body
 <!-- opsx:tdd:4.2:end -->
-- [ ] 4.3 Compare every changed screen with D9 to D12 and the Visual Delta, state by state,
+- [ ] 4.3 After phase 5, on the updated head of PR #7: compare every changed
+      screen with D9 to D12 and the Visual Delta, state by state,
       `ChatThreadView` included. Fix each mismatch. Write `## UI evidence` in the PR body: the
       repo has no render recipe, the comparison table, any kept difference, and that the mic was
-      not run on a device (R2, R3)
+      not run on a device. Include the tool card against the D14 table and the thread after a
+      failed wake against the D13 table (R2, R3, R8)
 <!-- opsx:tdd:4.3:begin -->
   - **Input**: Each changed view read against design D9-D12 and the Visual Delta
   - **Expected Output**: A table: screen, state, match or kept difference with its reason
   - **Validation**: PR body has ## UI evidence with the table, the missing render recipe and the mic not run on a device
 <!-- opsx:tdd:4.3:end -->
+
+## 5. Repair of the two review findings on PR #7
+
+<!-- opsx:phase-summary:5:begin -->
+**Goal**: Close both Medium findings with the smallest change.
+**Input**: PR #7 at f9445bc
+**Output**: D13 and D14 with unit tests, as new commits on the same branch
+**Validation**: swift test --package-path Packages/ConductorCore
+<!-- opsx:phase-summary:5:end -->
+
+
+- [ ] 5.1 On `feat/harn-4739-coding-chat-ui`, in `Chat/CodingChatThreadCore.swift`: a failed
+      `load()` keeps the last known turn; a 202 marks the turn running, active or not; `stop()`
+      reloads on 409 `no_turn_in_progress` (D13)
+<!-- opsx:tdd:5.1:begin -->
+  - **Input**: swift test --package-path Packages/ConductorCore --filter CodingChatThreadCoreTests
+  - **Expected Output**: Exit 0
+  - **Validation**: Zero failed tests; TC1, TC3 and TC4 fail on f9445bc
+  - **Note**: testWakeDuringInFlightSendKeepsPendingText sends again right after an inactive 202. That send is now blocked. Add a wake() with an idle view before the second send, and move the later request indexes.
+  - **Note**: No view change is needed. Stop, Send and Open in Terminal already read hasTurnRunning and canSend.
+  - **Test Cases (behaviours to cover):**
+    - TC1: send("hello") returns 202, then deactivate(), then wake() with a 500 → hasTurnRunning true, canSend false, pendingText "hello", error set, and a send("next") makes no request (rewrite testWakeReloadFailureClearsStaleLiveTurnAndRestoresSend, which asserts the opposite, and rename it)
+    - TC2: from the TC1 state, a second wake() whose view (a) has an active turn and no stored row, (b) is idle with the stored rows → (a) the stream is requested again, liveTurn is empty and running, pendingText is kept, canSend false, (b) liveTurn and pendingText nil, error nil, canSend true (same test, one core per case)
+    - TC3: a stream that sent text and done, then deactivate() with the reload in flight, then wake() with a 500, then wake() with an idle view → after the 500 the reply is still in liveTurn, hasTurnRunning false and canSend false; after the idle view liveTurn nil and canSend true (extend testSendWaitsForReloadOfEndedTurn)
+    - TC4: send() with deactivate() before its 202 arrives, then wake() with a 500 → hasTurnRunning true and canSend false after the 202 and after the 500 (extend the send half of testDeactivateCancelsFollowAndWakeRefollowsFromEmptyLiveTurn)
+    - TC5: stop() during a running turn answered 409 no_turn_in_progress, then an idle view → error nil, hasTurnRunning false, canSend true (extend testStopCloseAndOpenTerminalReloadAndSetTerminal)
+<!-- opsx:tdd:5.1:end -->
+- [ ] 5.2 Add `Chat/ToolCardRowWidths.swift` and use it from a private `Layout` in
+      `App/Coding/ToolCallCard.swift`, in place of the `HStack` and `ViewThatFits` (D14)
+<!-- opsx:tdd:5.2:begin -->
+  - **Input**: swift test --package-path Packages/ConductorCore --filter ToolCardRowWidthsTests, then the CI macos simulator build
+  - **Expected Output**: Exit 0 and BUILD SUCCEEDED
+  - **Validation**: Zero failed tests; ViewThatFits is gone from ToolCallCard; the expanded details are unchanged in the diff
+  - **Note**: Mark and chevron keep their ideal size. Only the name and the summary shrink.
+  - **Test Cases (behaviours to cover):**
+    - TC1: the width function on each row of the D14 table (short and very long names, wide and narrow rows, long, short and empty summaries) → the name and summary widths in that row (one new table-driven test)
+    - TC2: the width function with 0 available → both widths are 0, never negative (a row of the same table)
+<!-- opsx:tdd:5.2:end -->
 
 <!-- opsx:metadata:begin -->
 ---
@@ -229,8 +269,8 @@ The `testing` context has the full rules. It wins over any other test instructio
 - TDD Workflow Header
 - Repositories & Branches table
 - Phase summaries (Goal/Input/Output/Validation)
-- Task-level TDD criteria on 18 task(s)
-- 11 test case(s) across complex tasks
+- Task-level TDD criteria on 20 task(s)
+- 18 test case(s) across complex tasks
 - 0 task(s) flagged [MANUAL] (blocking pause)
 - 0 task(s) flagged [MANUAL-DEFER] (non-blocking)
 - 0 task(s) flagged [OPS]

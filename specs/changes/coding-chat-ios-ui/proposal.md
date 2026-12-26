@@ -20,6 +20,14 @@ raw terminal to run a coding turn from the phone.
 - One core fix: the operator's message stays visible when the app wakes during a turn.
 - Three shared chat primitives, taken out of `ChatThreadView` with no visual change.
 
+**Repair (re-plan of 2026-12-26).** The screens are built and sit in open PR #7 on branch
+`feat/harn-4739-coding-chat-ui`. Review left two Medium findings. This plan adds only their
+repair, on the same branch and PR:
+
+- A failed reload after the app returns no longer hides a turn that may still run. Stop stays.
+  Send and Open in Terminal stay blocked until a reload succeeds.
+- A long tool name no longer pushes the path or summary off the one-line tool card.
+
 ## Impact
 
 - Code: `App/` (new `App/Coding/`, plus `App/Chat/`, `AppSession`, `RootTabView`),
@@ -27,4 +35,4 @@ raw terminal to run a coding turn from the phone.
 - API consumed, all merged: `/api/v1/coding-chats` and sub-routes, `GET /api/tracker/v1/repos`.
 - iOS asks for microphone and speech permission on the first tap of the mic button only.
 - No server change. Terminals and the Conductor chat behave as before.
-- Size: about 25 files and 1,800 lines, in one pull request.
+- Size: about 25 files and 2,500 lines, in one pull request. The repair touches 5 of them.

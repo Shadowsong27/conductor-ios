@@ -37,6 +37,22 @@ Core paths below are relative to `Packages/ConductorCore/Sources/ConductorCore/`
 - `applyView` clears `pendingText` on any load after the send returns
   (`Chat/CodingChatThreadCore.swift`).
 
+## Re-plan of 2026-12-26
+
+Phases 1 to 3 and task 4.1 are built in open PR #7 (`feat/harn-4739-coding-chat-ui @ f9445bc`).
+CI is green there. `conductor-review` is red with two Medium findings, and the coder round cap
+is used up. The gate answer was: replan, keep the branch and the PR, repair both findings.
+`origin/main` is still `3747fae`. D1 to D12 stand.
+
+| Reason in the `replan-verdict:` note | Answer |
+|---|---|
+| (1) A failed wake after `deactivate()` drops the running turn | D13, task 5.1 |
+| (2) The collapsed tool name is not capped at 180 pt | D14, task 5.2 |
+| Tasks 4.2 and 4.3 are open | They run after phase 5, on the new head |
+
+The repair starts from the head of `feat/harn-4739-coding-chat-ui`, not from `main`. There is no
+second PR.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -208,6 +224,7 @@ turn's part count and text length, without animation for text growth.
   - compact: one centred caption, "Context compacted".
 - **Tool card.** One line, `Theme.card`, border, 6 pt radius, 44 pt touch height: status mark,
   name (monospaced caption), then `path` or `inputSummary` cut in the middle, and a chevron.
+  D14 sets the widths.
   - Mark: a small spinner when `!isFinished`; else a red `xmark.circle` when `isError`; else a
     muted `checkmark`. The order matters (see Context). VoiceOver reads the state.
   - A tap expands it to the full name, path, summary and result size, selectable.
@@ -223,6 +240,75 @@ turn's part count and text length, without animation for text growth.
   send button's place. Drafting is still possible.
 - **Closed chat**: "This chat is closed." replaces the bar and composer.
 - **Failed first load**: the error line and "Try again".
+
+### D13 [planner-decided, H3] Only a successful read or the stream ends a turn
+Repairs finding 1, so that D7 and D12 hold after a failed wake. Line numbers are at `f9445bc`.
+
+`deactivate()` stops the observer. It says nothing about the turn. Yet the failed-read path of
+`CodingChatThreadCore.load()` (`:212-215`) then clears `liveTurn` and `chat.activeTurn`.
+
+1. **Failed read.** Delete that block. A failed `load()` changes only `error`, `isLoading` and
+   `hasLoaded`. `hasTurnRunning` and `canSend` need no change, and neither do the views: they
+   already show Stop, block Send and block Open in Terminal from those two values.
+2. **Turn accepted while inactive.** `send()` starts the follow only when active (`:239-249`).
+   A 202 that arrives after `deactivate()` leaves no trace of the turn, so a failed wake shows
+   Send again. After a 202, set `liveTurn = LiveTurn()` before `isSending` becomes false, active
+   or not. The follow, when it starts, resets it as today.
+3. **Stop on a turn that has finished.** Stop now stays visible on a last-known turn. The server
+   answers 409 `no_turn_in_progress` when none runs (`agentic-conductor
+   src/conductor/server/coding_chats.py:357-367 @ b36c9eb9c`). `stop()` treats that code as "ask
+   again": it shows no error and calls `load()`. Other stop errors behave as today.
+
+| Last known state | After a failed wake | After the next good read |
+|---|---|---|
+| turn running | Stop shown; Send and Terminal blocked; pending message kept | active: follows it again; finished: stored rows, Send back |
+| `done` received, reload missing | reply kept, Send blocked, no Stop, Terminal allowed | stored rows, Send back |
+
+Recovery is the existing "Try again" line, or the next wake. The first fix round cleared the
+state because Send could stay blocked for ever. "Try again" now covers that.
+
+In the second row Terminal is allowed because the server's own `done` event says the turn ended.
+Send waits for the reload, as `testSendWaitsForReloadOfEndedTurn` already requires.
+
+Rejected: a separate "unknown" turn state (each view would need a third branch for the same
+result), an automatic retry timer after a failed wake (more requests, and "Try again" exists),
+and clearing only for Send (the reviewer's option; the gate answer blocks Send too).
+
+### D14 [planner-decided, board waived] Widths of the collapsed tool row
+Repairs finding 2. Three rounds of `fixedSize`, `frame(maxWidth:)`, `layoutPriority` and
+`ViewThatFits` each fixed one case and broke another. The `App/` target has no tests, so the
+arithmetic moves to `ConductorCore`, as D3 does for the new-chat rules.
+
+- New `Chat/ToolCardRowWidths.swift`, pure, with no SwiftUI import. Input: the ideal width of the
+  name, the ideal width of the summary, and the width available to both. Output:
+  - `name = max(0, min(nameIdeal, 180, available - min(summaryIdeal, 72)))`
+  - `summary = max(0, available - name)`
+- 72 pt is the room kept for a summary, about ten characters. A shorter summary keeps only its
+  own width. An empty one keeps none.
+- `ToolCallCard.collapsedRow` replaces its `HStack` and `ViewThatFits` with a small private
+  `Layout` (iOS 16+; the target is 17). It has four subviews: mark, name, summary, chevron.
+  - `available` is the row width less the mark, the chevron and three 8 pt gaps. Mark and
+    chevron always get their ideal size.
+  - Ideal widths come from `sizeThatFits(.unspecified)`. Name and summary are placed with the
+    computed widths as their proposal, leading, centred vertically.
+  - The summary `Text` is always present, also when empty, so there are always four subviews.
+  - With a nil or infinite proposed width, the row uses the sum of the ideal widths and gaps.
+- Both texts keep `lineLimit(1)` and middle truncation. Font, colours, padding, the 44 pt height
+  and the expanded details stay as they are. The expanded card still shows the full name.
+
+| Name / summary ideal | Available | Name | Summary |
+|---|---|---|---|
+| short 40 / 400 | wide 320 | 40 | 280 |
+| short 40 / 400 | narrow 222 | 40 | 182 |
+| long 600 / 400 | wide 320 | 180 | 140 |
+| long 600 / 400 | narrow 222 | 150 | 72 |
+| long 600 / 20 | narrow 222 | 180 | 42 |
+| long 600 / 0 | narrow 222 | 180 | 42 |
+
+222 pt is about a 320 pt phone, less 32 pt page padding, 20 pt card padding, mark, chevron and gaps.
+
+Rejected: one more `HStack` with priorities (nothing on the Linux build hosts can prove it), and a
+fixed 180 pt column (it wastes room beside short names, an earlier finding).
 
 ## Visual Delta
 
@@ -240,7 +326,8 @@ Browser-behaviour guidance does not apply. This is native SwiftUI.
 
 Search terms: `bubble`, `Composer`, `TextField`, `MessageText`, `ForegroundPoller`, `poller`,
 `Speech`, `AVAudio`, `repos`, `repo_id`, `markSeen`, `unseenCount`, `Closed (`, `UIPasteboard`.
-There were no hits for speech or audio, and no repository list client.
+There were no hits for speech or audio, and no repository list client. The re-plan also searched PR #7
+for `liveTurn`, `: Layout`, `ViewThatFits` and `ToolCallCard`: there is no other custom layout.
 
 | Symbol | Where | Use |
 |---|---|---|
@@ -248,6 +335,8 @@ There were no hits for speech or audio, and no repository list client.
 | `MessageText` | `App/Chat/MessageText.swift` | reused for paragraphs |
 | `CodingChatThreadCore` | `Chat/CodingChatThreadCore.swift` | extended (D3 effort rule, D5) |
 | `CodingChatsCore` | `Chat/CodingChatsCore.swift` | extended (D2, D4) |
+| `CodingChatThreadCore.load`, `send`, `stop` | `Chat/CodingChatThreadCore.swift` | corrected in place (D13) |
+| `ToolCallCard.collapsedRow` | `App/Coding/ToolCallCard.swift` on PR #7 | row layout replaced (D14); its only user is `CodingMessageRow` |
 | `MarkdownBlocks`, `LiveTurn` | `Chat/` | reused as they are |
 | `ConductorAPIClient`, `LossyArray` | `Networking/`, `Models/` | client extended with `repos()` |
 | `ForegroundPoller`, `AgeFormatter` | `Refresh/`, `Runs/` | reused |
@@ -272,3 +361,10 @@ There were no hits for speech or audio, and no repository list client.
   because the server has not stored it. -> Accepted. The live reply still shows.
 - **R6** A create can outlast 60 s. -> D4 reloads the list, so the chat appears and the operator
   need not retry.
+- **R7** After a failed wake, a chat whose turn has finished shows Stop until a read succeeds. ->
+  Accepted. "Try again", the next wake or Stop itself (D13.3) reads the state again.
+- **R8** D14's numbers are proven by unit tests, but not its rendering. -> The `Layout` only places
+  what the tested function returns. Task 4.3 reads it against the D14 table, and the PR says it
+  was not rendered.
+- **R9** A send refused with `turn_in_progress` whose reload also fails still shows Send. -> Left
+  as it is. It is not on the wake path of finding 1. A second send gets the same 409.
