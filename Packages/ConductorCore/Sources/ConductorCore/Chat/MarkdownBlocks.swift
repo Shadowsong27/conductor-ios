@@ -6,14 +6,21 @@ public enum MarkdownBlock: Sendable, Equatable {
 }
 
 public enum MarkdownBlocks {
+    private struct Fence {
+        let character: Character
+        let length: Int
+    }
+
     public static func split(_ text: String) -> [MarkdownBlock] {
         guard !text.isEmpty else {
             return []
         }
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = text
+            .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .map(String.init)
         var blocks: [MarkdownBlock] = []
         var paragraphLines: [String] = []
-        var fenceMarker: String?
+        var fence: Fence?
         var fenceLanguage: String?
         var codeLines: [String] = []
 
@@ -26,14 +33,13 @@ public enum MarkdownBlocks {
             paragraphLines.removeAll()
         }
 
-        for rawLine in lines {
-            let line = rawLine.hasSuffix("\r") ? String(rawLine.dropLast()) : rawLine
+        for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
-            if let marker = fenceMarker {
-                if trimmed.hasPrefix(marker) {
+            if let current = fence {
+                if Self.isClosingFence(trimmed, fence: current) {
                     blocks.append(.code(language: fenceLanguage, text: codeLines.joined(separator: "\n")))
-                    fenceMarker = nil
+                    fence = nil
                     fenceLanguage = nil
                     codeLines.removeAll()
                 } else {
@@ -42,13 +48,10 @@ public enum MarkdownBlocks {
                 continue
             }
 
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+            if let opened = Self.openingFence(trimmed) {
                 flushParagraph()
-                let marker = trimmed.hasPrefix("```") ? "```" : "~~~"
-                fenceMarker = marker
-                let remainder = trimmed.dropFirst(marker.count)
-                    .trimmingCharacters(in: .whitespaces)
-                fenceLanguage = remainder.isEmpty ? nil : remainder
+                fence = opened.fence
+                fenceLanguage = opened.language
                 codeLines.removeAll()
                 continue
             }
@@ -60,11 +63,43 @@ public enum MarkdownBlocks {
             }
         }
 
-        if fenceMarker != nil {
+        if fence != nil {
             blocks.append(.code(language: fenceLanguage, text: codeLines.joined(separator: "\n")))
         } else {
             flushParagraph()
         }
         return blocks
+    }
+
+    private static func openingFence(
+        _ trimmed: String
+    ) -> (fence: Fence, language: String?)? {
+        guard let first = trimmed.first, first == "`" || first == "~" else {
+            return nil
+        }
+        let length = trimmed.prefix { $0 == first }.count
+        guard length >= 3 else {
+            return nil
+        }
+        let remainder = trimmed.dropFirst(length)
+            .trimmingCharacters(in: .whitespaces)
+        return (
+            Fence(character: first, length: length),
+            remainder.isEmpty ? nil : remainder
+        )
+    }
+
+    private static func isClosingFence(_ trimmed: String, fence: Fence) -> Bool {
+        guard !trimmed.isEmpty else {
+            return false
+        }
+        var count = 0
+        for character in trimmed {
+            guard character == fence.character else {
+                return false
+            }
+            count += 1
+        }
+        return count >= fence.length
     }
 }

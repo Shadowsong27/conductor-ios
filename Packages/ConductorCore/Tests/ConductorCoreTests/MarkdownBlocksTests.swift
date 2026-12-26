@@ -9,6 +9,25 @@ final class MarkdownBlocksTests: XCTestCase {
             .code(language: "swift", text: "let a = 1"),
             .paragraph("outro"),
         ])
+
+        let crlf = MarkdownBlocks.split("intro\r\n```swift\r\nlet a = 1\r\n```\r\noutro")
+        XCTAssertEqual(crlf, [
+            .paragraph("intro"),
+            .code(language: "swift", text: "let a = 1"),
+            .paragraph("outro"),
+        ])
+
+        let nested = MarkdownBlocks.split("````md\n```\ninner\n```\n````\nout")
+        XCTAssertEqual(nested, [
+            .code(language: "md", text: "```\ninner\n```"),
+            .paragraph("out"),
+        ])
+
+        let infoInside = MarkdownBlocks.split("```\n```swift\nlet a = 1\n```\nafter")
+        XCTAssertEqual(infoInside, [
+            .code(language: nil, text: "```swift\nlet a = 1"),
+            .paragraph("after"),
+        ])
     }
 
     func testSplitsTildeFenceAndUnclosedFenceToEnd() {
@@ -16,6 +35,12 @@ final class MarkdownBlocksTests: XCTestCase {
         XCTAssertEqual(tilde, [
             .paragraph("before"),
             .code(language: nil, text: "line one\nline two"),
+            .paragraph("after"),
+        ])
+
+        let longerClosing = MarkdownBlocks.split("~~~js\nconst a = 1\n  ~~~~  \nafter")
+        XCTAssertEqual(longerClosing, [
+            .code(language: "js", text: "const a = 1"),
             .paragraph("after"),
         ])
 
