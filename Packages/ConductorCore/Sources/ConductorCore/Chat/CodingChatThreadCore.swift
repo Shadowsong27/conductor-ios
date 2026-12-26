@@ -101,6 +101,7 @@ public final class CodingChatThreadCore {
 
     private var isActive = false
     private var hasSeededTurnOptions = false
+    private var pendingBaseline = 0
     private var readGeneration = 0
     private var followGeneration = 0
     private var followTask: Task<Void, Never>?
@@ -222,6 +223,7 @@ public final class CodingChatThreadCore {
         state.error = nil
         state.composerText = ""
         state.pendingText = outgoing
+        pendingBaseline = Self.userMessageCount(matching: outgoing, in: state.messages)
         state.isSending = true
         let request = CodingTurnRequest(
             message: outgoing,
@@ -235,7 +237,7 @@ public final class CodingChatThreadCore {
             state.isLoading = false
             state.hasLoaded = true
             state.isSending = false
-            if pendingIsLastStoredUserMessage(in: state.messages) {
+            if pendingMessageIsStored(in: state.messages) {
                 state.pendingText = nil
             }
             if isActive {
@@ -326,7 +328,7 @@ public final class CodingChatThreadCore {
         state.liveTurn = nil
         if state.pendingText != nil {
             if state.isSending {
-                if pendingIsLastStoredUserMessage(in: view.messages) {
+                if pendingMessageIsStored(in: view.messages) {
                     state.pendingText = nil
                 }
             } else {
@@ -338,13 +340,15 @@ public final class CodingChatThreadCore {
         state.hasLoaded = true
     }
 
-    private func pendingIsLastStoredUserMessage(in messages: [CodingMessage]) -> Bool {
-        guard let pending = state.pendingText,
-              let last = messages.last
-        else {
+    private static func userMessageCount(matching text: String, in messages: [CodingMessage]) -> Int {
+        messages.filter { $0.isUser && $0.text == text }.count
+    }
+
+    private func pendingMessageIsStored(in messages: [CodingMessage]) -> Bool {
+        guard let pending = state.pendingText else {
             return false
         }
-        return last.isUser && last.text == pending
+        return Self.userMessageCount(matching: pending, in: messages) > pendingBaseline
     }
 
     private func stopFollow() {

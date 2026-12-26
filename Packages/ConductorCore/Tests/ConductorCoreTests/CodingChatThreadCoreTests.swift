@@ -785,7 +785,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertTrue(transport.respondJSON(
             at: 0,
             CodingChatTestFixtures.viewJSON(
-                messages: [CodingChatTestFixtures.userMessage("old")]
+                messages: [CodingChatTestFixtures.userMessage("queued")]
             )
         ))
         await activateTask.value
@@ -800,7 +800,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
             at: 2,
             CodingChatTestFixtures.viewJSON(
                 status: "idle",
-                messages: [CodingChatTestFixtures.userMessage("old")]
+                messages: [CodingChatTestFixtures.userMessage("queued")]
             )
         ))
         await wakeTask.value
@@ -815,5 +815,37 @@ final class CodingChatThreadCoreTests: XCTestCase {
             Fixtures.codingTurnStartedJSON
         ))
         await sendTask.value
+        XCTAssertEqual(core.state.pendingText, "queued")
+        XCTAssertFalse(core.state.isSending)
+
+        let resendTask = Task { @MainActor in await core.send("queued") }
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(core.state.isSending)
+
+        let resendWake = Task { @MainActor in await core.wake() }
+        _ = await transport.waitForRequestCount(5)
+        XCTAssertTrue(transport.respondJSON(
+            at: 4,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                messages: [
+                    CodingChatTestFixtures.userMessage("queued"),
+                    CodingChatTestFixtures.userMessage("queued"),
+                ]
+            )
+        ))
+        await resendWake.value
+
+        XCTAssertNil(core.state.pendingText)
+        XCTAssertTrue(core.state.isSending)
+
+        core.deactivate()
+        XCTAssertTrue(transport.respondJSON(
+            at: 3,
+            status: 202,
+            Fixtures.codingTurnStartedJSON
+        ))
+        await resendTask.value
+        XCTAssertNil(core.state.pendingText)
     }
 }
