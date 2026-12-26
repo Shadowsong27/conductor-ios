@@ -341,7 +341,13 @@ public final class CodingChatThreadCore {
     }
 
     private static func userMessageCount(matching text: String, in messages: [CodingMessage]) -> Int {
-        messages.filter { $0.isUser && $0.text == text }.count
+        let target = trimmedNonEmpty(text) ?? text
+        return messages.filter { message in
+            guard message.isUser else {
+                return false
+            }
+            return (trimmedNonEmpty(message.text) ?? message.text) == target
+        }.count
     }
 
     private func pendingMessageIsStored(in messages: [CodingMessage]) -> Bool {

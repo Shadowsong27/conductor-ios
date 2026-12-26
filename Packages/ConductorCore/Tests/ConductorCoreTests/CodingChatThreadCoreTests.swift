@@ -848,4 +848,48 @@ final class CodingChatThreadCoreTests: XCTestCase {
         await resendTask.value
         XCTAssertNil(core.state.pendingText)
     }
+
+    func testPendingMessageMatchesStoredRowIgnoringSurroundingWhitespace() async throws {
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON()
+        ))
+        await activateTask.value
+
+        let sendTask = Task { @MainActor in await core.send("fix it \n") }
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertTrue(core.state.isSending)
+
+        let wakeTask = Task { @MainActor in await core.wake() }
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                messages: [CodingChatTestFixtures.userMessage("fix it")]
+            )
+        ))
+        await wakeTask.value
+
+        XCTAssertNil(core.state.pendingText)
+        XCTAssertTrue(core.state.isSending)
+
+        core.deactivate()
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            status: 202,
+            Fixtures.codingTurnStartedJSON
+        ))
+        await sendTask.value
+        XCTAssertNil(core.state.pendingText)
+        XCTAssertFalse(core.state.isSending)
+    }
 }
