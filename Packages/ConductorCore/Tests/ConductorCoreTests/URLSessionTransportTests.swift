@@ -224,6 +224,20 @@ final class LoopbackRedirectServer: @unchecked Sendable {
     }
 }
 
+#if os(macOS)
+private actor LineRecorder {
+    private var lines: [String] = []
+
+    func record(_ line: String) {
+        lines.append(line)
+    }
+
+    func seenCount() -> Int {
+        lines.count
+    }
+}
+#endif
+
 final class URLSessionTransportTests: XCTestCase {
     func testURLSessionTransportRefusesRedirectsAndMakesOneRequest() async throws {
         let server = try LoopbackRedirectServer()
@@ -283,6 +297,99 @@ final class URLSessionTransportTests: XCTestCase {
         XCTAssertEqual(response.statusCode, 202)
         XCTAssertEqual(String(decoding: response.body, as: UTF8.self), body)
         XCTAssertEqual(requestCount, 1)
+    }
+
+    func testLinesDeliversNon2xxStatusAndBody() async throws {
+        let body = "{\"detail\":{\"code\":\"bad_request\",\"message\":\"nope\"}}"
+        let rawResponse = "HTTP/1.1 422 Unprocessable Entity\r\n"
+            + "Content-Type: application/json\r\n"
+            + "Content-Length: \(body.utf8.count)\r\n"
+            + "Connection: close\r\n\r\n"
+            + body
+        let server = try LoopbackRedirectServer(script: [.http(rawResponse)])
+        let countTask = Task { await server.run(maxRequests: 1) }
+        let transport = URLSessionTransport(timeout: 5)
+
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "\(server.origin)/lines")))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5
+
+        let stream = try await transport.lines(request)
+        var received: [String] = []
+        for try await line in stream.lines {
+            received.append(line)
+        }
+        let requestCount = await countTask.value
+
+        XCTAssertEqual(stream.statusCode, 422)
+        XCTAssertEqual(received.joined(separator: "\n"), body)
+        XCTAssertEqual(requestCount, 1)
+    }
+
+    func testLinesDeliversFirstNDJSONLineBeforeStreamEnds() async throws {
+        let server = try LoopbackRedirectServer(script: [.ndjsonStream])
+        let countTask = Task { await server.run(maxRequests: 1) }
+        let transport = URLSessionTransport(timeout: 5)
+
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "\(server.origin)/stream")))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5
+
+        let started = Date()
+        let stream = try await transport.lines(request)
+        var iterator = stream.lines.makeAsyncIterator()
+        let first = try await iterator.next()
+        let firstElapsed = Date().timeIntervalSince(started)
+        XCTAssertEqual(first, "{\"type\":\"ping\"}")
+        XCTAssertLessThan(firstElapsed, 3, "waited for the stream to end before the first line")
+
+        var lineCount = first == nil ? 0 : 1
+        while let _ = try await iterator.next() {
+            lineCount += 1
+        }
+        let requestCount = await countTask.value
+        XCTAssertEqual(lineCount, 50)
+        XCTAssertEqual(requestCount, 1)
+    }
+
+    func testLinesCancellingConsumerStopsServerStream() async throws {
+        let server = try LoopbackRedirectServer(script: [.ndjsonStream])
+        let countTask = Task { await server.run(maxRequests: 1) }
+        let transport = URLSessionTransport(timeout: 5)
+
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "\(server.origin)/stream")))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5
+
+        let started = Date()
+        let stream = try await transport.lines(request)
+        let recorder = LineRecorder()
+        let consumer = Task {
+            do {
+                for try await line in stream.lines {
+                    await recorder.record(line)
+                }
+            } catch {
+                // Cancellation or a closed stream ends the consumer.
+            }
+        }
+        var sawFirstLine = false
+        for _ in 0..<100 {
+            let count = await recorder.seenCount()
+            if count > 0 {
+                sawFirstLine = true
+                break
+            }
+            try await Task<Never, Never>.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(sawFirstLine, "first NDJSON line did not arrive")
+        consumer.cancel()
+        await consumer.value
+        let requestCount = await countTask.value
+        let elapsed = Date().timeIntervalSince(started)
+
+        XCTAssertEqual(requestCount, 1)
+        XCTAssertLessThan(elapsed, 4, "server stream did not stop when the consumer was cancelled")
     }
 #endif
 
