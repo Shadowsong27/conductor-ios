@@ -70,6 +70,11 @@ struct CodingChatThreadView: View {
                     dictation.stop()
                 }
             }
+            .onChange(of: model.state.isSending) { _, isSending in
+                if isSending {
+                    dictation.stop()
+                }
+            }
             .onChange(of: model.state.openedTerminal) { _, record in
                 guard let record else {
                     return
@@ -478,8 +483,10 @@ struct CodingChatThreadView: View {
                 .foregroundStyle(
                     dictation.isDictating ? Theme.destructive : Theme.mutedForeground
                 )
+                .opacity(model.state.isSending ? 0.4 : 1)
                 .frame(width: 44, height: 44)
         }
+        .disabled(model.state.isSending)
         .accessibilityLabel(dictation.isDictating ? "Stop dictation" : "Dictate")
     }
 

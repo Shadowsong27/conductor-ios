@@ -31,13 +31,19 @@ struct ToolCallCard: View {
     private var collapsedRow: some View {
         HStack(spacing: 8) {
             statusMark
-            Text(tool.name)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(Theme.foreground)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: 180, alignment: .leading)
-                .layoutPriority(1)
+            // Hug short names; cap long names (e.g. MCP tools) at 180pt with middle truncation.
+            ViewThatFits(in: .horizontal) {
+                Text(tool.name)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(tool.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(width: 180, alignment: .leading)
+            }
+            .font(.system(.caption, design: .monospaced))
+            .foregroundStyle(Theme.foreground)
+            .layoutPriority(1)
             if !summaryText.isEmpty {
                 Text(summaryText)
                     .font(.system(.caption, design: .monospaced))
