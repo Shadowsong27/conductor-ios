@@ -197,7 +197,7 @@ public final class CodingChatsCore {
             if mark.isEmpty {
                 count += 1
             } else if let seenAt = ConductorJSON.parseDate(mark) {
-                if lastTurnAt > seenAt {
+                if lastTurnAt.timeIntervalSince(seenAt) > 0.001 {
                     count += 1
                 }
             } else {

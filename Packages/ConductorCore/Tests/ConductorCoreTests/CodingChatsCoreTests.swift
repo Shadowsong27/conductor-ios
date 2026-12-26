@@ -127,6 +127,39 @@ final class CodingChatsCoreTests: XCTestCase {
         await secondCore.load()
         XCTAssertEqual(secondCore.state.unseenCount, 0)
         XCTAssertEqual(secondCore.state.chats.count, 1)
+
+        let fractionalStore = CodingTestPreferenceStore()
+        let baselineList = listJSON([
+            summaryJSON(id: "c1", status: "idle", lastTurnAt: "2026-12-26T03:00:00+00:00")
+        ])
+        let fractionalList = listJSON([
+            summaryJSON(id: "c1", status: "idle", lastTurnAt: "2026-12-26T03:00:00.123123+00:00")
+        ])
+        let fractionalTransport = StubTransport(httpResponses: [
+            jsonResponse(200, baselineList),
+            jsonResponse(200, fractionalList),
+            jsonResponse(200, fractionalList),
+        ])
+        let fractionalCore = CodingChatsCore(
+            client: try testClient(transport: fractionalTransport),
+            preferences: fractionalStore
+        )
+        await fractionalCore.load()
+        await fractionalCore.load()
+        XCTAssertEqual(fractionalCore.state.unseenCount, 1)
+
+        fractionalCore.markSeen(id: "c1")
+        XCTAssertEqual(fractionalCore.state.unseenCount, 0)
+
+        let fractionalSecondTransport = StubTransport(httpResponses: [
+            jsonResponse(200, fractionalList)
+        ])
+        let fractionalSecondCore = CodingChatsCore(
+            client: try testClient(transport: fractionalSecondTransport),
+            preferences: fractionalStore
+        )
+        await fractionalSecondCore.load()
+        XCTAssertEqual(fractionalSecondCore.state.unseenCount, 0)
     }
 
     @MainActor
