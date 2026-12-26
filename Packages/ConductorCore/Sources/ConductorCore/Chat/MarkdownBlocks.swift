@@ -83,6 +83,9 @@ public enum MarkdownBlocks {
         }
         let remainder = trimmed.dropFirst(length)
             .trimmingCharacters(in: .whitespaces)
+        if first == "`" && remainder.contains("`") {
+            return nil
+        }
         return (
             Fence(character: first, length: length),
             remainder.isEmpty ? nil : remainder

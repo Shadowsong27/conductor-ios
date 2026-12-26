@@ -28,6 +28,11 @@ final class MarkdownBlocksTests: XCTestCase {
             .code(language: nil, text: "```swift\nlet a = 1"),
             .paragraph("after"),
         ])
+
+        let backtickInInfo = MarkdownBlocks.split("```make test``` runs the suite.\nsecond line")
+        XCTAssertEqual(backtickInInfo, [
+            .paragraph("```make test``` runs the suite.\nsecond line"),
+        ])
     }
 
     func testSplitsTildeFenceAndUnclosedFenceToEnd() {
