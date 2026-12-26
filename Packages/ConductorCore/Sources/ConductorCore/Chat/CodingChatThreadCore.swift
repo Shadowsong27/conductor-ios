@@ -238,7 +238,12 @@ public final class CodingChatThreadCore {
             state.isLoading = false
             state.hasLoaded = true
             state.isSending = false
-            startFollow(streamPath: started.streamPath)
+            if pendingIsLastStoredUserMessage(in: state.messages) {
+                state.pendingText = nil
+            }
+            if isActive {
+                startFollow(streamPath: started.streamPath)
+            }
         } catch is CancellationError {
             finishSendFailure(outgoing)
         } catch {
@@ -322,12 +327,26 @@ public final class CodingChatThreadCore {
             hasSeededTurnOptions = true
         }
         state.liveTurn = nil
-        if view.activeTurn == nil {
-            state.pendingText = nil
+        if state.pendingText != nil {
+            if view.activeTurn == nil
+                || !state.isSending
+                || pendingIsLastStoredUserMessage(in: view.messages)
+            {
+                state.pendingText = nil
+            }
         }
-        state.error = nil
+        state.error = view.activeTurn == nil ? view.error : nil
         state.isLoading = false
         state.hasLoaded = true
+    }
+
+    private func pendingIsLastStoredUserMessage(in messages: [CodingMessage]) -> Bool {
+        guard let pending = state.pendingText,
+              let last = messages.last
+        else {
+            return false
+        }
+        return last.isUser && last.text == pending
     }
 
     private func stopFollow() {
@@ -404,6 +423,12 @@ public final class CodingChatThreadCore {
                 failedReloads = 0
                 if let activePath = view.activeTurn?.streamPath, !activePath.isEmpty {
                     state.liveTurn = LiveTurn()
+                    if !streamFailed {
+                        await sleep(retryDelay)
+                        guard isCurrent(generation) else {
+                            return
+                        }
+                    }
                     nextPath = activePath
                     continue
                 }
