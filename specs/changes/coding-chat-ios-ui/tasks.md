@@ -199,7 +199,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Update `README.md`: five tabs, a "Code tab" section (list, new chat, Plan and Build,
+- [x] 4.1 Update `README.md`: five tabs, a "Code tab" section (list, new chat, Plan and Build,
       tool cards, dictation, Open in Terminal, badge), and the microphone and speech permissions
 - [ ] 4.2 Push and read the `macos-15` CI job: `swift test`, the simulator build and the sideload
       build. Fix until green. Quote the results in the PR body (R1)
