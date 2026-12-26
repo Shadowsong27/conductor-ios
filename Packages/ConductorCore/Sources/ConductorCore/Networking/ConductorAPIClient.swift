@@ -246,7 +246,8 @@ public struct ConductorAPIClient: Sendable {
         guard path.hasPrefix("/api/v1/coding-chats/") else {
             throw ConductorAPIError.unexpectedResponse(status: 0)
         }
-        let request = try makeRequest(method: "GET", path: path)
+        var request = try makeRequest(method: "GET", path: path)
+        request.timeoutInterval = 300
         let lineStream: HTTPLineStream
         do {
             lineStream = try await transport.lines(request)

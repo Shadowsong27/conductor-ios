@@ -665,6 +665,16 @@ final class ConductorAPIClientTests: XCTestCase {
         XCTAssertEqual(stream.statusCode, 201)
         XCTAssertEqual(lines, ["a", "b"])
         XCTAssertEqual(transport.requests.count, 1)
+
+        let crlfTransport = StubTransport(httpResponses: [
+            HTTPResponse(statusCode: 200, body: Data("a\r\n\r\nb\u{2028}c\r\n".utf8))
+        ])
+        let crlfStream = try await crlfTransport.lines(request)
+        var crlfLines: [String] = []
+        for try await line in crlfStream.lines {
+            crlfLines.append(line)
+        }
+        XCTAssertEqual(crlfLines, ["a", "b\u{2028}c"])
     }
 
     func testCodingChatClientMethodsSendMergedRoutesAndDecodeAnswers() async throws {
@@ -839,6 +849,7 @@ final class ConductorAPIClientTests: XCTestCase {
             request.url?.absoluteString,
             "https://conductor.example.test\(path)"
         )
+        XCTAssertEqual(request.timeoutInterval, 300)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-token-123")
     }
 

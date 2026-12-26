@@ -41,12 +41,15 @@ struct UncheckedSendable<Value>: @unchecked Sendable {
 
 func makeHTTPLineStream(statusCode: Int, headers: [String: String], body: Data) -> HTTPLineStream {
     let text = String(decoding: body, as: UTF8.self)
+    let scalars = Array(text.unicodeScalars)
+    let newline: Unicode.Scalar = "\n"
     let stream = AsyncThrowingStream<String, any Error> { continuation in
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            var line = String(rawLine)
-            if line.hasSuffix("\r") {
-                line.removeLast()
+        for rawLine in scalars.split(separator: newline, omittingEmptySubsequences: false) {
+            var lineScalars = rawLine
+            if let last = lineScalars.last, last == "\r" {
+                lineScalars = lineScalars.dropLast()
             }
+            let line = String(String.UnicodeScalarView(lineScalars))
             if line.isEmpty {
                 continue
             }
