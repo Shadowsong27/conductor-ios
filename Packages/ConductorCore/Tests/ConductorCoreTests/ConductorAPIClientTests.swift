@@ -653,9 +653,8 @@ final class ConductorAPIClientTests: XCTestCase {
         let transport = StubTransport(httpResponses: [
             HTTPResponse(statusCode: 201, body: Data("a\n\nb\n".utf8))
         ])
-        let request = try XCTUnwrap(
-            URLRequest(url: URL(string: "https://conductor.example.test/stream"))
-        )
+        let url = try XCTUnwrap(URL(string: "https://conductor.example.test/stream"))
+        let request = URLRequest(url: url)
 
         let stream = try await transport.lines(request)
         var lines: [String] = []
