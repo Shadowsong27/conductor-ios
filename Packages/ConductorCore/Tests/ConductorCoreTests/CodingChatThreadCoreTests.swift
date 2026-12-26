@@ -541,7 +541,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         for _ in 0..<20 {
             await Task.yield()
         }
-        XCTAssertTrue(core.state.messages.isEmpty)
+        XCTAssertEqual(core.state.messages.count, 1)
         XCTAssertEqual(core.state.liveTurn?.parts.count, 0)
         XCTAssertEqual(transport.requests.count, 2)
 
