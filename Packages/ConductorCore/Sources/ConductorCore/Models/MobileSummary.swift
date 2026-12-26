@@ -120,21 +120,25 @@ public struct MobileCapabilities: Sendable, Equatable, Codable {
     public let terminalObserve: Bool
     public let terminalReadyFrame: Bool
     public let terminalAgentState: Bool
+    public let codingChats: Bool
 
     enum CodingKeys: String, CodingKey {
         case terminalObserve = "terminal_observe"
         case terminalReadyFrame = "terminal_ready_frame"
         case terminalAgentState = "terminal_agent_state"
+        case codingChats = "coding_chats"
     }
 
     public init(
         terminalObserve: Bool,
         terminalReadyFrame: Bool,
-        terminalAgentState: Bool
+        terminalAgentState: Bool,
+        codingChats: Bool = false
     ) {
         self.terminalObserve = terminalObserve
         self.terminalReadyFrame = terminalReadyFrame
         self.terminalAgentState = terminalAgentState
+        self.codingChats = codingChats
     }
 
     public init(from decoder: Decoder) throws {
@@ -142,6 +146,7 @@ public struct MobileCapabilities: Sendable, Equatable, Codable {
         terminalObserve = try container.decodeIfPresent(Bool.self, forKey: .terminalObserve) ?? false
         terminalReadyFrame = try container.decodeIfPresent(Bool.self, forKey: .terminalReadyFrame) ?? false
         terminalAgentState = try container.decodeIfPresent(Bool.self, forKey: .terminalAgentState) ?? false
+        codingChats = try container.decodeIfPresent(Bool.self, forKey: .codingChats) ?? false
     }
 }
 

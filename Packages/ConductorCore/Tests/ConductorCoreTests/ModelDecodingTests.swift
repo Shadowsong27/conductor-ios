@@ -48,6 +48,7 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertTrue(summary.capabilities.terminalObserve)
         XCTAssertTrue(summary.capabilities.terminalReadyFrame)
         XCTAssertTrue(summary.capabilities.terminalAgentState)
+        XCTAssertFalse(summary.capabilities.codingChats)
 
         let terminalList = try decode(
             [TerminalRecord].self,
@@ -625,5 +626,165 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(list.chats.count, 4)
         XCTAssertEqual(list.chats.map(\.kind), ["main", "project", "decision", "future_kind"])
         XCTAssertEqual(list.chats.map(\.sessionId), ["c1", "c2", "c3", "c4"])
+    }
+
+    func testDecodesCodingChatViewFromMergedServerFixture() throws {
+        let view = try decode(CodingChatView.self, from: Fixtures.codingChatViewJSON)
+
+        XCTAssertEqual(view.id, "11111111-1111-1111-1111-111111111111")
+        XCTAssertEqual(view.label, "proj")
+        XCTAssertEqual(view.harness, .claude)
+        XCTAssertEqual(view.model, "m-claude")
+        XCTAssertEqual(view.effort, "medium")
+        XCTAssertEqual(view.mode, .build)
+        XCTAssertNil(view.repoId)
+        XCTAssertEqual(view.cwd, "/work/proj")
+        XCTAssertEqual(view.worktreePath, "/home/u/.worktrees/proj-chat")
+        XCTAssertEqual(view.branch, "coding/chat")
+        XCTAssertTrue(view.isolated)
+        XCTAssertTrue(view.buildAllowed)
+        XCTAssertEqual(view.sessionId, "sess-1")
+        XCTAssertEqual(view.status, .idle)
+        XCTAssertEqual(view.lastPreview, "Done.")
+        XCTAssertEqual(view.turns, 2)
+        XCTAssertEqual(view.createdAt, ConductorJSON.parseDate("2026-12-26T03:00:00+00:00"))
+        XCTAssertEqual(view.lastTurnAt, ConductorJSON.parseDate("2026-12-26T03:05:00+00:00"))
+        XCTAssertEqual(view.error, "The agent failed.")
+
+        XCTAssertEqual(view.activeTurn?.turnId, "turn-1")
+        XCTAssertEqual(view.activeTurn?.state, "running")
+        XCTAssertEqual(view.activeTurn?.startedAt, ConductorJSON.parseDate("2026-12-26T03:04:00+00:00"))
+        XCTAssertEqual(
+            view.activeTurn?.streamPath,
+            "/api/v1/coding-chats/11111111-1111-1111-1111-111111111111/chat-turns/chats/11111111-1111-1111-1111-111111111111/turns/turn-1/stream"
+        )
+
+        XCTAssertEqual(view.messages.count, 2)
+        let user = view.messages[0]
+        XCTAssertTrue(user.isUser)
+        XCTAssertEqual(user.text, "hello from operator")
+        XCTAssertEqual(user.createdAt, ConductorJSON.parseDate("2026-12-26T03:01:00+00:00"))
+
+        let assistant = view.messages[1]
+        XCTAssertTrue(assistant.isAssistant)
+        XCTAssertEqual(assistant.parts.count, 3)
+        XCTAssertEqual(assistant.parts[0], .text("working"))
+        guard case .tool(let tool) = assistant.parts[1] else {
+            return XCTFail("expected a tool part")
+        }
+        XCTAssertEqual(tool.id, "tool-1")
+        XCTAssertEqual(tool.name, "Read")
+        XCTAssertEqual(tool.path, "src/app.swift")
+        XCTAssertFalse(tool.isError)
+        XCTAssertTrue(tool.isFinished)
+        XCTAssertEqual(tool.inputSummary, "Read app.swift")
+        XCTAssertEqual(tool.resultChars, 12)
+        XCTAssertEqual(assistant.parts[2], .compact(trigger: "auto"))
+
+        XCTAssertEqual(
+            view.options?.harnesses.map(\.harness),
+            [CodingHarness.claude, CodingHarness.agy, CodingHarness.codex]
+        )
+        XCTAssertEqual(
+            view.options?.option(for: .claude)?.models.first?.efforts,
+            ["low", "medium", "high"]
+        )
+        XCTAssertFalse(view.options?.option(for: .codex)?.chatReady ?? true)
+    }
+
+    func testDropsMalformedCodingRowsAndUnknownPartsAndDecodesUnknownEnums() throws {
+        let json = """
+        {
+          "id": "chat-1",
+          "label": "x",
+          "harness": "pi",
+          "model": "m",
+          "effort": "high",
+          "mode": "yolo",
+          "cwd": "/work/x",
+          "status": "paused",
+          "messages": [
+            {"text": "missing role"},
+            {"role": 7, "text": "bad role"},
+            {
+              "role": "assistant",
+              "parts": [
+                {"type": "text", "text": "kept"},
+                {"type": "mystery", "data": 1},
+                {"type": "tool", "id": "t1", "name": "Grep"}
+              ]
+            },
+            {"role": "user", "text": "hi"}
+          ]
+        }
+        """
+        let view = try decode(CodingChatView.self, from: json)
+        XCTAssertEqual(view.harness, .unknown("pi"))
+        XCTAssertEqual(view.status, .unknown("paused"))
+        XCTAssertEqual(view.mode, .build)
+        XCTAssertEqual(view.messages.count, 2)
+        XCTAssertEqual(view.messages[0].role, "assistant")
+        XCTAssertEqual(view.messages[0].parts.count, 2)
+        XCTAssertEqual(view.messages[0].parts[0], .text("kept"))
+        guard case .tool(let tool) = view.messages[0].parts[1] else {
+            return XCTFail("expected a tool part")
+        }
+        XCTAssertEqual(tool.id, "t1")
+        XCTAssertEqual(tool.name, "Grep")
+        XCTAssertTrue(tool.isFinished)
+        XCTAssertEqual(view.messages[1].text, "hi")
+    }
+
+    func testDerivesCodingToolInputSummaryFromCardAndInput() throws {
+        let json = """
+        {
+          "id": "chat-1",
+          "status": "idle",
+          "messages": [
+            {
+              "role": "assistant",
+              "parts": [
+                {
+                  "type": "tool",
+                  "id": "a",
+                  "name": "capture",
+                  "card": {"title": "Capture idea", "brief": "long"},
+                  "input": {"command": "ignored"}
+                },
+                {"type": "tool", "id": "b", "name": "Bash", "input": {"command": "swift test"}},
+                {"type": "tool", "id": "c", "name": "Read", "input": {"file_path": "src/app.swift"}},
+                {"type": "tool", "id": "d", "name": "Noop", "input": {"other": "x"}}
+              ]
+            }
+          ]
+        }
+        """
+        let view = try decode(CodingChatView.self, from: json)
+        let parts = view.messages[0].parts
+        XCTAssertEqual(parts.count, 4)
+        var tools: [CodingToolCall] = []
+        for part in parts {
+            if case .tool(let tool) = part {
+                tools.append(tool)
+            }
+        }
+        XCTAssertEqual(tools.count, 4)
+        XCTAssertEqual(
+            tools.map(\.inputSummary),
+            ["Capture idea", "swift test", "src/app.swift", ""]
+        )
+        XCTAssertTrue(tools.allSatisfy(\.isFinished))
+    }
+
+    func testDecodesCodingChatsCapabilityWithFalseDefault() throws {
+        let withoutKey = try decode(MobileSummary.self, from: Fixtures.mobileSummaryJSON)
+        XCTAssertFalse(withoutKey.capabilities.codingChats)
+
+        let withKeyJSON = Fixtures.mobileSummaryJSON.replacingOccurrences(
+            of: "\"terminal_agent_state\": true",
+            with: "\"terminal_agent_state\": true,\n        \"coding_chats\": true"
+        )
+        let withKey = try decode(MobileSummary.self, from: withKeyJSON)
+        XCTAssertTrue(withKey.capabilities.codingChats)
     }
 }

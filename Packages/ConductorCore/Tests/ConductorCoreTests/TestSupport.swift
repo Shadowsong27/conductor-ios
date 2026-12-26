@@ -661,6 +661,137 @@ enum Fixtures {
     static let runHandOverResultJSON = """
     {"handed_over": true, "issue_identifier": "HARN-1"}
     """
+
+    static let codingChatOptionsJSON = """
+    {
+      "harnesses": [
+        {
+          "harness": "claude",
+          "chat_ready": true,
+          "models": [
+            {"model": "m-claude", "efforts": ["low", "medium", "high"]},
+            {"model": "m-claude-high", "efforts": ["high"]}
+          ]
+        },
+        {
+          "harness": "agy",
+          "chat_ready": true,
+          "models": [
+            {"model": "m-agy", "efforts": ["low", "medium"]}
+          ]
+        },
+        {
+          "harness": "codex",
+          "chat_ready": false,
+          "models": []
+        }
+      ],
+      "models": ["m-claude", "m-claude-high"],
+      "efforts": ["low", "medium", "high"]
+    }
+    """
+
+    static let codingChatSummaryJSON = """
+    {
+      "id": "11111111-1111-1111-1111-111111111111",
+      "label": "proj",
+      "harness": "claude",
+      "model": "m-claude",
+      "effort": "medium",
+      "mode": "build",
+      "repo_id": null,
+      "cwd": "/work/proj",
+      "worktree_path": "/home/u/.worktrees/proj-chat",
+      "branch": "coding/chat",
+      "isolated": true,
+      "build_allowed": true,
+      "session_id": "sess-1",
+      "status": "idle",
+      "last_preview": "Done.",
+      "turns": 2,
+      "usage": null,
+      "created_at": "2026-12-26T03:00:00+00:00",
+      "updated_at": "2026-12-26T03:05:00+00:00",
+      "last_turn_at": "2026-12-26T03:05:00+00:00",
+      "closed_at": null,
+      "active_turn": null
+    }
+    """
+
+    static let codingChatListJSON = """
+    {"chats": [\(codingChatSummaryJSON)]}
+    """
+
+    static let codingChatViewJSON = """
+    {
+      "id": "11111111-1111-1111-1111-111111111111",
+      "label": "proj",
+      "harness": "claude",
+      "model": "m-claude",
+      "effort": "medium",
+      "mode": "build",
+      "repo_id": null,
+      "cwd": "/work/proj",
+      "worktree_path": "/home/u/.worktrees/proj-chat",
+      "branch": "coding/chat",
+      "isolated": true,
+      "build_allowed": true,
+      "session_id": "sess-1",
+      "status": "idle",
+      "last_preview": "Done.",
+      "turns": 2,
+      "usage": null,
+      "created_at": "2026-12-26T03:00:00+00:00",
+      "updated_at": "2026-12-26T03:05:00+00:00",
+      "last_turn_at": "2026-12-26T03:05:00+00:00",
+      "closed_at": null,
+      "active_turn": {
+        "turn_id": "turn-1",
+        "state": "running",
+        "started_at": "2026-12-26T03:04:00+00:00",
+        "stream": "/api/v1/coding-chats/11111111-1111-1111-1111-111111111111/chat-turns/chats/11111111-1111-1111-1111-111111111111/turns/turn-1/stream"
+      },
+      "messages": [
+        {
+          "role": "user",
+          "text": "hello",
+          "operatorText": "hello from operator",
+          "freshTurn": true,
+          "createdAt": "2026-12-26T03:01:00+00:00",
+          "mode": "build"
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {"type": "text", "text": "working"},
+            {
+              "type": "tool",
+              "id": "tool-1",
+              "name": "Read",
+              "path": "src/app.swift",
+              "isError": false,
+              "card": {"title": "Read app.swift"},
+              "input": {"file_path": "src/app.swift"},
+              "resultChars": 12
+            },
+            {"type": "compact", "trigger": "auto", "createdAt": "2026-12-26T03:02:00+00:00"}
+          ],
+          "createdAt": "2026-12-26T03:03:00+00:00"
+        }
+      ],
+      "error": {"code": "run_error", "message": "The agent failed."},
+      "options": \(codingChatOptionsJSON)
+    }
+    """
+
+    static let codingTurnStartedJSON = """
+    {
+      "turn_id": "turn-1",
+      "chat_id": "11111111-1111-1111-1111-111111111111",
+      "state": "running",
+      "stream": "/api/v1/coding-chats/11111111-1111-1111-1111-111111111111/chat-turns/chats/11111111-1111-1111-1111-111111111111/turns/turn-1/stream"
+    }
+    """
 }
 
 func testCredentials(
