@@ -1,0 +1,7 @@
+// Used only by scripts/build-sideload.sh when PRODUCT_BUNDLE_IDENTIFIER is set.
+// It reads the value from CONDUCTOR_BUNDLE_ID (passed on the xcodebuild command
+// line) and assigns it after the include, so it wins over LocalSigning.xcconfig.
+// Keep the assignment non-recursive: never reference PRODUCT_BUNDLE_IDENTIFIER here.
+#include "Base.xcconfig"
+CONDUCTOR_BUNDLE_ID = com.example.conductormobile
+PRODUCT_BUNDLE_IDENTIFIER = $(CONDUCTOR_BUNDLE_ID)

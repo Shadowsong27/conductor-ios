@@ -68,7 +68,7 @@ jobs:
             local out="$TMP/settings-$v-$conf-$name.json"
             local err="$TMP/stderr-$v-$conf-$name.log"
             local xcode_version status parsed actual_id actual_conf verdict
-            xcode_version=$(DEVELOPER_DIR="$dev" xcodebuild -version 2>/dev/null | head -n 1)
+            xcode_version=$(DEVELOPER_DIR="$dev" xcodebuild -version 2>/dev/null | tr '\n' ' ')
             DEVELOPER_DIR="$dev" xcodebuild -showBuildSettings -json \
               -project ConductorMobile.xcodeproj -scheme ConductorMobile \
               -configuration "$conf" -skipPackagePluginValidation "$@" \
@@ -124,3 +124,33 @@ jobs:
 
       - name: Build unsigned sideload IPA
         run: ./scripts/build-sideload.sh
+
+      - name: Check sideload bundle identifier override
+        run: |
+          set -euo pipefail
+          LOCAL=Config/LocalSigning.xcconfig
+          if [ -e "$LOCAL" ]; then
+            echo "ERROR: $LOCAL already exists. Refusing to overwrite it." >&2
+            exit 1
+          fi
+          cleanup() { rm -f "$LOCAL"; }
+          trap cleanup EXIT
+
+          # The local file sets a different identifier, so the override must win over it.
+          printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.local\n' >"$LOCAL"
+          PRODUCT_BUNDLE_IDENTIFIER=com.example.override ./scripts/build-sideload.sh
+
+          APP=build/DerivedData/Build/Products/Sideload-iphoneos/ConductorMobile.app
+          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/SwiftTerm_SwiftTerm.bundle/Info.plist")
+          echo "App CFBundleIdentifier: $APP_ID"
+          echo "SwiftTerm bundle CFBundleIdentifier: $BUNDLE_ID"
+
+          if [ "$APP_ID" != "com.example.override" ]; then
+            echo "ERROR: app identifier is '$APP_ID', expected com.example.override" >&2
+            exit 1
+          fi
+          if [ -z "$BUNDLE_ID" ] || [ "$BUNDLE_ID" = "$APP_ID" ]; then
+            echo "ERROR: SwiftTerm bundle identifier must be non-empty and differ from the app's" >&2
+            exit 1
+          fi

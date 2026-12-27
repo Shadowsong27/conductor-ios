@@ -47,10 +47,15 @@ SIGNING_CONFIG="$REPO_ROOT/Config/LocalSigning.xcconfig"
 # Keep the environment bundle identifier as script input, but clear the
 # variable before xcodebuild runs: xcodebuild imports environment variables as
 # build settings, and PRODUCT_BUNDLE_IDENTIFIER would override package targets
-# such as SwiftTerm resource bundles. The app target gets it as a custom
-# setting that Config/Base.xcconfig maps to PRODUCT_BUNDLE_IDENTIFIER.
+# such as SwiftTerm resource bundles. When a bundle identifier is given, build
+# the Sideload configuration, which passes it as CONDUCTOR_BUNDLE_ID and maps it
+# to PRODUCT_BUNDLE_IDENTIFIER in Config/Sideload.xcconfig for the app target.
 BUNDLE_ID_INPUT="${PRODUCT_BUNDLE_IDENTIFIER:-}"
 unset PRODUCT_BUNDLE_IDENTIFIER CONDUCTOR_BUNDLE_ID
+CONFIGURATION_NAME=Release
+if [[ -n "$BUNDLE_ID_INPUT" ]]; then
+  CONFIGURATION_NAME=Sideload
+fi
 
 # Resolve the team from the environment first, then from the gitignored
 # xcconfig. Do not source the file; read only the DEVELOPMENT_TEAM setting.
@@ -120,7 +125,7 @@ xcodegen generate
 XCODE_ARGS=(
   -project ConductorMobile.xcodeproj
   -scheme ConductorMobile
-  -configuration Release
+  -configuration "$CONFIGURATION_NAME"
   -destination 'generic/platform=iOS'
   -derivedDataPath "$DERIVED_DATA"
   -skipPackagePluginValidation
@@ -139,7 +144,7 @@ if [[ "$SIGNED" -eq 0 ]]; then
     CODE_SIGNING_REQUIRED=NO \
     build
 
-  APP_PATH="$DERIVED_DATA/Build/Products/Release-iphoneos/ConductorMobile.app"
+  APP_PATH="$DERIVED_DATA/Build/Products/${CONFIGURATION_NAME}-iphoneos/ConductorMobile.app"
   if [[ ! -d "$APP_PATH" ]]; then
     echo "error: build succeeded but $APP_PATH was not produced" >&2
     exit 1

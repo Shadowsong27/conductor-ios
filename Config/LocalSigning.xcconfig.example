@@ -1,4 +1,7 @@
 // Copy this file to Config/LocalSigning.xcconfig (gitignored) and uncomment the
 // values for your personal team and bundle identifier before signing for a device.
+// The bundle identifier here applies to Debug and Release builds. The sideload
+// script's PRODUCT_BUNDLE_IDENTIFIER environment value wins over it through the
+// Sideload configuration; without that value this file's identifier is used.
 // DEVELOPMENT_TEAM = YOURTEAMID
 // PRODUCT_BUNDLE_IDENTIFIER = com.yourname.conductormobile

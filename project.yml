@@ -16,6 +16,7 @@ packages:
 configs:
   Debug: debug
   Release: release
+  Sideload: release
 
 targets:
   ConductorMobile:
@@ -27,6 +28,7 @@ targets:
     configFiles:
       Debug: Config/Base.xcconfig
       Release: Config/Base.xcconfig
+      Sideload: Config/Sideload.xcconfig
     dependencies:
       - package: ConductorCore
       - package: SwiftTerm
