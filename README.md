@@ -7,7 +7,7 @@ The repository contains:
 - `Packages/ConductorCore/` — pure Swift package with the REST client, wire models, terminal control frames, Session Inbox sorter, credential store protocol and pairing verifier. It has no UIKit, SwiftUI or Security dependency.
 - `App/` — the SwiftUI app shell (`ConductorMobile`): dark/zinc theme, five tabs (`Code`, `Terminals`, `Desk`, `Conductor`, `Runs`) and the Settings sheet (pairing, capabilities, push test and preferences).
 - `project.yml` — the XcodeGen source of truth for `ConductorMobile.xcodeproj`. Never commit the generated `.xcodeproj`.
-- `Config/Base.xcconfig` — neutral bundle identifier; `Config/LocalSigning.xcconfig` (gitignored) holds personal signing values.
+- `Config/Base.xcconfig` — neutral bundle identifier; `Config/LocalSigning.xcconfig` (gitignored) holds personal signing values; `Config/Sideload.xcconfig` is the `Sideload` configuration the sideload script uses when a bundle identifier is given.
 - `.github/workflows/ci.yml` — macOS CI for package tests, the unsigned simulator build and the sideload build.
 
 ## Requirements
@@ -98,7 +98,9 @@ DEVELOPMENT_TEAM = YOURTEAMID
 PRODUCT_BUNDLE_IDENTIFIER = com.yourname.conductormobile
 ```
 
-`Config/LocalSigning.xcconfig` is gitignored. The same values can also be passed as environment variables: `DEVELOPMENT_TEAM` wins over the file's team, and `PRODUCT_BUNDLE_IDENTIFIER` wins over the file's bundle identifier for the app target only. The sideload script passes the bundle identifier as `CONDUCTOR_BUNDLE_ID` so Swift package resource bundles keep their own identifiers.
+`Config/LocalSigning.xcconfig` is gitignored. The same values can also be passed as environment variables: `DEVELOPMENT_TEAM` wins over the file's team. The bundle identifier precedence is: the script's `PRODUCT_BUNDLE_IDENTIFIER` environment value, then the file's value, then `com.example.conductormobile`. The script's value wins through the `Sideload` configuration, which passes it as `CONDUCTOR_BUNDLE_ID` so Swift package resource bundles keep their own identifiers.
+
+A direct `xcodebuild` call that passes `CONDUCTOR_BUNDLE_ID` must also use `-configuration Sideload`; otherwise the override is ignored.
 
 ## Sideload builds
 
