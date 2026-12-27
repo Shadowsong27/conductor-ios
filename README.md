@@ -5,7 +5,7 @@ Native SwiftUI + SwiftTerm iOS operator app for Agentic Conductor.
 The repository contains:
 
 - `Packages/ConductorCore/` — pure Swift package with the REST client, wire models, terminal control frames, Session Inbox sorter, credential store protocol and pairing verifier. It has no UIKit, SwiftUI or Security dependency.
-- `App/` — the SwiftUI app shell (`ConductorMobile`): dark/zinc theme, five tabs (`Code`, `Terminals`, `Desk`, `Conductor`, `Runs`) and the Settings sheet (pairing, capabilities, push test and preferences).
+- `App/` — the SwiftUI app shell (`ConductorMobile`): 17 Conductor Web themes (Light, Dark or System), five tabs (`Code`, `Desk`, `Conductor`, `Runs`, `Settings`) and the Settings tab (appearance, server connection, capabilities, push test and refresh preferences).
 - `project.yml` — the XcodeGen source of truth for `ConductorMobile.xcodeproj`. Never commit the generated `.xcodeproj`.
 - `Config/Base.xcconfig` — neutral bundle identifier; `Config/LocalSigning.xcconfig` (gitignored) holds personal signing values; `Config/Sideload.xcconfig` is the `Sideload` configuration the sideload script uses when a bundle identifier is given.
 - `.github/workflows/ci.yml` — macOS CI for package tests, the unsigned simulator build and the sideload build.
@@ -41,7 +41,7 @@ The macOS CI job runs those checks plus the unsigned sideload build on every pul
 
 ## Server pairing (HTTPS only)
 
-Pair with the server's `https://` address and a Bearer token in the Settings sheet (gear button on every tab). `http://` addresses are refused; use the HTTPS address published by the Conductor deployment. Pairing checks `GET /api/v1/auth/status` and then `GET /api/v1/mobile/summary`, and saves the URL and token in the Keychain only after both checks pass. The stored token is never displayed.
+Pair with the server's `https://` address and a Bearer token in **Settings → Server Connection → Change server** (or **Connect server** on any tab that shows it). `http://` addresses are refused; use the HTTPS address published by the Conductor deployment. Pairing checks `GET /api/v1/auth/status` and then `GET /api/v1/mobile/summary`, and saves the URL and token in the Keychain only after both checks pass. The stored token is never displayed.
 
 ## Code tab
 
@@ -53,9 +53,9 @@ The **Code** tab is the first tab and is selected at launch. It lists Native Cod
 - **Dictation:** the microphone button dictates into the composer using on-device speech recognition only (`requiresOnDeviceRecognition`); iOS asks for microphone and speech permission on the first tap, and `project.yml` declares `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription`. If permission is refused or on-device recognition is unavailable, one inline line says why and the keyboard's own dictation still works.
 - **Open in Terminal:** the toolbar terminal button hands off to a tmux terminal when the chat has a session and no turn is running.
 
-## Terminals tab
+## Terminals (inside Code)
 
-The **Terminals** tab is the primary operator screen.
+**Terminals** is a side of the **Code** tab, next to **Chats**. It works even on a server without Coding Chat. It is the primary operator screen.
 
 - **Session Inbox:** combines Conductor-managed sessions and external host tmux sessions in one list, sorted `needs_you` (amber, with the attention reason) → `working` → `idle` → `shell` → exited. Pull to refresh, swipe a running Conductor session to **Stop** (with confirmation), or tap **+** to start a new session (`Claude Code`, `Antigravity`, `Codex`, `Pi Agent` or `Shell`, with optional label and folder; empty folder means the home folder).
 - **Native terminal:** opens with SwiftTerm, silent reconnect on loss, and a foreground wake probe. The touch keybar provides `Esc`, `Tab`, `^C`, `^L`, arrow keys, `Prompt` and return; **Prompt** opens a multi-line composer that works with iOS dictation and sends the text plus return. Font size is persisted in `terminal.fontSize` (6–24, default 12); pinch or the terminal menu changes it.
@@ -76,7 +76,7 @@ The **Runs** tab has a segmented switch between **Runs** and **Projects**.
 
 ## Settings
 
-The gear button opens the **Settings** sheet. While paired it shows:
+The **Settings** tab holds **Appearance** (Light, Dark or System, and one of 17 themes), then the server connection. While paired it also shows:
 
 - **Connection:** server version, chat engine and **Forget server**.
 - **Capabilities:** whether auth is required and whether the server supports terminal observe, the ready frame and agent state.

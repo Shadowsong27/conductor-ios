@@ -53,16 +53,15 @@ final class ThemeStore {
     /// Sets the light or dark appearance of every window, so sheets, alerts and the keyboard match.
     /// System mode leaves the phone's own choice in place.
     func applyWindowStyle() {
-        let style: UIUserInterfaceStyle
-        switch selection.mode {
-        case .system: style = .unspecified
-        case .light: style = .light
-        case .dark: style = .dark
-        }
+        let mode = selection.mode
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows {
-                window.overrideUserInterfaceStyle = style
+                window.overrideUserInterfaceStyle = switch mode {
+                case .system: .unspecified
+                case .light: .light
+                case .dark: .dark
+                }
             }
         }
         applyBarAppearance()

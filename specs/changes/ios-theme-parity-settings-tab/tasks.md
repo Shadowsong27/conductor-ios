@@ -74,15 +74,15 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `App/ThemeStore.swift`, back `App/Theme.swift` with it, and connect it in `ConductorMobileApp.swift`: window style, system scheme changes and badge colour. Remove both `.preferredColorScheme(.dark)` calls and `UIUserInterfaceStyle` from `project.yml` (D3)
-- [ ] 2.2 Replace every `Theme.elevated` and every `foregroundStyle(Theme.background)` on a primary button with the token in the Visual Delta, in all files `git grep` lists. Give the navigation bars and the tab bar the `sidebar` surface, and sheets the `popover` surface
+- [x] 2.1 Add `App/ThemeStore.swift`, back `App/Theme.swift` with it, and connect it in `ConductorMobileApp.swift`: window style, system scheme changes and badge colour. Remove both `.preferredColorScheme(.dark)` calls and `UIUserInterfaceStyle` from `project.yml` (D3)
+- [x] 2.2 Replace every `Theme.elevated` and every `foregroundStyle(Theme.background)` on a primary button with the token in the Visual Delta, in all files `git grep` lists. Give the navigation bars and the tab bar the `sidebar` surface, and sheets the `popover` surface
 <!-- opsx:tdd:2.2:begin -->
   - **Input**: git grep -nE "Theme\.elevated|preferredColorScheme|foregroundStyle\(Theme\.background\)|UIUserInterfaceStyle" -- App project.yml
   - **Expected Output**: No output
   - **Validation**: The command prints nothing, and the CI Simulator build passes
 <!-- opsx:tdd:2.2:end -->
 - [ ] 2.3 Apply the thread surfaces: message bubble, composer bar, composer box and send button in `ChatPrimitives.swift`, `ChatThreadView.swift` and `CodingChatThreadView.swift`; the `code` surface in `CodingMessageRow.swift`; hide the tab bar in the coding thread (D5, Visual Delta)
-- [ ] 2.4 Add `apply(palette:)` to `TerminalHostController`, call it in `init`, and call it from `TerminalScreen` when the theme changes (D4)
+- [x] 2.4 Add `apply(palette:)` to `TerminalHostController`, call it in `init`, and call it from `TerminalScreen` when the theme changes (D4)
 
 ## 3. Navigation and Settings
 
@@ -94,10 +94,10 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add `App/SegmentedSwitcher.swift` and use it in `RunsTabView.swift` (D6)
-- [ ] 3.2 Change `RootTabView.swift` to the five tabs and remove the gear button. Add the `Chats | Terminals` switcher to `CodingTabView.swift` with the D5 rules
-- [ ] 3.3 Move `App/PairingSettingsSheet.swift` to `App/Settings/ConnectionSheet.swift` with only the pairing form, and open it from `ServerGate` and Settings (D7)
-- [ ] 3.4 Add `App/Settings/SettingsTabView.swift` with the four sections, the theme picker and its check rule (D7)
+- [x] 3.1 Add `App/SegmentedSwitcher.swift` and use it in `RunsTabView.swift` (D6)
+- [x] 3.2 Change `RootTabView.swift` to the five tabs and remove the gear button. Add the `Chats | Terminals` switcher to `CodingTabView.swift` with the D5 rules
+- [x] 3.3 Move `App/PairingSettingsSheet.swift` to `App/Settings/ConnectionSheet.swift` with only the pairing form, and open it from `ServerGate` and Settings (D7)
+- [x] 3.4 Add `App/Settings/SettingsTabView.swift` with the four sections, the theme picker and its check rule (D7)
 - [ ] 3.5 Add the row details of the board: the Desk dot, the Conductor `open` state and the Terminals `needs you · <reason>` text (Visual Delta)
 
 ## 4. Screenshots in CI
@@ -138,7 +138,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 Copy `docs/design/ios-ux-overhaul.html` from commit `c94dcb72731e96482eaf8d1d9a9f36dddf2bd4ea` without changes. Update `AGENTS.md` and `README.md` (D10)
+- [x] 5.1 Copy `docs/design/ios-ux-overhaul.html` from commit `c94dcb72731e96482eaf8d1d9a9f36dddf2bd4ea` without changes. Update `AGENTS.md` and `README.md` (D10)
 <!-- opsx:tdd:5.1:begin -->
   - **Input**: git diff --no-index --stat <(git show c94dcb72731e96482eaf8d1d9a9f36dddf2bd4ea:docs/design/ios-ux-overhaul.html) docs/design/ios-ux-overhaul.html
   - **Expected Output**: No difference
