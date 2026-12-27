@@ -29,6 +29,44 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Check for self-referencing build settings
+        run: |
+          # Fails when a setting in Config/ refers to its own name, for example
+          # PRODUCT_BUNDLE_IDENTIFIER = $(CONDUCTOR_BUNDLE_ID:default=$(PRODUCT_BUNDLE_IDENTIFIER)).
+          # xcodebuild -showBuildSettings resolves such a line without failing, so this static check is needed.
+          python3 - <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          root = Path("Config")
+          files = sorted(set(root.rglob("*.xcconfig")) | set(root.rglob("*.xcconfig.example")))
+          if not files:
+              print("ERROR: no *.xcconfig or *.xcconfig.example files found under Config/", file=sys.stderr)
+              sys.exit(1)
+
+          assignment = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[[^\]]*\])?\s*=(.*)$")
+          hits = 0
+          for path in files:
+              for lineno, raw in enumerate(path.read_text().splitlines(), start=1):
+                  code = raw.split("//", 1)[0].strip()
+                  match = assignment.match(code)
+                  if not match:
+                      continue
+                  name, value = match.group(1), match.group(2)
+                  self_ref = re.compile(
+                      r"\$\(" + re.escape(name) + r"[:)]|\$\{" + re.escape(name) + r"[:}]"
+                  )
+                  if self_ref.search(value):
+                      hits += 1
+                      print(f"{path}:{lineno}: {raw.strip()}")
+
+          print(f"Checked {len(files)} xcconfig file(s): {hits} self-referencing setting(s)")
+          if hits:
+              print("ERROR: a build setting refers to its own name. Remove the self-reference.", file=sys.stderr)
+              sys.exit(1)
+          PY
+
       - name: Generate Xcode project
         run: xcodegen generate
 
