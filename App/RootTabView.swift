@@ -247,6 +247,7 @@ func chatEngineText(_ summary: MobileSummary?) -> String {
     return name
 }
 
+@MainActor
 func chatEngineColor(_ summary: MobileSummary?) -> Color {
     guard let name = summary?.server.chatEngineName, !name.isEmpty else {
         return Theme.mutedForeground
@@ -273,6 +274,7 @@ func countText(_ value: Int?) -> String {
     return String(value)
 }
 
+@MainActor
 func countColor(_ value: Int?, highlightWhenPositive: Bool = false) -> Color {
     guard let value else {
         return Theme.mutedForeground

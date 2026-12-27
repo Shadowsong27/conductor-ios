@@ -79,9 +79,14 @@ final class AppSession: ObservableObject {
         }
     }
 
-    /// The session for this launch: fixture data for UI tests in debug builds, otherwise the live one.
+    /// The session for this launch: fixture data when a debug build gets `-ui-fixtures`, otherwise the live session.
     static func launched() -> AppSession {
-        AppSession()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-fixtures") {
+            return UIFixtures.makeSession()
+        }
+        #endif
+        return AppSession()
     }
 
     func refreshSummary() async {

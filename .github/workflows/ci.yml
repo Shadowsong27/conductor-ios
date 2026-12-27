@@ -161,6 +161,67 @@ jobs:
       - name: Build iOS simulator app
         run: xcodebuild build -project ConductorMobile.xcodeproj -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
 
+      - name: Run Simulator screenshot tests
+        run: |
+          set -uo pipefail
+          DEVICE_ID=$(python3 - <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          candidates = []
+          for runtime, devices in data["devices"].items():
+              if "iOS-18" not in runtime:
+                  continue
+              for device in devices:
+                  if device.get("isAvailable") and device.get("name") == "iPhone 16":
+                      candidates.append((runtime, device["udid"]))
+          if not candidates:
+              print("ERROR: no available iPhone 16 with an iOS 18 runtime on this runner", file=sys.stderr)
+              sys.exit(1)
+          candidates.sort(reverse=True)
+          print(candidates[0][1])
+          PY
+          ) || exit 1
+          echo "Simulator device id: $DEVICE_ID"
+
+          SNAPSHOTS="$RUNNER_TEMP/snapshots"
+          rm -rf "$SNAPSHOTS"
+          xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
+            -destination "id=$DEVICE_ID" -skipPackagePluginValidation \
+            -only-testing:ConductorMobileUITests \
+            TEST_RUNNER_SNAPSHOT_DIR="$SNAPSHOTS"
+          TEST_STATUS=$?
+
+          MISSING=0
+          for theme in notion-light catppuccin-frappe; do
+            for screen in code-chats code-terminals coding-thread desk conductor runs settings-appearance settings-connection; do
+              if [ ! -s "$SNAPSHOTS/$theme-$screen.png" ]; then
+                echo "ERROR: missing screenshot $theme-$screen.png" >&2
+                MISSING=$((MISSING + 1))
+              fi
+            done
+          done
+          if [ ! -s "$SNAPSHOTS/catppuccin-frappe-switched-nord-code-chats.png" ]; then
+            echo "ERROR: missing screenshot catppuccin-frappe-switched-nord-code-chats.png" >&2
+            MISSING=$((MISSING + 1))
+          fi
+          echo "Screenshots written: $(ls "$SNAPSHOTS" 2>/dev/null | wc -l | tr -d ' ') of 17"
+          if [ "$MISSING" -ne 0 ]; then exit 1; fi
+          if [ "$TEST_STATUS" -ne 0 ]; then
+            echo "ERROR: the Simulator UI tests failed (exit $TEST_STATUS)" >&2
+            exit "$TEST_STATUS"
+          fi
+
+      - name: Upload Simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-screenshots
+          path: ${{ runner.temp }}/snapshots
+          if-no-files-found: warn
+
       - name: Build unsigned sideload IPA
         run: ./scripts/build-sideload.sh
 
