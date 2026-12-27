@@ -56,14 +56,7 @@ final class TerminalHostController: NSObject, @preconcurrency TerminalViewDelega
     private var lastContainerSize: CGSize = .zero
     private var lastReportedScrolledUp = false
 
-    private static let background = UIColor(
-        red: 9.0 / 255.0,
-        green: 9.0 / 255.0,
-        blue: 11.0 / 255.0,
-        alpha: 1.0
-    )
-
-    init(fontSize: CGFloat, mode: TerminalMode = .fit) {
+    init(fontSize: CGFloat, mode: TerminalMode = .fit, palette: TerminalPalette) {
         let container = TerminalContainerView(frame: .zero)
         let panScrollView = UIScrollView(frame: .zero)
         let font = UIFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
@@ -74,13 +67,11 @@ final class TerminalHostController: NSObject, @preconcurrency TerminalViewDelega
         self.mode = mode
         super.init()
 
-        container.backgroundColor = Self.background
         container.clipsToBounds = true
         container.onLayout = { [weak self] in
             self?.handleContainerLayout()
         }
 
-        panScrollView.backgroundColor = Self.background
         panScrollView.contentInsetAdjustmentBehavior = .never
         panScrollView.showsHorizontalScrollIndicator = true
         panScrollView.showsVerticalScrollIndicator = true
@@ -94,13 +85,25 @@ final class TerminalHostController: NSObject, @preconcurrency TerminalViewDelega
         view.allowMouseReporting = false
         view.inputAccessoryView = nil
         view.changeScrollback(5000)
-        view.nativeBackgroundColor = Self.background
-        view.nativeForegroundColor = UIColor(
-            red: 250.0 / 255.0,
-            green: 250.0 / 255.0,
-            blue: 250.0 / 255.0,
-            alpha: 1.0
-        )
+        apply(palette: palette)
+    }
+
+    /// Paints the terminal in a theme's colours. Call it again when the theme changes; the session keeps running.
+    /// The 256-colour table reads the background and text, so `installColors` runs last.
+    func apply(palette: TerminalPalette) {
+        let background = UIColor(palette.background)
+        container.backgroundColor = background
+        panScrollView.backgroundColor = background
+        view.nativeBackgroundColor = background
+        view.nativeForegroundColor = UIColor(palette.foreground)
+        view.caretColor = UIColor(palette.cursor)
+        view.caretTextColor = UIColor(palette.cursorText)
+        view.selectedTextBackgroundColor = UIColor(palette.selection)
+        view.selectedTextForegroundColor = UIColor(palette.foreground)
+        view.installColors(palette.ansi.map {
+            SwiftTerm.Color(red8: $0.red, green8: $0.green, blue8: $0.blue)
+        })
+        view.setNeedsDisplay()
     }
 
     var applicationCursorKeys: Bool {

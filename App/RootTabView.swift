@@ -3,29 +3,27 @@ import ConductorCore
 
 enum AppTab: Hashable {
     case code
-    case terminals
     case desk
     case conductor
     case runs
+    case settings
 }
 
 struct RootTabView: View {
     @EnvironmentObject private var session: AppSession
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showingSettings = false
     @State private var selection: AppTab = .code
 
     var body: some View {
         TabView(selection: $selection) {
             NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
+                ServerGate {
                     if let credentials = session.credentials {
-                        CodingTabView(credentials: credentials, selection: $selection)
+                        CodingTabView(credentials: credentials)
                             .id(credentials)
                     }
                 }
                 .navigationTitle("Code")
-                .toolbar { settingsToolbar }
             }
             .tabItem {
                 Label(
@@ -37,19 +35,7 @@ struct RootTabView: View {
             .badge(session.codingUnseenCount)
 
             NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
-                    SessionInboxView()
-                }
-                .navigationTitle("Terminals")
-                .toolbar { settingsToolbar }
-            }
-            .tabItem {
-                Label("Terminals", systemImage: "terminal")
-            }
-            .tag(AppTab.terminals)
-
-            NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
+                ServerGate {
                     if let credentials = session.credentials {
                         DeskListView(
                             credentials: credentials,
@@ -63,7 +49,6 @@ struct RootTabView: View {
                     }
                 }
                 .navigationTitle("Desk")
-                .toolbar { settingsToolbar }
             }
             .tabItem {
                 Label("Desk", systemImage: "tray.full")
@@ -72,14 +57,13 @@ struct RootTabView: View {
             .badge(deskWaitingCount)
 
             NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
+                ServerGate {
                     if let credentials = session.credentials {
                         ConductorChatsView(credentials: credentials)
                             .id(credentials)
                     }
                 }
                 .navigationTitle("Conductor")
-                .toolbar { settingsToolbar }
             }
             .tabItem {
                 Label("Conductor", systemImage: "bubble.left.and.bubble.right")
@@ -87,23 +71,26 @@ struct RootTabView: View {
             .tag(AppTab.conductor)
 
             NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
+                ServerGate {
                     RunsTabView()
                 }
                 .navigationTitle("Runs")
-                .toolbar { settingsToolbar }
             }
             .tabItem {
                 Label("Runs", systemImage: "play.circle")
             }
             .tag(AppTab.runs)
+
+            NavigationStack {
+                SettingsTabView()
+                    .navigationTitle("Settings")
+            }
+            .tabItem {
+                Label("Settings", systemImage: "gearshape")
+            }
+            .tag(AppTab.settings)
         }
         .tint(Theme.primary)
-        .preferredColorScheme(.dark)
-        .sheet(isPresented: $showingSettings) {
-            PairingSettingsSheet()
-                .environmentObject(session)
-        }
         .onAppear {
             let isActive = scenePhase == .active
             Task { @MainActor in
@@ -122,29 +109,18 @@ struct RootTabView: View {
         }
     }
 
-    private var settingsToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                showingSettings = true
-            } label: {
-                Image(systemName: "gearshape")
-            }
-            .accessibilityLabel("Settings")
-        }
-    }
-
     private var deskWaitingCount: Int {
         session.summary?.counts.deskWaiting ?? 0
     }
 }
 
+/// Shows the content once a server is paired. Otherwise it offers Connect server, which opens the Change Server sheet.
 struct ServerGate<Content: View>: View {
     @EnvironmentObject private var session: AppSession
-    @Binding var showingSettings: Bool
+    @State private var showingConnection = false
     private let content: () -> Content
 
-    init(showingSettings: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) {
-        self._showingSettings = showingSettings
+    init(@ViewBuilder content: @escaping () -> Content) {
         self.content = content
     }
 
@@ -162,10 +138,10 @@ struct ServerGate<Content: View>: View {
                 }
             } actions: {
                 Button {
-                    showingSettings = true
+                    showingConnection = true
                 } label: {
                     Text("Connect server")
-                        .foregroundStyle(Theme.background)
+                        .foregroundStyle(Theme.primaryForeground)
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
@@ -173,6 +149,10 @@ struct ServerGate<Content: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background.ignoresSafeArea())
+            .sheet(isPresented: $showingConnection) {
+                ConnectionSheet()
+                    .environmentObject(session)
+            }
         } else {
             content()
         }

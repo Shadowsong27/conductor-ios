@@ -4,15 +4,20 @@ import SwiftUI
 @MainActor
 struct ConductorMobileApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var session = AppSession()
+    @Environment(\.colorScheme) private var colorScheme
+    @StateObject private var session = AppSession.launched()
 
     var body: some Scene {
         WindowGroup {
             RootTabView()
                 .environmentObject(session)
-                .preferredColorScheme(.dark)
                 .task {
+                    ThemeStore.shared.setSystemIsDark(colorScheme == .dark)
+                    ThemeStore.shared.applyBarAppearance()
                     await session.refreshSummary()
+                }
+                .onChange(of: colorScheme) { _, newScheme in
+                    ThemeStore.shared.setSystemIsDark(newScheme == .dark)
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {

@@ -44,7 +44,6 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Conductor
         UILaunchScreen: {}
-        UIUserInterfaceStyle: Dark
         UIRequiresFullScreen: false
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Conductor uses the microphone for dictation in coding chats.

@@ -14,7 +14,7 @@ struct UserMessageBubble: View {
                 .padding(.vertical, 8)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                        .fill(Theme.elevated)
+                        .fill(Theme.card)
                 )
                 .opacity(isPending ? 0.6 : 1)
         }
@@ -35,7 +35,7 @@ struct ComposerTextField: View {
             .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
-                    .fill(Theme.elevated)
+                    .fill(Theme.card)
             )
             .disabled(isDisabled)
     }

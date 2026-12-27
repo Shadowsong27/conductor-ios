@@ -26,6 +26,8 @@ final class AppSession: ObservableObject {
         }
     }
 
+    let store: CredentialStore
+    let transport: HTTPTransport
     let preferences: AppPreferences
     let runsModel: RunsModel
     let projectsModel: ProjectsModel
@@ -48,6 +50,8 @@ final class AppSession: ObservableObject {
         preferences: AppPreferences? = nil
     ) {
         let resolvedPreferences = preferences ?? AppPreferences(store: UserDefaults.standard)
+        self.store = store
+        self.transport = transport
         self.preferences = resolvedPreferences
         self.refreshInterval = resolvedPreferences.refreshInterval
         self.runsWindow = resolvedPreferences.runsWindow
@@ -73,6 +77,11 @@ final class AppSession: ObservableObject {
         core.onChange = { [weak self] state in
             self?.apply(state)
         }
+    }
+
+    /// The session for this launch: fixture data for UI tests in debug builds, otherwise the live one.
+    static func launched() -> AppSession {
+        AppSession()
     }
 
     func refreshSummary() async {

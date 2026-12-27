@@ -116,7 +116,7 @@ struct NewCodingChatSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(!ready || isCreating)
-        .listRowBackground(Theme.elevated)
+        .listRowBackground(Theme.card)
     }
 
     private var workspaceSection: some View {
@@ -132,7 +132,7 @@ struct NewCodingChatSheet: View {
                     Text(kind.title).tag(kind)
                 }
             }
-            .listRowBackground(Theme.elevated)
+            .listRowBackground(Theme.card)
             .disabled(isCreating)
 
             switch workspaceKind {
@@ -152,7 +152,7 @@ struct NewCodingChatSheet: View {
                         Text("\(repo.org)/\(repo.name)").tag(Optional(repo.id))
                     }
                 }
-                .listRowBackground(Theme.elevated)
+                .listRowBackground(Theme.card)
                 .disabled(isCreating)
 
                 Toggle(
@@ -162,7 +162,7 @@ struct NewCodingChatSheet: View {
                         set: { draft.worktree = $0 }
                     )
                 )
-                .listRowBackground(Theme.elevated)
+                .listRowBackground(Theme.card)
                 .disabled(isCreating)
             case .newFolder:
                 EmptyView()
@@ -180,7 +180,7 @@ struct NewCodingChatSheet: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .disabled(isCreating)
-                .listRowBackground(Theme.elevated)
+                .listRowBackground(Theme.card)
             }
         } header: {
             Text("Workspace")
@@ -204,7 +204,7 @@ struct NewCodingChatSheet: View {
                 Text("Build").tag(CodingMode.build)
             }
             .pickerStyle(.segmented)
-            .listRowBackground(Theme.elevated)
+            .listRowBackground(Theme.card)
             .disabled(!draft.buildAvailable || isCreating)
         } header: {
             Text("Mode")
@@ -223,7 +223,7 @@ struct NewCodingChatSheet: View {
                 Text("The server picks the model. You can change it in the chat.")
                     .font(.footnote)
                     .foregroundStyle(Theme.mutedForeground)
-                    .listRowBackground(Theme.elevated)
+                    .listRowBackground(Theme.card)
             } else {
                 Picker(
                     "Model",
@@ -236,7 +236,7 @@ struct NewCodingChatSheet: View {
                         Text(option.model).tag(option.model)
                     }
                 }
-                .listRowBackground(Theme.elevated)
+                .listRowBackground(Theme.card)
                 .disabled(isCreating)
 
                 if !efforts.isEmpty {
@@ -251,7 +251,7 @@ struct NewCodingChatSheet: View {
                             Text(effort).tag(effort)
                         }
                     }
-                    .listRowBackground(Theme.elevated)
+                    .listRowBackground(Theme.card)
                     .disabled(isCreating)
                 }
             }
@@ -264,7 +264,7 @@ struct NewCodingChatSheet: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .disabled(isCreating)
-                .listRowBackground(Theme.elevated)
+                .listRowBackground(Theme.card)
         }
     }
 

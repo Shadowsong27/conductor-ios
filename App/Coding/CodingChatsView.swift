@@ -178,7 +178,7 @@ struct CodingChatsView: View {
                 showingNewChat = true
             } label: {
                 Text("New chat")
-                    .foregroundStyle(Theme.background)
+                    .foregroundStyle(Theme.primaryForeground)
                     .frame(minHeight: 44)
                     .padding(.horizontal, 12)
             }

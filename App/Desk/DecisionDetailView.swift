@@ -155,7 +155,7 @@ struct DecisionDetailView: View {
                 .padding(10)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
-                        .fill(Theme.elevated)
+                        .fill(Theme.card)
                 )
             }
         }
@@ -193,7 +193,7 @@ struct DecisionDetailView: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(
-                                    Capsule().fill(Theme.elevated)
+                                    Capsule().fill(Theme.card)
                                 )
                         }
                     }
@@ -262,7 +262,7 @@ struct DecisionDetailView: View {
             Task { await send() }
         } label: {
             Text(sendLabel)
-                .foregroundStyle(Theme.background)
+                .foregroundStyle(Theme.primaryForeground)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.borderedProminent)

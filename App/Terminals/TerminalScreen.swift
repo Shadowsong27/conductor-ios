@@ -24,6 +24,9 @@ struct TerminalScreen: View {
         VStack(spacing: 0) {
             TerminalHostView(controller: model.host)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onChange(of: ThemeStore.shared.themeID) { _, _ in
+                    model.host.apply(palette: ThemeStore.shared.palette.terminal)
+                }
                 .overlay(alignment: .top) {
                     topOverlays
                 }
@@ -98,7 +101,7 @@ struct TerminalScreen: View {
                             cornerRadius: Theme.panelCornerRadius,
                             style: .continuous
                         )
-                        .fill(Theme.elevated)
+                        .fill(Theme.popover)
                     )
             }
             if let text = model.statusPillText {
@@ -127,7 +130,7 @@ struct TerminalScreen: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(Capsule().fill(Theme.elevated))
+            .background(Capsule().fill(Theme.popover))
             .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
             .frame(minHeight: interactive ? 44 : 0)
             .contentShape(Capsule())
@@ -144,7 +147,7 @@ struct TerminalScreen: View {
                     .foregroundStyle(Theme.foreground)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(Capsule().fill(Theme.elevated))
+                    .background(Capsule().fill(Theme.popover))
                     .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
                     .frame(minHeight: 44)
                     .contentShape(Capsule())
