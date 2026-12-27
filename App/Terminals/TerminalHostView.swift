@@ -101,7 +101,12 @@ final class TerminalHostController: NSObject, @preconcurrency TerminalViewDelega
         view.selectedTextBackgroundColor = UIColor(palette.selection)
         view.selectedTextForegroundColor = UIColor(palette.foreground)
         view.installColors(palette.ansi.map {
-            SwiftTerm.Color(red8: $0.red, green8: $0.green, blue8: $0.blue)
+            // SwiftTerm takes 16-bit channels; 8-bit * 257 maps each value exactly.
+            SwiftTerm.Color(
+                red: UInt16($0.red) * 257,
+                green: UInt16($0.green) * 257,
+                blue: UInt16($0.blue) * 257
+            )
         })
         view.setNeedsDisplay()
     }
