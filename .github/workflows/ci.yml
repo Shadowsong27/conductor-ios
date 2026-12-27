@@ -188,10 +188,9 @@ jobs:
 
           SNAPSHOTS="$RUNNER_TEMP/snapshots"
           rm -rf "$SNAPSHOTS"
-          xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
+          TEST_RUNNER_SNAPSHOT_DIR="$SNAPSHOTS" xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
             -destination "id=$DEVICE_ID" -skipPackagePluginValidation \
-            -only-testing:ConductorMobileUITests \
-            TEST_RUNNER_SNAPSHOT_DIR="$SNAPSHOTS"
+            -only-testing:ConductorMobileUITests
           TEST_STATUS=$?
 
           MISSING=0
