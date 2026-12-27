@@ -46,6 +46,11 @@ final class AppPreferencesTests: XCTestCase {
         reloaded.refreshInterval = .off
         XCTAssertEqual(AppPreferences(store: store).refreshInterval, .off)
         XCTAssertEqual(store.integer(forKey: AppPreferences.refreshIntervalKey), 0)
+
+        XCTAssertEqual(preferences.themeSelection, .default)
+        preferences.themeSelection = ThemeSelection(mode: .dark, light: .gruvboxLight, dark: .nord)
+        let themed = AppPreferences(store: store).themeSelection
+        XCTAssertEqual(themed, ThemeSelection(mode: .dark, light: .gruvboxLight, dark: .nord))
     }
 
     func testOutOfSetStoredValuesFallBackToDefaults() {
@@ -56,5 +61,10 @@ final class AppPreferencesTests: XCTestCase {
         let preferences = AppPreferences(store: store)
         XCTAssertEqual(preferences.refreshInterval, .thirty)
         XCTAssertEqual(preferences.runsWindow, .day)
+
+        store.set("auto", forKey: AppPreferences.themeModeKey)
+        store.set("nord", forKey: AppPreferences.lightThemeKey)
+        store.set("missing", forKey: AppPreferences.darkThemeKey)
+        XCTAssertEqual(AppPreferences(store: store).themeSelection, .default)
     }
 }

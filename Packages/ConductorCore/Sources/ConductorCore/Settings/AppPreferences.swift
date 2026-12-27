@@ -23,6 +23,9 @@ public enum RefreshInterval: Int, CaseIterable, Sendable, Equatable, Hashable {
 public final class AppPreferences {
     public static let refreshIntervalKey = "refresh.intervalSeconds"
     public static let runsWindowKey = "runs.window"
+    public static let themeModeKey = "theme.mode"
+    public static let lightThemeKey = "theme.light"
+    public static let darkThemeKey = "theme.dark"
 
     private let store: PreferenceStore
 
@@ -52,5 +55,31 @@ public final class AppPreferences {
         set {
             store.set(newValue.rawValue, forKey: Self.runsWindowKey)
         }
+    }
+
+    /// The stored theme choice. Missing or unknown values fall back to the defaults.
+    /// A light slot must hold a light theme and a dark slot a dark theme.
+    public var themeSelection: ThemeSelection {
+        get {
+            let mode = store.string(forKey: Self.themeModeKey)
+                .flatMap { ThemeMode(rawValue: $0) } ?? ThemeSelection.default.mode
+            let light = Self.theme(store.string(forKey: Self.lightThemeKey), kind: .light)
+                ?? ThemeSelection.default.light
+            let dark = Self.theme(store.string(forKey: Self.darkThemeKey), kind: .dark)
+                ?? ThemeSelection.default.dark
+            return ThemeSelection(mode: mode, light: light, dark: dark)
+        }
+        set {
+            store.set(newValue.mode.rawValue, forKey: Self.themeModeKey)
+            store.set(newValue.light.rawValue, forKey: Self.lightThemeKey)
+            store.set(newValue.dark.rawValue, forKey: Self.darkThemeKey)
+        }
+    }
+
+    private static func theme(_ raw: String?, kind: ThemeKind) -> ThemeID? {
+        guard let raw, let id = ThemeID(rawValue: raw), id.palette.kind == kind else {
+            return nil
+        }
+        return id
     }
 }

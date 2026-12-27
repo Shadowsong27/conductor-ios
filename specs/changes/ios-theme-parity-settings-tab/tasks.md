@@ -35,7 +35,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add `Theme/ThemeCatalog.swift` to `ConductorCore`: the ids, kinds, modes, RGB value with `mix`, the 17 palettes from the D2 table in order, and `ThemeSelection` with `resolve` and `select` (D1, D2)
+- [x] 1.1 Add `Theme/ThemeCatalog.swift` to `ConductorCore`: the ids, kinds, modes, RGB value with `mix`, the 17 palettes from the D2 table in order, and `ThemeSelection` with `resolve` and `select` (D1, D2)
 <!-- opsx:tdd:1.1:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ThemeCatalogTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
@@ -45,7 +45,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC2: `ThemeSelection.resolve` for each mode with the system light and dark (parametrised) → System follows the phone; Light and Dark ignore it
     - TC3: `ThemeSelection.select` of `nord` from System, Light and Dark mode → the dark slot is `nord` and the light slot is unchanged; the mode stays System, or becomes Dark
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Extend `AppPreferences` with the stored theme selection under `theme.mode`, `theme.light` and `theme.dark` (D1)
+- [x] 1.2 Extend `AppPreferences` with the stored theme selection under `theme.mode`, `theme.light` and `theme.dark` (D1)
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter AppPreferencesTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
@@ -54,7 +54,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: extend `testStoresAndReadsIntervalAndWindow`: an empty store, then a saved Dark / `gruvbox-light` / `nord` selection → first System / `notion-light` / `catppuccin-frappe`, then the saved values after a reload
     - TC2: extend `testOutOfSetStoredValuesFallBackToDefaults`: mode `auto`, light slot `nord`, dark slot `missing` → the three defaults
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add `Theme/TerminalPalette.swift`: terminal tokens for each theme and the 16 ANSI, cursor and selection colours (D4)
+- [x] 1.3 Add `Theme/TerminalPalette.swift`: terminal tokens for each theme and the 16 ANSI, cursor and selection colours (D4)
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter ThemeCatalogTests
   - **Expected Output**: Exit code 0; every listed TC has a passing test
