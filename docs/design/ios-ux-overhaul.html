@@ -1,0 +1,1187 @@
+<!doctype html>
+<html lang="en" data-theme="catppuccin-frappe">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Conductor iOS — UX Overhaul Preview</title>
+<style>
+  :root {
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, monospace;
+    --r-lg: 8px;
+    --r-md: 6px;
+    --r-pill: 9999px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* ---- All 15 Conductor Web Themes (exact values from frontend/src/index.css) ---- */
+  html[data-theme="notion-light"] {
+    --sidebar: #f2f2ef; --bg: #fafaf9; --card: #ffffff; --popover: #ffffff;
+    --fg: #37352f; --muted: #6b6964; --border: #e6e6e3; --accent: #efefed;
+    --primary: #2383e2; --primary-fg: #ffffff; --code: #f7f6f3;
+    --success: #0f7b6c; --warning: #d9730d; --destructive: #d44c47;
+    --term-bg: #1c1d24; --term-fg: #e4e6ef;
+  }
+  html[data-theme="obsidian-light"] {
+    --sidebar: #efefef; --bg: #f8f8f8; --card: #ffffff; --popover: #ffffff;
+    --fg: #222222; --muted: #5c5c5c; --border: #dfdfdf; --accent: #ebebeb;
+    --primary: #7c4ddb; --primary-fg: #ffffff; --code: #f5f5f5;
+    --success: #448361; --warning: #d9730d; --destructive: #e93147;
+    --term-bg: #1c1d24; --term-fg: #e4e6ef;
+  }
+  html[data-theme="solarized-light"] {
+    --sidebar: #e9e2ce; --bg: #f5eed9; --card: #fdf6e3; --popover: #fffcf2;
+    --fg: #4b6067; --muted: #586568; --border: #dfd7be; --accent: #e6dfca;
+    --primary: #268bd2; --primary-fg: #fdf6e3; --code: #eee8d5;
+    --success: #859900; --warning: #cb4b16; --destructive: #dc322f;
+    --term-bg: #1c1d24; --term-fg: #e4e6ef;
+  }
+  html[data-theme="catppuccin-latte"] {
+    --sidebar: #dce0e8; --bg: #e6e9ef; --card: #eff1f5; --popover: #f8f9fc;
+    --fg: #4c4f69; --muted: #5c5f77; --border: #ccd0da; --accent: #dce0e8;
+    --primary: #8839ef; --primary-fg: #eff1f5; --code: #e6e9ef;
+    --success: #40a02b; --warning: #fe640b; --destructive: #d20f39;
+    --term-bg: #1c1d24; --term-fg: #e4e6ef;
+  }
+  html[data-theme="gruvbox-light"] {
+    --sidebar: #eadbb2; --bg: #f4e8c4; --card: #fbf1c7; --popover: #fff8dc;
+    --fg: #3c3836; --muted: #665c54; --border: #d9c79a; --accent: #ebdbb2;
+    --primary: #af3a03; --primary-fg: #fbf1c7; --code: #f2e5bc;
+    --success: #79740e; --warning: #d65d0e; --destructive: #cc241d;
+    --term-bg: #1c1d24; --term-fg: #e4e6ef;
+  }
+  html[data-theme="rose-pine-dawn"] {
+    --sidebar: #efe6dc; --bg: #f5eee6; --card: #faf4ed; --popover: #fffaf3;
+    --fg: #575279; --muted: #65607e; --border: #e5dacd; --accent: #f2e9e1;
+    --primary: #907aa9; --primary-fg: #faf4ed; --code: #f2e9e1;
+    --success: #286983; --warning: #d7827e; --destructive: #b4637a;
+    --term-bg: #1c1d24; --term-fg: #e4e6ef;
+  }
+  html[data-theme="notion-dark"] {
+    --sidebar: #141414; --bg: #191919; --card: #212121; --popover: #2a2a2a;
+    --fg: #e0e0e0; --muted: #a6a6a6; --border: #303030; --accent: #2c2c2c;
+    --primary: #529cca; --primary-fg: #191919; --code: #252525;
+    --success: #4dab9a; --warning: #ffa344; --destructive: #ff7369;
+    --term-bg: #141414; --term-fg: #e0e0e0;
+  }
+  html[data-theme="obsidian-dark"] {
+    --sidebar: #161616; --bg: #1d1d1d; --card: #252525; --popover: #2e2e2e;
+    --fg: #e0e0e0; --muted: #a8a8a8; --border: #363636; --accent: #303030;
+    --primary: #a88bfa; --primary-fg: #1e1e1e; --code: #262626;
+    --success: #6dbb8a; --warning: #e9973f; --destructive: #fb464c;
+    --term-bg: #161616; --term-fg: #e0e0e0;
+  }
+  html[data-theme="solarized-dark"] {
+    --sidebar: #00212b; --bg: #002b36; --card: #073642; --popover: #0f424f;
+    --fg: #a3b2b2; --muted: #97aab0; --border: #164e5c; --accent: #0b404d;
+    --primary: #2aa2e6; --primary-fg: #002b36; --code: #073642;
+    --success: #859900; --warning: #cb4b16; --destructive: #dc322f;
+    --term-bg: #00212b; --term-fg: #a3b2b2;
+  }
+  html[data-theme="catppuccin-frappe"] {
+    --sidebar: #232634; --bg: #292c3c; --card: #303446; --popover: #3a3f54;
+    --fg: #c6d0f5; --muted: #b5bfe2; --border: #454a60; --accent: #414559;
+    --primary: #ca9ee6; --primary-fg: #292c3c; --code: #232634;
+    --success: #a6d189; --warning: #ef9f76; --destructive: #e78284;
+    --term-bg: #1e202d; --term-fg: #c6d0f5;
+  }
+  html[data-theme="catppuccin-macchiato"] {
+    --sidebar: #181926; --bg: #1e2030; --card: #24273a; --popover: #2e324a;
+    --fg: #cad3f5; --muted: #b8c0e0; --border: #3b405a; --accent: #363a4f;
+    --primary: #c6a0f6; --primary-fg: #24273a; --code: #1e2030;
+    --success: #a6da95; --warning: #f5a97f; --destructive: #ed8796;
+    --term-bg: #181926; --term-fg: #cad3f5;
+  }
+  html[data-theme="catppuccin-mocha"] {
+    --sidebar: #11111b; --bg: #181825; --card: #1e1e2e; --popover: #292a3d;
+    --fg: #cdd6f4; --muted: #bac2de; --border: #36384d; --accent: #313244;
+    --primary: #cba6f7; --primary-fg: #1e1e2e; --code: #181825;
+    --success: #a6e3a1; --warning: #fab387; --destructive: #f38ba8;
+    --term-bg: #11111b; --term-fg: #cdd6f4;
+  }
+  html[data-theme="gruvbox-dark"] {
+    --sidebar: #1d2021; --bg: #242424; --card: #2c2c2c; --popover: #373533;
+    --fg: #ebdbb2; --muted: #bdae93; --border: #45403d; --accent: #3c3836;
+    --primary: #fe8019; --primary-fg: #282828; --code: #1d2021;
+    --success: #b8bb26; --warning: #fe8019; --destructive: #fb4934;
+    --term-bg: #1d2021; --term-fg: #ebdbb2;
+  }
+  html[data-theme="rose-pine"] {
+    --sidebar: #14121e; --bg: #191724; --card: #211f30; --popover: #2b283f;
+    --fg: #e0def4; --muted: #a9a5c2; --border: #35314a; --accent: #26233a;
+    --primary: #c4a7e7; --primary-fg: #191724; --code: #1f1d2e;
+    --success: #9ccfd8; --warning: #ea9a97; --destructive: #eb6f92;
+    --term-bg: #14121e; --term-fg: #e0def4;
+  }
+  html[data-theme="nord"] {
+    --sidebar: #242933; --bg: #2b303b; --card: #333947; --popover: #3d4455;
+    --fg: #eceff4; --muted: #b4bccd; --border: #464e61; --accent: #3b4252;
+    --primary: #88c0d0; --primary-fg: #2e3440; --code: #3b4252;
+    --success: #a3be8c; --warning: #d08770; --destructive: #bf616a;
+    --term-bg: #242933; --term-fg: #eceff4;
+  }
+  html[data-theme="dracula"] {
+    --sidebar: #1c1d26; --bg: #232530; --card: #2b2d3b; --popover: #353849;
+    --fg: #f8f8f2; --muted: #b8bbd4; --border: #44475a; --accent: #343746;
+    --primary: #bd93f9; --primary-fg: #282a36; --code: #21222c;
+    --success: #50fa7b; --warning: #ffb86c; --destructive: #ff5555;
+    --term-bg: #1c1d26; --term-fg: #f8f8f2;
+  }
+  html[data-theme="tokyo-night"] {
+    --sidebar: #13141c; --bg: #1a1b26; --card: #222433; --popover: #2b2e42;
+    --fg: #c0caf5; --muted: #a9b1d6; --border: #363b54; --accent: #292e42;
+    --primary: #7aa2f7; --primary-fg: #1a1b26; --code: #16161e;
+    --success: #9ece6a; --warning: #ff9e64; --destructive: #f7768e;
+    --term-bg: #11121a; --term-fg: #c0caf5;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: var(--sans); font-size: 14px; line-height: 1.45;
+    background: color-mix(in srgb, var(--sidebar) 75%, #000 25%);
+    color: var(--fg);
+  }
+  button { font-family: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  .mono { font-family: var(--mono); }
+
+  .page {
+    min-height: 100%; display: flex; flex-direction: column;
+  }
+
+  /* Top Review Strip */
+  .review-bar {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px 14px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .rb-tag {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+    border-radius: 5px; padding: 2px 7px;
+  }
+  .rb-sep { width: 1px; height: 16px; background: var(--border); }
+  .rb-btn {
+    padding: 4px 9px; border-radius: var(--r-md);
+    border: 1px solid transparent; color: var(--muted); font-size: 11.5px; font-weight: 500;
+  }
+  .rb-btn:hover { color: var(--fg); background: var(--accent); }
+  .rb-btn.active { background: var(--card); color: var(--fg); border-color: var(--border); font-weight: 600; }
+
+  .stage {
+    flex: 1; display: flex; align-items: flex-start; justify-content: center;
+    padding: 20px 12px 36px; gap: 24px; flex-wrap: wrap;
+  }
+
+  /* iPhone Frame */
+  .iphone {
+    width: 390px; height: 844px; max-width: 100%;
+    border-radius: 42px; overflow: hidden; position: relative;
+    background: var(--bg); color: var(--fg);
+    border: 8px solid #121216;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255,255,255,0.08);
+    display: flex; flex-direction: column;
+  }
+  @media (max-width: 440px) {
+    .stage { padding: 0; }
+    .iphone { width: 100vw; height: calc(100dvh - 46px); border: none; border-radius: 0; box-shadow: none; }
+  }
+
+  .status-bar {
+    height: 44px; flex-shrink: 0; padding: 0 22px;
+    background: var(--sidebar);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12.5px; font-weight: 600;
+  }
+  .notch {
+    width: 110px; height: 24px; border-radius: 14px; background: #000;
+  }
+
+  .nav-bar {
+    min-height: 46px; flex-shrink: 0; padding: 6px 14px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .nav-title-col { flex: 1; min-width: 0; }
+  .nav-title { font-size: 16px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: var(--r-md);
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--fg); border: 1px solid transparent;
+  }
+  .icon-btn:hover { background: var(--accent); }
+  .icon-btn.bordered { background: var(--card); border-color: var(--border); }
+
+  /* Context Ring Pill in Thread Header */
+  .ctx-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 9px; border-radius: var(--r-pill);
+    background: var(--card); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--fg);
+  }
+  .ctx-ring { width: 15px; height: 15px; transform: rotate(-90deg); }
+
+  /* Sub-tab segmented switcher (Chats | Terminals, Runs | Projects) */
+  .seg-wrap {
+    padding: 8px 14px; background: var(--sidebar); border-bottom: 1px solid var(--border);
+  }
+  .seg {
+    display: flex; padding: 2px; border-radius: var(--r-md);
+    background: var(--bg); border: 1px solid var(--border);
+  }
+  .seg button {
+    flex: 1; height: 30px; border-radius: 5px; font-size: 12.5px; font-weight: 500; color: var(--muted);
+  }
+  .seg button.active {
+    background: var(--card); color: var(--fg); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+
+  /* Scroll Area */
+  .screen {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .screen.hidden { display: none; }
+
+  /* Cards & Rows */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--r-lg); padding: 11px 12px;
+    display: flex; flex-direction: column; gap: 5px;
+    text-align: left; width: 100%;
+  }
+  .row-top { display: flex; align-items: center; gap: 8px; }
+  .row-title { font-size: 14px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-preview { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .dot.success { background: var(--success); }
+  .dot.warn { background: var(--warning); }
+  .dot.muted { background: var(--muted); opacity: 0.5; }
+  .status-txt { font-family: var(--mono); font-size: 11px; font-weight: 600; }
+  .status-txt.success { color: var(--success); }
+  .status-txt.warn { color: var(--warning); }
+  .status-txt.muted { color: var(--muted); }
+
+  .sec-hd {
+    font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); padding: 4px 2px 0;
+  }
+
+  /* Chat Thread Elements */
+  .msg-user-wrap { display: flex; justify-content: flex-end; }
+  .msg-user {
+    max-width: 84%; padding: 9px 12px; border-radius: 14px 14px 4px 14px;
+    background: color-mix(in srgb, var(--primary) 16%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
+    font-size: 14px; color: var(--fg);
+  }
+
+  /* Claude Code-style Collapsible Tool Activity Group */
+  .tool-group {
+    border: 1px solid var(--border); border-radius: var(--r-lg);
+    background: var(--card); overflow: hidden;
+  }
+  .tool-group-hd {
+    width: 100%; display: flex; align-items: center; gap: 8px;
+    padding: 9px 11px; font-size: 12.5px; color: var(--muted); text-align: left;
+  }
+  .tool-group-hd strong { color: var(--fg); font-weight: 600; }
+  .tool-group-hd .chev { margin-left: auto; transition: transform 140ms var(--ease-out); }
+  .tool-group.open .tool-group-hd .chev { transform: rotate(90deg); }
+  .tool-list {
+    display: none; border-top: 1px solid var(--border);
+    padding: 4px 6px; background: color-mix(in srgb, var(--bg) 55%, var(--card));
+  }
+  .tool-group.open .tool-list { display: flex; flex-direction: column; gap: 2px; }
+  .tool-item {
+    display: flex; flex-direction: column; border-radius: var(--r-md);
+  }
+  .tool-item-btn {
+    display: flex; align-items: center; gap: 7px; padding: 6px 7px;
+    font-family: var(--mono); font-size: 11.5px; text-align: left; width: 100%;
+    border-radius: var(--r-md);
+  }
+  .tool-item-btn:hover { background: var(--accent); }
+  .tool-name { color: var(--fg); font-weight: 600; flex-shrink: 0; }
+  .tool-arg { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .tool-detail {
+    display: none; margin: 2px 7px 6px 22px; padding: 7px 9px;
+    border-radius: var(--r-md); background: var(--code); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: pre-wrap;
+  }
+  .tool-item.open .tool-detail { display: block; }
+
+  /* Rendered Markdown Assistant Response */
+  .md { display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--fg); }
+  .md h3 { margin: 4px 0 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .md p { margin: 0; }
+  .md ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+  .md code.inline {
+    font-family: var(--mono); font-size: 12.5px; padding: 1px 5px;
+    border-radius: 4px; background: var(--code); border: 1px solid var(--border);
+  }
+  .md-table {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+    border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden;
+  }
+  .md-table th, .md-table td {
+    padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left;
+  }
+  .md-table th { background: var(--sidebar); font-weight: 600; color: var(--muted); font-size: 11px; }
+  .md-table tr:last-child td { border-bottom: none; }
+  .code-box {
+    border: 1px solid var(--border); border-radius: var(--r-md);
+    background: var(--code); overflow: hidden;
+  }
+  .code-box-hd {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 10px; border-bottom: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+  .code-box pre {
+    margin: 0; padding: 9px 10px; overflow-x: auto;
+    font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--fg);
+  }
+
+  /* Live Streaming / Waiting Status Row (persistent during turn) */
+  .stream-row {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 11px; border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--primary) 9%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border));
+    font-size: 12.5px;
+  }
+  .pulse-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--primary);
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
+  .shimmer {
+    font-weight: 500;
+    background: linear-gradient(90deg, var(--fg) 0%, var(--primary) 50%, var(--fg) 100%);
+    background-size: 200% 100%; -webkit-background-clip: text; color: transparent;
+    animation: shimmer 2.2s linear infinite;
+  }
+  @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+  /* Queued Follow-Up Message Card */
+  .queued-list { display: flex; flex-direction: column; gap: 6px; }
+  .queued-card {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 8px 10px; border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--card) 75%, var(--bg));
+    border: 1px dashed var(--border);
+  }
+  .queued-pill {
+    font-family: var(--mono); font-size: 10px; font-weight: 650; text-transform: uppercase;
+    padding: 2px 6px; border-radius: 4px; flex-shrink: 0; margin-top: 1px;
+    color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+  }
+  .queued-text { flex: 1; font-size: 13px; color: var(--muted); }
+  .queued-rm {
+    width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 14px;
+  }
+  .queued-rm:hover { background: var(--accent); color: var(--fg); }
+
+  /* Composer (No Plan/Build, No Dictation, Clean Model Pill + Queue while streaming + Keyboard Collapse) */
+  .composer {
+    flex-shrink: 0; padding: 8px 12px 10px;
+    background: var(--sidebar); border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .composer-box {
+    display: flex; align-items: flex-end; gap: 8px;
+    padding: 6px 6px 6px 12px; border-radius: 14px;
+    background: var(--card); border: 1px solid var(--border);
+  }
+  .composer-box textarea {
+    flex: 1; border: none; outline: none; resize: none; background: transparent;
+    color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.35;
+    padding: 4px 0; max-height: 96px;
+  }
+  .composer-box textarea::placeholder { color: var(--muted); }
+  .send-btn {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--primary); color: var(--primary-fg); font-weight: 700;
+  }
+  .send-btn.stop { background: var(--destructive); color: #fff; }
+  .composer-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .model-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 10px; border-radius: var(--r-pill);
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 12px; font-weight: 550; color: var(--fg);
+  }
+  .model-pill .eff {
+    font-family: var(--mono); font-size: 10.5px; color: var(--primary);
+    padding: 1px 5px; border-radius: 4px;
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  .kb-btn {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 30px; padding: 0 9px; border-radius: var(--r-md);
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 11.5px; color: var(--muted);
+  }
+
+  /* Simulated iOS Keyboard */
+  .sim-keyboard {
+    display: none; flex-shrink: 0; height: 210px;
+    background: color-mix(in srgb, var(--sidebar) 90%, #000 10%);
+    border-top: 1px solid var(--border);
+    padding: 10px 8px; flex-direction: column; justify-content: space-between;
+  }
+  .sim-keyboard.open { display: flex; }
+  .kb-row { display: flex; gap: 5px; justify-content: center; }
+  .kb-key {
+    height: 38px; min-width: 31px; padding: 0 6px; border-radius: 5px;
+    background: var(--card); border: 1px solid var(--border);
+    display: grid; place-items: center; font-size: 15px; color: var(--fg);
+  }
+  .kb-key.wide { flex: 1; max-width: 180px; font-size: 12px; color: var(--muted); }
+
+  /* Bottom Tab Bar (5 native tabs — matches Conductor Web mobile-bottom-nav) */
+  .tab-bar {
+    height: 62px; flex-shrink: 0; padding: 4px 6px 10px;
+    background: var(--sidebar); border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-around;
+  }
+  .tab-bar.hidden { display: none; }
+  .tab-btn {
+    position: relative; flex: 1; height: 46px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    color: var(--muted); font-size: 10.5px; font-weight: 500; border-radius: var(--r-md);
+  }
+  .tab-btn.active { color: var(--primary); font-weight: 650; }
+  .tab-badge {
+    position: absolute; top: 2px; right: 14px;
+    min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-pill);
+    background: var(--warning); color: var(--bg);
+    font-family: var(--mono); font-size: 10px; font-weight: 700;
+    display: grid; place-items: center;
+  }
+
+  /* Settings Tab Theme Picker */
+  .theme-list {
+    border: 1px solid var(--border); border-radius: var(--r-lg);
+    background: var(--card); overflow: hidden;
+  }
+  .theme-row {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-bottom: 1px solid var(--border);
+    font-size: 13.5px; text-align: left;
+  }
+  .theme-row:last-child { border-bottom: none; }
+  .theme-row.selected { background: color-mix(in srgb, var(--primary) 10%, transparent); font-weight: 600; }
+  .swatch {
+    width: 44px; height: 18px; border-radius: 4px; overflow: hidden;
+    display: flex; border: 1px solid var(--border); flex-shrink: 0;
+  }
+  .swatch span { flex: 1; }
+  .check { margin-left: auto; color: var(--primary); font-weight: 700; }
+
+  .field-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13.5px;
+  }
+  .field-row:last-child { border-bottom: none; }
+  .field-val { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .btn-primary {
+    height: 40px; border-radius: var(--r-md); padding: 0 14px;
+    background: var(--primary); color: var(--primary-fg);
+    font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-ghost {
+    height: 36px; border-radius: var(--r-md); padding: 0 12px;
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-danger {
+    color: var(--destructive); font-weight: 600; font-size: 13.5px;
+  }
+
+  /* Bottom Sheet Overlay (Model Picker, Context Inspector, New Chat) */
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 30;
+    background: rgba(0, 0, 0, 0.45);
+    display: none; align-items: flex-end;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    width: 100%; max-height: 78%; overflow-y: auto;
+    background: var(--popover); border-top: 1px solid var(--border);
+    border-radius: 18px 18px 0 0; padding: 10px 14px 24px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .sheet-handle { width: 38px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 2px; }
+  .sheet-hd { display: flex; align-items: center; justify-content: space-between; }
+  .sheet-title { font-size: 15.5px; font-weight: 650; }
+  .model-card {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    padding: 11px 12px; border-radius: var(--r-lg);
+    background: var(--card); border: 1px solid var(--border); text-align: left;
+  }
+  .model-card.active {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  }
+  .ctx-bar-track {
+    height: 8px; border-radius: var(--r-pill); background: var(--accent); overflow: hidden;
+  }
+  .ctx-bar-fill { height: 100%; border-radius: var(--r-pill); background: var(--primary); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="review-bar">
+    <span class="rb-tag">CONDUCTOR iOS UX PREVIEW</span>
+    <span class="rb-sep"></span>
+    <button class="rb-btn" data-quick-theme="notion-light">Notion Light</button>
+    <button class="rb-btn active" data-quick-theme="catppuccin-frappe">Catppuccin Frappé</button>
+    <button class="rb-btn" data-quick-theme="tokyo-night">Tokyo Night</button>
+    <button class="rb-btn" data-quick-theme="notion-dark">Notion Dark</button>
+    <button class="rb-btn" data-quick-theme="nord">Nord</button>
+    <span class="rb-sep"></span>
+    <button class="rb-btn active" id="toggle-stream">Live Streaming: ON</button>
+    <button class="rb-btn" id="toggle-kb">Keyboard: OFF</button>
+  </div>
+
+  <div class="stage">
+    <div class="iphone" id="phone">
+      <div class="status-bar">
+        <span>9:41</span>
+        <div class="notch"></div>
+        <span class="mono" style="font-size:11px">5G · 92%</span>
+      </div>
+
+      <!-- Dynamic Nav Bar -->
+      <div class="nav-bar" id="nav-bar"></div>
+
+      <!-- Optional Sub-tab Bar (Code: Chats | Terminals; Runs: Runs | Projects) -->
+      <div class="seg-wrap" id="seg-wrap" style="display:none"></div>
+
+      <!-- SCREEN: CODE THREAD (default preview screen so every chat UX fix is immediately inspectable) -->
+      <div class="screen" id="screen-thread">
+        <div class="msg-user-wrap">
+          <div class="msg-user">Port Conductor Web's 15-theme system to iOS and fix raw Markdown rendering in Coding Chat.</div>
+        </div>
+
+        <!-- Claude Code-style grouped & collapsible tool run -->
+        <div class="tool-group" id="tool-group-1">
+          <button class="tool-group-hd" onclick="document.getElementById('tool-group-1').classList.toggle('open')">
+            <span style="color:var(--success)">✓</span>
+            <span><strong>Read 3 files</strong>, ran <strong>1 check</strong></span>
+            <span class="mono" style="font-size:11px">3.4s</span>
+            <span class="chev">▸</span>
+          </button>
+          <div class="tool-list">
+            <div class="tool-item" onclick="this.classList.toggle('open')">
+              <button class="tool-item-btn"><span style="color:var(--success)">✓</span><span class="tool-name">Read</span><span class="tool-arg">frontend/src/lib/theme-config.ts</span></button>
+              <div class="tool-detail">defaultMode: "system"
+defaultLight: "notion-light"
+defaultDark: "catppuccin-frappe"</div>
+            </div>
+            <div class="tool-item" onclick="this.classList.toggle('open')">
+              <button class="tool-item-btn"><span style="color:var(--success)">✓</span><span class="tool-name">Read</span><span class="tool-arg">App/Theme.swift</span></button>
+              <div class="tool-detail">Hardcoded dark zinc tokens (#09090B / #18181B). 25 lines.</div>
+            </div>
+            <div class="tool-item" onclick="this.classList.toggle('open')">
+              <button class="tool-item-btn"><span style="color:var(--success)">✓</span><span class="tool-name">Read</span><span class="tool-arg">App/Chat/MessageText.swift</span></button>
+              <div class="tool-detail">Uses .inlineOnlyPreservingWhitespace — leaves headings, lists & tables raw.</div>
+            </div>
+            <div class="tool-item" onclick="this.classList.toggle('open')">
+              <button class="tool-item-btn"><span style="color:var(--success)">✓</span><span class="tool-name">Bash</span><span class="tool-arg">swift test --package-path Packages/ConductorCore</span></button>
+              <div class="tool-detail">Executed 142 tests, 0 failures (1.8s)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Proper Rendered Markdown -->
+        <div class="md">
+          <h3>Theme &amp; Markdown Fixes Ready</h3>
+          <p>Replaced the hardcoded zinc palette with Conductor Web's <strong>15-theme token registry</strong> and block-level Markdown rendering:</p>
+          <ul>
+            <li>Defaults follow <code class="inline">System</code> (<code class="inline">notion-light</code> + <code class="inline">catppuccin-frappe</code>)</li>
+            <li>Headings, lists, blockquotes, and tables render cleanly without raw <code class="inline">#</code> or <code class="inline">|</code> syntax</li>
+          </ul>
+          <table class="md-table">
+            <thead><tr><th>Surface</th><th>Notion Light</th><th>Frappé</th></tr></thead>
+            <tbody>
+              <tr><td>Chrome</td><td class="mono">#f2f2ef</td><td class="mono">#232634</td></tr>
+              <tr><td>Canvas</td><td class="mono">#fafaf9</td><td class="mono">#292c3c</td></tr>
+              <tr><td>Primary</td><td class="mono">#2383e2</td><td class="mono">#ca9ee6</td></tr>
+            </tbody>
+          </table>
+          <div class="code-box">
+            <div class="code-box-hd"><span>swift</span><button class="mono" style="font-size:11px;color:var(--primary)">Copy</button></div>
+            <pre>ThemeRegistry.resolve(
+  mode: .system,
+  light: .notionLight,
+  dark: .catppuccinFrappe
+)</pre>
+          </div>
+        </div>
+
+        <!-- Second user turn + active streaming turn -->
+        <div class="msg-user-wrap">
+          <div class="msg-user">Add the Simulator snapshot test for Light and Dark too.</div>
+        </div>
+
+        <div class="tool-group open" id="tool-group-live">
+          <button class="tool-group-hd" onclick="document.getElementById('tool-group-live').classList.toggle('open')">
+            <span class="pulse-dot"></span>
+            <span><strong>Editing</strong> SnapshotTests.swift · 2 steps</span>
+            <span class="chev">▸</span>
+          </button>
+          <div class="tool-list">
+            <div class="tool-item"><button class="tool-item-btn"><span style="color:var(--success)">✓</span><span class="tool-name">Read</span><span class="tool-arg">.github/workflows/ci.yml</span></button></div>
+            <div class="tool-item"><button class="tool-item-btn"><span class="pulse-dot" style="width:6px;height:6px"></span><span class="tool-name">Edit</span><span class="tool-arg">Tests/SnapshotTests.swift</span></button></div>
+          </div>
+        </div>
+
+        <div class="stream-row" id="live-stream-row">
+          <span class="pulse-dot"></span>
+          <span class="shimmer">Writing iPhone 16 snapshot harness…</span>
+          <span class="mono" style="margin-left:auto;font-size:11px;color:var(--muted)">8s</span>
+        </div>
+
+        <!-- Queued follow-up messages (sent while turn is running) -->
+        <div class="queued-list" id="queued-list">
+          <div class="queued-card">
+            <span class="queued-pill">Queued</span>
+            <span class="queued-text">Also capture the Settings theme picker in both Light and Dark.</span>
+            <button class="queued-rm" onclick="this.parentElement.remove()" title="Remove queued message">×</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN: CODE LIST (Chats | Terminals) -->
+      <div class="screen hidden" id="screen-code">
+        <div id="code-chats-view" style="display:flex;flex-direction:column;gap:9px">
+          <button class="card" onclick="openThread()">
+            <div class="row-top">
+              <span class="dot warn"></span>
+              <span class="row-title">iOS theme parity &amp; Markdown</span>
+              <span class="status-txt success">running</span>
+            </div>
+            <div class="row-preview">Writing iPhone 16 snapshot harness for Notion Light and Catppuccin Frappé…</div>
+            <div class="row-meta">claude · conductor-ios · 8s</div>
+          </button>
+          <button class="card" onclick="openThread()">
+            <div class="row-top">
+              <span class="row-title">Guard follow_reference epic policy</span>
+              <span class="status-txt muted">idle</span>
+            </div>
+            <div class="row-preview">Updated AutoDrivePolicy schema and epic_policies() to include standard epics.</div>
+            <div class="row-meta">claude · agentic-conductor · 14m</div>
+          </button>
+          <button class="card" onclick="openThread()">
+            <div class="row-top">
+              <span class="row-title">Context compact endpoint</span>
+              <span class="status-txt muted">idle</span>
+            </div>
+            <div class="row-preview">Exposed context_tokens, context_window and POST /compact on coding chats.</div>
+            <div class="row-meta">codex · agentic-conductor · 2h</div>
+          </button>
+        </div>
+
+        <div id="code-terminals-view" style="display:none;flex-direction:column;gap:9px">
+          <div class="card">
+            <div class="row-top">
+              <span class="dot warn"></span>
+              <span class="row-title">conductor-ios-preview</span>
+              <span class="status-txt warn">needs you · y/n</span>
+            </div>
+            <div class="row-meta">claude · conductor-ios · 1 attached</div>
+          </div>
+          <div class="card">
+            <div class="row-top">
+              <span class="dot success"></span>
+              <span class="row-title">harn-guards</span>
+              <span class="status-txt success">working · 22s</span>
+            </div>
+            <div class="row-meta">agy · agentic-conductor</div>
+          </div>
+          <div class="card">
+            <div class="row-top">
+              <span class="dot muted"></span>
+              <span class="row-title">main-shell</span>
+              <span class="status-txt muted">shell</span>
+            </div>
+            <div class="row-meta">external · 2 windows</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN: DESK -->
+      <div class="screen hidden" id="screen-desk">
+        <div class="card">
+          <div class="row-top">
+            <span class="dot warn"></span>
+            <span class="row-title">Approve iOS UX overhaul visual board before dispatch?</span>
+          </div>
+          <div class="row-meta">HARN · approval · 12m</div>
+        </div>
+        <div class="card">
+          <div class="row-top">
+            <span class="dot warn"></span>
+            <span class="row-title">Confirm follow_reference required on UI epics</span>
+          </div>
+          <div class="row-meta">HARN · question · 41m</div>
+        </div>
+      </div>
+
+      <!-- SCREEN: CONDUCTOR -->
+      <div class="screen hidden" id="screen-conductor">
+        <div class="card">
+          <div class="row-top"><span class="row-title">Main Conductor Chat #14</span><span class="status-txt muted">open</span></div>
+          <div class="row-meta">main · 5m</div>
+        </div>
+        <div class="card">
+          <div class="row-top"><span class="row-title">HARN — Harness Improvements</span><span class="status-txt muted">open</span></div>
+          <div class="row-meta">project · 1h</div>
+        </div>
+      </div>
+
+      <!-- SCREEN: RUNS -->
+      <div class="screen hidden" id="screen-runs">
+        <div class="sec-hd">Running</div>
+        <div class="card">
+          <div class="row-top">
+            <span class="dot success"></span>
+            <span class="mono" style="font-size:12.5px;font-weight:650">HARN-4891</span>
+            <span class="row-title" style="font-weight:500">Add ui_reference policy guard</span>
+          </div>
+          <div class="row-meta">builder · dev-devmachine · 4m · running</div>
+        </div>
+        <div class="sec-hd">Recent</div>
+        <div class="card">
+          <div class="row-top">
+            <span class="dot muted"></span>
+            <span class="mono" style="font-size:12.5px;font-weight:650">HARN-4870</span>
+            <span class="row-title" style="font-weight:500">Drop unsupported Vitest flags</span>
+          </div>
+          <div class="row-meta">builder · dev-devmachine · 2h ago · merged</div>
+        </div>
+      </div>
+
+      <!-- SCREEN: SETTINGS TAB -->
+      <div class="screen hidden" id="screen-settings">
+        <div class="sec-hd">Appearance</div>
+        <div class="seg" id="mode-seg">
+          <button data-mode="light">Light</button>
+          <button data-mode="dark">Dark</button>
+          <button data-mode="system" class="active">System</button>
+        </div>
+        <div class="theme-list" id="theme-list"></div>
+
+        <div class="sec-hd">Server Connection</div>
+        <div class="theme-list">
+          <div class="field-row">
+            <span style="display:flex;align-items:center;gap:7px"><span class="dot success"></span>Connected</span>
+            <span class="field-val">conductor.homelab.ts</span>
+          </div>
+          <div class="field-row">
+            <span>Server version</span>
+            <span class="field-val">v0.94.2</span>
+          </div>
+          <div class="field-row">
+            <span>Chat engine</span>
+            <span class="field-val">dev-devmachine</span>
+          </div>
+          <div class="field-row">
+            <button class="btn-ghost" onclick="openSheet('sheet-connection')">Change server</button>
+            <button class="btn-danger">Forget server</button>
+          </div>
+        </div>
+
+        <div class="sec-hd">Notifications &amp; Refresh</div>
+        <div class="theme-list">
+          <div class="field-row">
+            <span>Push webhook</span>
+            <button class="btn-ghost" style="height:30px;font-size:12px">Test Alert</button>
+          </div>
+          <div class="field-row">
+            <span>Auto-refresh</span>
+            <span class="field-val">30 s</span>
+          </div>
+          <div class="field-row">
+            <span>Runs window</span>
+            <span class="field-val">24 hours</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- COMPOSER (shown on Code Thread: Queue while streaming + Stop + Model Pill + Keyboard Collapse) -->
+      <div class="composer" id="composer">
+        <div class="composer-box">
+          <textarea id="composer-input" rows="1" placeholder="Queue a follow-up…" onfocus="setKeyboard(true)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();submitComposer();}"></textarea>
+          <button class="send-btn stop" id="stop-btn" title="Stop current turn" onclick="toggleStream()" style="width:30px;height:30px;font-size:11px">■</button>
+          <button class="send-btn" id="send-btn" title="Queue / Send message" onclick="submitComposer()">↑</button>
+        </div>
+        <div class="composer-bar">
+          <button class="model-pill" onclick="openSheet('sheet-model')">
+            <span id="model-pill-name">Opus 4.6</span>
+            <span class="eff" id="model-pill-eff">High</span>
+            <span style="color:var(--muted);font-size:10px">⌄</span>
+          </button>
+          <button class="kb-btn" id="kb-collapse-btn" onclick="setKeyboard(false)" style="display:none">
+            <span>⌄</span><span>Hide keyboard</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Simulated iOS Keyboard -->
+      <div class="sim-keyboard" id="sim-keyboard">
+        <div class="kb-row"><div class="kb-key">q</div><div class="kb-key">w</div><div class="kb-key">e</div><div class="kb-key">r</div><div class="kb-key">t</div><div class="kb-key">y</div><div class="kb-key">u</div><div class="kb-key">i</div><div class="kb-key">o</div><div class="kb-key">p</div></div>
+        <div class="kb-row"><div class="kb-key">a</div><div class="kb-key">s</div><div class="kb-key">d</div><div class="kb-key">f</div><div class="kb-key">g</div><div class="kb-key">h</div><div class="kb-key">j</div><div class="kb-key">k</div><div class="kb-key">l</div></div>
+        <div class="kb-row"><div class="kb-key">⇧</div><div class="kb-key">z</div><div class="kb-key">x</div><div class="kb-key">c</div><div class="kb-key">v</div><div class="kb-key">b</div><div class="kb-key">n</div><div class="kb-key">m</div><div class="kb-key">⌫</div></div>
+        <div class="kb-row"><div class="kb-key">123</div><div class="kb-key wide">space</div><div class="kb-key" style="background:var(--primary);color:var(--primary-fg);border-color:transparent">return</div></div>
+      </div>
+
+      <!-- 5-Tab Bottom Bar -->
+      <nav class="tab-bar" id="tab-bar">
+        <button class="tab-btn active" data-tab="code">
+          <span class="mono" style="font-size:13px">&lt;/&gt;</span>
+          <span>Code</span>
+        </button>
+        <button class="tab-btn" data-tab="desk">
+          <span class="tab-badge">2</span>
+          <span style="font-size:14px">▤</span>
+          <span>Desk</span>
+        </button>
+        <button class="tab-btn" data-tab="conductor">
+          <span style="font-size:14px">◫</span>
+          <span>Conductor</span>
+        </button>
+        <button class="tab-btn" data-tab="runs">
+          <span style="font-size:14px">▶</span>
+          <span>Runs</span>
+        </button>
+        <button class="tab-btn" data-tab="settings">
+          <span style="font-size:14px">⚙</span>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <!-- SHEET: Model & Effort Picker (Claude Code mobile style) -->
+      <div class="sheet-backdrop" id="sheet-model" onclick="if(event.target===this)closeSheets()">
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-hd">
+            <span class="sheet-title">Model &amp; Effort</span>
+            <button class="btn-ghost" style="height:28px;font-size:12px" onclick="closeSheets()">Done</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px" id="model-options">
+            <button class="model-card active" onclick="pickModel(this,'Opus 4.6')">
+              <div><div style="font-weight:650">Claude Opus 4.6</div><div class="row-meta">Deep architecture &amp; complex refactors</div></div>
+              <span class="check">✓</span>
+            </button>
+            <button class="model-card" onclick="pickModel(this,'Sonnet 4.6')">
+              <div><div style="font-weight:650">Claude Sonnet 4.6</div><div class="row-meta">Fast daily coding &amp; iteration</div></div>
+              <span class="check" style="display:none">✓</span>
+            </button>
+            <button class="model-card" onclick="pickModel(this,'Haiku 4.5')">
+              <div><div style="font-weight:650">Claude Haiku 4.5</div><div class="row-meta">Quick lookups &amp; edits</div></div>
+              <span class="check" style="display:none">✓</span>
+            </button>
+          </div>
+          <div class="sec-hd">Effort</div>
+          <div class="seg" id="effort-seg">
+            <button onclick="pickEffort(this,'Low')">Low</button>
+            <button onclick="pickEffort(this,'Medium')">Medium</button>
+            <button class="active" onclick="pickEffort(this,'High')">High</button>
+            <button onclick="pickEffort(this,'Max')">Max</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SHEET: Context Inspector (Claude Code mobile style) -->
+      <div class="sheet-backdrop" id="sheet-context" onclick="if(event.target===this)closeSheets()">
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-hd">
+            <span class="sheet-title">Context</span>
+            <button class="btn-ghost" style="height:28px;font-size:12px" onclick="closeSheets()">Done</button>
+          </div>
+          <div class="card">
+            <div class="row-top">
+              <span style="font-weight:600">Context Window</span>
+              <span class="mono" style="margin-left:auto;font-size:12.5px;font-weight:650">42% · 84k / 200k</span>
+            </div>
+            <div class="ctx-bar-track"><div class="ctx-bar-fill" style="width:42%"></div></div>
+            <div class="row-meta">Cache hit 78% · 12 turns · $0.34</div>
+          </div>
+          <div class="theme-list">
+            <div class="field-row"><span>Repository</span><span class="field-val">Shadowsong27/conductor-ios</span></div>
+            <div class="field-row"><span>Branch</span><span class="field-val">feat/ios-theme-parity</span></div>
+            <div class="field-row"><span>Workspace</span><span class="field-val">Isolated worktree</span></div>
+            <div class="field-row"><span>Harness</span><span class="field-val">Claude Code</span></div>
+          </div>
+          <button class="btn-primary" onclick="closeSheets()">Compact context</button>
+        </div>
+      </div>
+
+      <!-- SHEET: New Coding Chat (No Plan/Build!) -->
+      <div class="sheet-backdrop" id="sheet-new-chat" onclick="if(event.target===this)closeSheets()">
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-hd">
+            <span class="sheet-title">New Coding Chat</span>
+            <button class="btn-ghost" style="height:28px;font-size:12px" onclick="closeSheets()">Cancel</button>
+          </div>
+          <div class="sec-hd">Harness</div>
+          <div class="seg">
+            <button class="active">Claude Code</button>
+            <button>Antigravity</button>
+            <button>Codex</button>
+          </div>
+          <div class="sec-hd">Workspace</div>
+          <div class="theme-list">
+            <div class="field-row"><span>Repository</span><span class="field-val">conductor-ios ⌄</span></div>
+            <div class="field-row"><span>Isolated worktree</span><span class="status-txt success">ON</span></div>
+          </div>
+          <div class="sec-hd">Model &amp; Effort</div>
+          <button class="model-card" onclick="closeSheets();openSheet('sheet-model')">
+            <div><div style="font-weight:600">Claude Opus 4.6</div><div class="row-meta">Effort: High</div></div>
+            <span style="margin-left:auto;color:var(--muted)">›</span>
+          </button>
+          <button class="btn-primary" onclick="closeSheets();openThread()">Start chat</button>
+        </div>
+      </div>
+
+      <!-- SHEET: Change Server Connection -->
+      <div class="sheet-backdrop" id="sheet-connection" onclick="if(event.target===this)closeSheets()">
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-hd">
+            <span class="sheet-title">Change Server</span>
+            <button class="btn-ghost" style="height:28px;font-size:12px" onclick="closeSheets()">Cancel</button>
+          </div>
+          <div class="theme-list">
+            <div class="field-row"><span>Server URL</span><span class="field-val">https://conductor.homelab.ts</span></div>
+            <div class="field-row"><span>Bearer token</span><span class="field-val">Saved</span></div>
+          </div>
+          <button class="btn-primary" onclick="closeSheets()">Verify &amp; Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const THEMES = [
+    { id: "notion-light", name: "Notion Light", kind: "light", sw: ["#fafaf9","#f2f2ef","#37352f","#2383e2"] },
+    { id: "obsidian-light", name: "Obsidian Light", kind: "light", sw: ["#f8f8f8","#efefef","#222222","#7c4ddb"] },
+    { id: "solarized-light", name: "Solarized Light", kind: "light", sw: ["#f5eed9","#e9e2ce","#4b6067","#268bd2"] },
+    { id: "catppuccin-latte", name: "Catppuccin Latte", kind: "light", sw: ["#e6e9ef","#dce0e8","#4c4f69","#8839ef"] },
+    { id: "gruvbox-light", name: "Gruvbox Light", kind: "light", sw: ["#f4e8c4","#eadbb2","#3c3836","#af3a03"] },
+    { id: "rose-pine-dawn", name: "Rosé Pine Dawn", kind: "light", sw: ["#f5eee6","#efe6dc","#575279","#907aa9"] },
+    { id: "notion-dark", name: "Notion Dark", kind: "dark", sw: ["#191919","#141414","#e0e0e0","#529cca"] },
+    { id: "obsidian-dark", name: "Obsidian Dark", kind: "dark", sw: ["#1d1d1d","#161616","#e0e0e0","#a88bfa"] },
+    { id: "solarized-dark", name: "Solarized Dark", kind: "dark", sw: ["#002b36","#00212b","#a3b2b2","#2aa2e6"] },
+    { id: "catppuccin-frappe", name: "Catppuccin Frappé", kind: "dark", sw: ["#292c3c","#232634","#c6d0f5","#ca9ee6"] },
+    { id: "catppuccin-macchiato", name: "Catppuccin Macchiato", kind: "dark", sw: ["#1e2030","#181926","#cad3f5","#c6a0f6"] },
+    { id: "catppuccin-mocha", name: "Catppuccin Mocha", kind: "dark", sw: ["#181825","#11111b","#cdd6f4","#cba6f7"] },
+    { id: "gruvbox-dark", name: "Gruvbox Dark", kind: "dark", sw: ["#242424","#1d2021","#ebdbb2","#fe8019"] },
+    { id: "rose-pine", name: "Rosé Pine", kind: "dark", sw: ["#191724","#14121e","#e0def4","#c4a7e7"] },
+    { id: "nord", name: "Nord", kind: "dark", sw: ["#2b303b","#242933","#eceff4","#88c0d0"] },
+    { id: "dracula", name: "Dracula", kind: "dark", sw: ["#232530","#1c1d26","#f8f8f2","#bd93f9"] },
+    { id: "tokyo-night", name: "Tokyo Night", kind: "dark", sw: ["#1a1b26","#13141c","#c0caf5","#7aa2f7"] },
+  ];
+
+  let activeTheme = "catppuccin-frappe";
+  let currentTab = "code";
+  let inThread = true;
+  let codeSub = "chats";
+  let streaming = true;
+  let keyboardOpen = false;
+
+  function applyTheme(id) {
+    activeTheme = id;
+    document.documentElement.setAttribute("data-theme", id);
+    document.querySelectorAll("[data-quick-theme]").forEach(b =>
+      b.classList.toggle("active", b.dataset.quickTheme === id)
+    );
+    renderThemeList();
+  }
+
+  function renderThemeList() {
+    const list = document.getElementById("theme-list");
+    list.innerHTML = THEMES.map(t => `
+      <button class="theme-row ${t.id === activeTheme ? "selected" : ""}" onclick="applyTheme('${t.id}')">
+        <span class="swatch">${t.sw.map(c => `<span style="background:${c}"></span>`).join("")}</span>
+        <span>${t.name}</span>
+        ${t.id === activeTheme ? '<span class="check">✓</span>' : ''}
+      </button>
+    `).join("");
+  }
+
+  function renderView() {
+    const screens = ["thread","code","desk","conductor","runs","settings"];
+    screens.forEach(s => document.getElementById("screen-" + s).classList.add("hidden"));
+    const nav = document.getElementById("nav-bar");
+    const seg = document.getElementById("seg-wrap");
+    const comp = document.getElementById("composer");
+    const tabs = document.getElementById("tab-bar");
+
+    if (currentTab === "code" && inThread) {
+      document.getElementById("screen-thread").classList.remove("hidden");
+      seg.style.display = "none";
+      comp.style.display = "flex";
+      tabs.classList.add("hidden");
+      nav.innerHTML = `
+        <button class="icon-btn" onclick="inThread=false;setKeyboard(false);renderView()" aria-label="Back">‹</button>
+        <div class="nav-title-col">
+          <div class="nav-title">iOS theme parity &amp; Markdown</div>
+          <div class="nav-sub">conductor-ios · feat/ios-theme-parity</div>
+        </div>
+        <button class="ctx-pill" onclick="openSheet('sheet-context')" title="Context usage">
+          <svg class="ctx-ring" viewBox="0 0 20 20">
+            <circle cx="10" cy="10" r="7.5" fill="none" stroke="var(--border)" stroke-width="2.4"/>
+            <circle cx="10" cy="10" r="7.5" fill="none" stroke="var(--primary)" stroke-width="2.4" stroke-dasharray="47.1" stroke-dashoffset="27.3" stroke-linecap="round"/>
+          </svg>
+          <span>42%</span>
+        </button>
+        <button class="icon-btn bordered mono" style="font-size:12px" title="Open in Terminal">&gt;_</button>
+      `;
+    } else {
+      setKeyboard(false);
+      comp.style.display = "none";
+      tabs.classList.remove("hidden");
+      document.getElementById("screen-" + currentTab).classList.remove("hidden");
+
+      if (currentTab === "code") {
+        nav.innerHTML = `
+          <div class="nav-title-col"><div class="nav-title">Code</div></div>
+          <button class="icon-btn bordered" onclick="openSheet('sheet-new-chat')" title="New coding chat">＋</button>
+        `;
+        seg.style.display = "block";
+        seg.innerHTML = `
+          <div class="seg">
+            <button class="${codeSub==='chats'?'active':''}" onclick="codeSub='chats';renderView()">Chats</button>
+            <button class="${codeSub==='terminals'?'active':''}" onclick="codeSub='terminals';renderView()">Terminals</button>
+          </div>
+        `;
+        document.getElementById("code-chats-view").style.display = codeSub === "chats" ? "flex" : "none";
+        document.getElementById("code-terminals-view").style.display = codeSub === "terminals" ? "flex" : "none";
+      } else if (currentTab === "runs") {
+        nav.innerHTML = `<div class="nav-title-col"><div class="nav-title">Runs</div></div>`;
+        seg.style.display = "block";
+        seg.innerHTML = `<div class="seg"><button class="active">Runs</button><button>Projects</button></div>`;
+      } else {
+        const titles = { desk: "Desk", conductor: "Conductor", settings: "Settings" };
+        nav.innerHTML = `<div class="nav-title-col"><div class="nav-title">${titles[currentTab]}</div></div>`;
+        seg.style.display = "none";
+      }
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(b =>
+      b.classList.toggle("active", b.dataset.tab === currentTab)
+    );
+  }
+
+  function openThread() { currentTab = "code"; inThread = true; renderView(); }
+  function openSheet(id) { document.getElementById(id).classList.add("open"); }
+  function closeSheets() { document.querySelectorAll(".sheet-backdrop").forEach(s => s.classList.remove("open")); }
+
+  function pickModel(btn, name) {
+    document.querySelectorAll("#model-options .model-card").forEach(c => {
+      c.classList.remove("active");
+      c.querySelector(".check").style.display = "none";
+    });
+    btn.classList.add("active");
+    btn.querySelector(".check").style.display = "inline";
+    document.getElementById("model-pill-name").textContent = name;
+  }
+  function pickEffort(btn, eff) {
+    document.querySelectorAll("#effort-seg button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("model-pill-eff").textContent = eff;
+  }
+
+  function setKeyboard(open) {
+    keyboardOpen = open && currentTab === "code" && inThread;
+    document.getElementById("sim-keyboard").classList.toggle("open", keyboardOpen);
+    document.getElementById("kb-collapse-btn").style.display = keyboardOpen ? "inline-flex" : "none";
+    document.getElementById("toggle-kb").classList.toggle("active", keyboardOpen);
+    document.getElementById("toggle-kb").textContent = "Keyboard: " + (keyboardOpen ? "ON" : "OFF");
+  }
+
+  document.querySelectorAll("[data-quick-theme]").forEach(btn =>
+    btn.addEventListener("click", () => applyTheme(btn.dataset.quickTheme))
+  );
+  document.querySelectorAll(".tab-btn").forEach(btn =>
+    btn.addEventListener("click", () => {
+      currentTab = btn.dataset.tab;
+      inThread = false;
+      renderView();
+    })
+  );
+  function toggleStream() {
+    streaming = !streaming;
+    document.getElementById("live-stream-row").style.display = streaming ? "flex" : "none";
+    document.getElementById("tool-group-live").style.display = streaming ? "block" : "none";
+    document.getElementById("queued-list").style.display = streaming ? "flex" : "none";
+    document.getElementById("stop-btn").style.display = streaming ? "inline-flex" : "none";
+    document.getElementById("composer-input").placeholder = streaming ? "Queue a follow-up…" : "Message Claude…";
+    const btn = document.getElementById("toggle-stream");
+    btn.classList.toggle("active", streaming);
+    btn.textContent = "Live Streaming: " + (streaming ? "ON" : "OFF");
+  }
+
+  function submitComposer() {
+    const input = document.getElementById("composer-input");
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    if (streaming) {
+      const card = document.createElement("div");
+      card.className = "queued-card";
+      card.innerHTML = `<span class="queued-pill">Queued</span><span class="queued-text"></span><button class="queued-rm" title="Remove queued message">×</button>`;
+      card.querySelector(".queued-text").textContent = text;
+      card.querySelector(".queued-rm").onclick = () => card.remove();
+      document.getElementById("queued-list").appendChild(card);
+    } else {
+      const wrap = document.createElement("div");
+      wrap.className = "msg-user-wrap";
+      const bubble = document.createElement("div");
+      bubble.className = "msg-user";
+      bubble.textContent = text;
+      wrap.appendChild(bubble);
+      document.getElementById("screen-thread").appendChild(wrap);
+    }
+    const sc = document.getElementById("screen-thread");
+    sc.scrollTop = sc.scrollHeight;
+  }
+
+  document.getElementById("toggle-stream").addEventListener("click", toggleStream);
+  document.getElementById("toggle-kb").addEventListener("click", () => {
+    if (!(currentTab === "code" && inThread)) openThread();
+    setKeyboard(!keyboardOpen);
+  });
+  document.getElementById("screen-thread").addEventListener("click", (e) => {
+    if (keyboardOpen && !e.target.closest("button")) setKeyboard(false);
+  });
+
+  renderThemeList();
+  renderView();
+</script>
+</body>
+</html>
