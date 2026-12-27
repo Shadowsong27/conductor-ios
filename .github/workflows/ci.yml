@@ -32,6 +32,93 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Check bundle identifier settings
+        run: |
+          # Resolves PRODUCT_BUNDLE_IDENTIFIER for each signing path on Xcode 16.4 and 26.3.
+          # Every case runs, even after a failure. The step exits non-zero if any case failed.
+          set +e
+          LOCAL=Config/LocalSigning.xcconfig
+          TMP=$(mktemp -d)
+          CREATED_LOCAL=0
+          cleanup() {
+            if [ "$CREATED_LOCAL" = 1 ]; then rm -f "$LOCAL"; fi
+            rm -rf "$TMP"
+          }
+          trap cleanup EXIT
+
+          for v in 16.4 26.3; do
+            dev="/Applications/Xcode_${v}.app/Contents/Developer"
+            if [ ! -d "$dev" ]; then
+              echo "ERROR: $dev is missing. The bundle identifier check cannot run on Xcode $v." >&2
+              exit 1
+            fi
+          done
+          if [ -e "$LOCAL" ]; then
+            echo "ERROR: $LOCAL already exists. Refusing to overwrite it." >&2
+            exit 1
+          fi
+
+          failures=0
+
+          run_case() {
+            # Args: Xcode version, case name, configuration, expected identifier, [extra xcodebuild args]
+            local v=$1 name=$2 conf=$3 expected=$4
+            shift 4
+            local dev="/Applications/Xcode_${v}.app/Contents/Developer"
+            local out="$TMP/settings-$v-$conf-$name.json"
+            local err="$TMP/stderr-$v-$conf-$name.log"
+            local xcode_version status parsed actual_id actual_conf verdict
+            xcode_version=$(DEVELOPER_DIR="$dev" xcodebuild -version 2>/dev/null | head -n 1)
+            DEVELOPER_DIR="$dev" xcodebuild -showBuildSettings -json \
+              -project ConductorMobile.xcodeproj -scheme ConductorMobile \
+              -configuration "$conf" -skipPackagePluginValidation "$@" \
+              >"$out" 2>"$err"
+            status=$?
+            parsed=$(python3 -c '
+          import json, sys
+          try:
+              data = json.load(open(sys.argv[1]))
+              target = [entry for entry in data if entry.get("target") == "ConductorMobile"][0]
+              settings = target["buildSettings"]
+              print(settings.get("PRODUCT_BUNDLE_IDENTIFIER", "<missing>") + "|" + settings.get("CONFIGURATION", "<missing>"))
+          except Exception:
+              print("<unparsed>|<unparsed>")
+          ' "$out" 2>/dev/null)
+            if [ -z "$parsed" ]; then parsed="<unparsed>|<unparsed>"; fi
+            actual_id=${parsed%%|*}
+            actual_conf=${parsed#*|}
+            verdict=ok
+            if [ "$status" -ne 0 ] || [ "$actual_id" != "$expected" ] || [ "$actual_conf" != "$conf" ]; then
+              verdict=FAIL
+              failures=$((failures + 1))
+            fi
+            echo "Xcode $v ($xcode_version) | case: $name | $conf | xcodebuild exit $status | expected $expected | actual $actual_id (CONFIGURATION $actual_conf) | $verdict"
+            if [ "$status" -ne 0 ] && [ -s "$err" ]; then
+              echo "  last stderr lines:"
+              tail -n 15 "$err" | sed 's/^/    /'
+            fi
+          }
+
+          # Case 1: no Config/LocalSigning.xcconfig, neutral identifier.
+          for v in 16.4 26.3; do
+            for conf in Debug Release; do
+              run_case "$v" no-local-signing "$conf" com.example.conductormobile
+            done
+          done
+
+          # Case 2 and 3: temporary LocalSigning file, then the Sideload override.
+          printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.local\n' >"$LOCAL"
+          CREATED_LOCAL=1
+          for v in 16.4 26.3; do
+            for conf in Debug Release; do
+              run_case "$v" local-signing "$conf" com.example.local
+            done
+            run_case "$v" sideload-override Sideload com.example.override CONDUCTOR_BUNDLE_ID=com.example.override
+          done
+
+          echo "Bundle identifier check: $failures case(s) failed"
+          if [ "$failures" -ne 0 ]; then exit 1; fi
+
       - name: Build iOS simulator app
         run: xcodebuild build -project ConductorMobile.xcodeproj -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
 
