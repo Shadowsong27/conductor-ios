@@ -8,22 +8,24 @@ struct SegmentedSwitcher<Option: Hashable>: View {
     let title: (Option) -> String
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options, id: \.self) { option in
-                segment(for: option)
-            }
-        }
-        .padding(3)
-        .background(
+        ZStack {
+            // The visible track stays compact: 2 pt padding around the 30 pt segments.
             RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
                 .fill(Theme.background)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
-                .strokeBorder(Theme.border, lineWidth: 1)
-        )
+                .frame(height: 34)
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                        .strokeBorder(Theme.border, lineWidth: 1)
+                )
+            HStack(spacing: 2) {
+                ForEach(options, id: \.self) { option in
+                    segment(for: option)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 3)
     }
 
     private func segment(for option: Option) -> some View {
@@ -39,12 +41,12 @@ struct SegmentedSwitcher<Option: Hashable>: View {
                     RoundedRectangle(cornerRadius: Theme.controlCornerRadius - 2, style: .continuous)
                         .fill(isSelected ? Theme.card : Color.clear)
                 )
+                // The visible segment is 30 pt; the tap area inside the label is at least 44 pt.
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // The visible segment is 30 pt; the tap area is at least 44 pt.
-        .padding(.vertical, 7)
         .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

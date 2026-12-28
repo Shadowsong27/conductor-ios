@@ -8,6 +8,7 @@ struct SettingsTabView: View {
     @EnvironmentObject private var session: AppSession
     @State private var confirmingForget = false
     @State private var showingConnection = false
+    @State private var forgetError: String?
 
     private var themes: ThemeStore {
         ThemeStore.shared
@@ -85,6 +86,7 @@ struct SettingsTabView: View {
 
     // MARK: Appearance
 
+    @ViewBuilder
     private var appearanceSection: some View {
         Section("Appearance") {
             SegmentedSwitcher(
@@ -102,9 +104,15 @@ struct SettingsTabView: View {
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
 
+        // The 17 themes form one card of their own, so its top corners are rounded and no
+        // separator sits above the first row.
+        Section {
             ForEach(ThemeCatalog.palettes, id: \.id) { palette in
                 themeRow(palette)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
                     .listRowBackground(
                         palette.id == themes.themeID ? Theme.selectedRowBackground : Theme.card
                     )
@@ -119,15 +127,10 @@ struct SettingsTabView: View {
         return Button {
             themes.select(palette.id)
         } label: {
-            HStack(spacing: 12) {
-                HStack(spacing: 3) {
-                    swatch(palette.background)
-                    swatch(palette.sidebar)
-                    swatch(palette.foreground)
-                    swatch(palette.primary)
-                }
+            HStack(spacing: 10) {
+                swatch(palette)
                 Text(palette.name)
-                    .font(.subheadline)
+                    .font(.subheadline.weight(isOnScreen ? .semibold : .regular))
                     .foregroundStyle(Theme.foreground)
                 Spacer(minLength: 8)
                 if isOnScreen || isOtherSlot {
@@ -144,15 +147,21 @@ struct SettingsTabView: View {
         .accessibilityAddTraits(isOnScreen ? .isSelected : [])
     }
 
-    private func swatch(_ colour: RGB) -> some View {
-        RoundedRectangle(cornerRadius: 3, style: .continuous)
-            .fill(Color(colour))
-            .frame(width: 10, height: 18)
-            .overlay(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(Theme.border, lineWidth: 1)
-            )
-            .accessibilityHidden(true)
+    /// One 44x18 pt rounded bar split into four equal colour segments.
+    private func swatch(_ palette: ThemePalette) -> some View {
+        HStack(spacing: 0) {
+            Color(palette.background)
+            Color(palette.sidebar)
+            Color(palette.foreground)
+            Color(palette.primary)
+        }
+        .frame(width: 44, height: 18)
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(Theme.border, lineWidth: 1)
+        )
+        .accessibilityHidden(true)
     }
 
     // MARK: Server connection
@@ -163,9 +172,9 @@ struct SettingsTabView: View {
             if session.isPaired {
                 HStack(spacing: 8) {
                     Circle()
-                        .fill(session.refreshError == nil ? Theme.success : Theme.destructive)
+                        .fill(connectionStatusColor)
                         .frame(width: 7, height: 7)
-                    Text(session.refreshError == nil ? "Connected" : "Not reachable")
+                    Text(connectionStatusText)
                         .font(.subheadline)
                         .foregroundStyle(Theme.foreground)
                     Spacer(minLength: 8)
@@ -177,6 +186,10 @@ struct SettingsTabView: View {
                     }
                 }
                 .listRowBackground(Theme.card)
+                if let error = session.refreshError {
+                    InlineErrorLine(text: error)
+                        .listRowBackground(Theme.card)
+                }
                 MetricRow(
                     label: "Server version",
                     value: session.summary?.server.daemonVersion ?? "—",
@@ -208,6 +221,10 @@ struct SettingsTabView: View {
                         .frame(minHeight: 44)
                 }
                 .listRowBackground(Theme.card)
+                if let forgetError {
+                    InlineErrorLine(text: forgetError)
+                        .listRowBackground(Theme.card)
+                }
             } else {
                 Text("Not connected")
                     .font(.subheadline)
@@ -229,6 +246,20 @@ struct SettingsTabView: View {
     }
 
     // MARK: Helpers
+
+    private var connectionStatusColor: Color {
+        if session.refreshError != nil {
+            return Theme.destructive
+        }
+        return session.summary != nil ? Theme.success : Theme.mutedForeground
+    }
+
+    private var connectionStatusText: String {
+        if session.refreshError != nil {
+            return "Not reachable"
+        }
+        return session.summary != nil ? "Connected" : "Checking…"
+    }
 
     private var authRequiredText: String {
         guard let authRequired = session.summary?.server.authRequired else {
@@ -286,8 +317,9 @@ struct SettingsTabView: View {
     private func forgetServer() {
         do {
             try session.forgetServer()
+            forgetError = nil
         } catch {
-            // The stored credentials stay as they were; the next visit shows the server still paired.
+            forgetError = "Could not remove the stored credentials. \(error.localizedDescription)"
         }
     }
 }

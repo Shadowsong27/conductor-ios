@@ -45,6 +45,7 @@ final class ScreenshotTests: XCTestCase {
         app.staticTexts["Fix the build"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["A test expects an old colour. I changed the test and the build passes."]
             .waitForExistence(timeout: 20), "Coding thread fixture is missing")
+        XCTAssertFalse(app.tabBars.buttons["Settings"].isHittable, "The coding thread must hide the tab bar")
         capture("coding-thread", theme: theme, into: directory)
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
@@ -68,10 +69,11 @@ final class ScreenshotTests: XCTestCase {
         capture("settings-appearance", theme: theme, into: directory)
 
         if tapNord {
-            // Tapping Nord in Settings must repaint the app at once.
-            let nord = text("Nord", in: app)
+            // Tapping Nord in Settings must select the row and repaint the app at once.
+            let nord = app.buttons["Nord"].firstMatch
             scrollTo(nord, in: app)
             nord.tap()
+            waitForSelected(nord)
         }
         let changeServer = app.buttons["Change server"].firstMatch
         scrollTo(changeServer, in: app)
@@ -85,16 +87,70 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    func testSystemModeFollowsDeviceAppearance() {
+        let device = XCUIDevice.shared
+        let originalAppearance = device.appearance
+        device.appearance = .dark
+        defer { device.appearance = originalAppearance }
+
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-ui-fixtures",
+            "-theme.mode", "system",
+            "-theme.light", "notion-light",
+            "-theme.dark", "catppuccin-frappe",
+        ]
+        app.launch()
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(text("Appearance", in: app).waitForExistence(timeout: 20))
+
+        // In System mode on a dark phone the dark slot (Catppuccin Frappé) is the theme on screen.
+        let frappe = app.buttons["Catppuccin Frappé"].firstMatch
+        scrollTo(frappe, in: app)
+        XCTAssertTrue(frappe.waitForExistence(timeout: 10))
+        waitForSelected(frappe)
+
+        // Switching the phone to light must pick up the light slot, not keep the previous theme.
+        device.appearance = .light
+        let notion = app.buttons["Notion Light"].firstMatch
+        reveal(notion, in: app, swipingUp: false)
+        XCTAssertTrue(notion.waitForExistence(timeout: 10))
+        waitForSelected(notion)
+    }
+
     private func text(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 12) {
+        reveal(element, in: app, swipingUp: true, maxSwipes: maxSwipes)
+    }
+
+    private func reveal(
+        _ element: XCUIElement,
+        in app: XCUIApplication,
+        swipingUp: Bool,
+        maxSwipes: Int = 12
+    ) {
         var swipes = 0
         while !(element.exists && element.isHittable), swipes < maxSwipes {
-            app.swipeUp()
+            if swipingUp {
+                app.swipeUp()
+            } else {
+                app.swipeDown()
+            }
             swipes += 1
         }
+    }
+
+    private func waitForSelected(_ element: XCUIElement, timeout: TimeInterval = 10) {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isSelected == true"),
+            object: element
+        )
+        let result = XCTWaiter().wait(for: [expectation], timeout: timeout)
+        XCTAssertEqual(result, .completed, "\(element) must be selected")
     }
 
     private func capture(_ name: String, theme: String, into directory: URL) {

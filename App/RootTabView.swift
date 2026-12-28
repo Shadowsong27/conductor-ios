@@ -12,6 +12,7 @@ enum AppTab: Hashable {
 struct RootTabView: View {
     @EnvironmentObject private var session: AppSession
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selection: AppTab = .code
 
     var body: some View {
@@ -100,10 +101,14 @@ struct RootTabView: View {
         }
         .tint(Theme.primary)
         .onAppear {
+            ThemeStore.shared.setSystemIsDark(colorScheme == .dark)
             let isActive = scenePhase == .active
             Task { @MainActor in
                 session.codingChatsModel.setActive(isActive)
             }
+        }
+        .onChange(of: colorScheme) { _, newScheme in
+            ThemeStore.shared.setSystemIsDark(newScheme == .dark)
         }
         .onChange(of: scenePhase) { _, newPhase in
             Task { @MainActor in

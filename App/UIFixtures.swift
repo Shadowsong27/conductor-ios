@@ -158,7 +158,7 @@ enum UIFixtures {
             "phase": "build",
             "started_at": iso(minutesAgo: 25),
             "tokens": 12000,
-            "host": "dev-devmachine",
+            "host": "build-host",
             "escalated": false,
             "activity": "working",
             "pr_wait": false,
