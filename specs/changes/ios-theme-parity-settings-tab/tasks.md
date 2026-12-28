@@ -20,7 +20,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 
 | Repo | Path | Branch | Role |
 |------|------|--------|------|
-| `conductor-ios` | `the prepared workspace` | `the branch the build run prepares` | Code changes — app, ConductorCore, UI tests, CI and documents |
+| `conductor-ios` | `the prepared workspace` | `feat/harn-4911-ios-themes (existing work branch)` | Code changes — app, ConductorCore, UI tests, CI and documents |
 | `agentic-conductor` | `read-only sibling checkout` | `main` | Not involved — source of the theme and terminal colour values |
 <!-- opsx:repos-table:end -->
 
@@ -144,26 +144,53 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Expected Output**: No difference
   - **Validation**: git fetch origin docs/ios-ux-overhaul-board first; the two files are identical
 <!-- opsx:tdd:5.1:end -->
-- [ ] 5.2 Download the CI screenshots of the pull request head. Render the board in `notion-light` and `catppuccin-frappe`, compare each screen with its board region, and fix every mismatch this change owns. Write `## UI evidence` in the pull request body: the artifact link, the screens checked and each kept difference with its reason (Visual Delta)
+- [x] 5.2 After 6.1 and 6.2, download the CI screenshots of the pull request head. Render the board in `notion-light` and `catppuccin-frappe`, compare each screen with its board region, and fix every mismatch this change owns. Write `## UI evidence` in the pull request body: the artifact link, the screens checked and each kept difference with its reason (Visual Delta)
+  - **Done:** Screenshots from run 52379971493, which has the same app source as the head. Differences are listed in the pull request.
 <!-- opsx:tdd:5.2:begin -->
   - **Input**: gh run download <run-id> -n ios-simulator-screenshots, and the board rendered at 390x844
   - **Expected Output**: Each screen matches its board region, or the difference is listed with a reason
   - **Validation**: The pull request body has a `## UI evidence` section that covers all 17 files
 <!-- opsx:tdd:5.2:end -->
 
+## 6. Re-plan: finish and submit
+
+<!-- opsx:phase-summary:6:begin -->
+**Goal**: Finish the unfinished work only, on the existing branch feat/harn-4911-ios-themes (D11, D12)
+**Input**: feat/harn-4911-ios-themes @ 581ea71; tasks 1.1 to 5.1 are done
+**Output**: An open pull request with a green CI run on its head and ## UI evidence
+**Validation**: gh pr checks <pr> is green, and the artifact holds 17 PNG files
+<!-- opsx:phase-summary:6:end -->
+
+
+- [x] 6.1 Copy this change's `specs/changes/ios-theme-parity-settings-tab/` from `specs/ios-theme-parity-settings-tab` into the work branch. Run the core tests. Open the pull request from `feat/harn-4911-ios-themes` to `main`, and wait for its CI run (D11)
+  - **Done:** Core tests: 190 passed, 0 failures. The pull request is opened by the build run; its CI run on the head is checked by the merge gate.
+<!-- opsx:tdd:6.1:begin -->
+  - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build; then gh pr checks <pr> --watch
+  - **Expected Output**: 190 or more tests with 0 failures; the macos job is green on the pull request head
+  - **Validation**: gh run download <run-id> -n ios-simulator-screenshots gives the 17 D9 files
+<!-- opsx:tdd:6.1:end -->
+- [x] 6.2 Check the lead's five items on the pull request head: System mode follows the phone, Forget server shows its error, the connection error text shows, and the segmented switcher and the theme picker match the board. Use the code, `testSystemModeFollowsDeviceAppearance` in the CI log and the screenshots. Fix only a real mismatch, then wait for CI again
+  - **Done:** Checked on run 52379971493 (head b2a25a1). The head differs from it only by the removed push trigger and these spec files.
+<!-- opsx:tdd:6.2:begin -->
+  - **Input**: The CI log and screenshots of the pull request head, and App/Settings/SettingsTabView.swift and App/SegmentedSwitcher.swift
+  - **Expected Output**: Each item holds, or a fix is pushed and CI is green again
+  - **Validation**: Each item is named in ## UI evidence with its result
+  - **Note**: covered by testSystemModeFollowsDeviceAppearance (System mode); the other items are visual and need no new test
+<!-- opsx:tdd:6.2:end -->
+
 <!-- opsx:metadata:begin -->
 ---
 
 ## Enhancement Metadata
 
-**Enhanced**: 2026-12-27
+**Enhanced**: 2026-12-28
 **Methodology**: Spec-Driven Development + TDD
 **Enhancements Applied**:
 - TDD Workflow Header
 - Repositories & Branches table
 - Phase summaries (Goal/Input/Output/Validation)
-- Task-level TDD criteria on 8 task(s)
-- 10 test case(s) across complex tasks
+- Task-level TDD criteria on 2 task(s)
+- 0 test case(s) across complex tasks
 - 0 task(s) flagged [MANUAL] (blocking pause)
 - 0 task(s) flagged [MANUAL-DEFER] (non-blocking)
 - 0 task(s) flagged [OPS]

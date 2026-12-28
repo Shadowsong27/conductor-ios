@@ -183,6 +183,37 @@ The UI test signs with the local ad-hoc identity (`CODE_SIGN_IDENTITY=-`), so it
 
 `AGENTS.md` names the board, the web theme source, the `Theme` rule (no literal colours in views) and the UI test. `README.md` describes the new tabs, Settings and the screenshots. The board file is a byte-exact copy, so its "15 themes" text stays.
 
+## Re-plan (2026-12-28)
+
+Read at `conductor-ios` `origin/main @ ae17103` (unchanged since the first plan) and the work branch `feat/harn-4911-ios-themes @ 581ea71`.
+
+**Why:** the epic lead asked for a new plan after coder attempt 1 of the fix-up round timed out. The lead asked to replan only the unfinished work and keep the completed work. The next coder run then finished the fix-up round.
+
+**State of the work branch:**
+
+- Tasks 1.1 to 5.1 are done and ticked on the branch. I checked the code for the late tasks: `.toolbar(.hidden, for: .tabBar)` in `App/Coding/CodingChatThreadView.swift:58` (2.3), the `open` state in `App/Conductor/ConductorChatsView.swift:151` and the `needs you · <reason>` text in `App/Terminals/SessionInboxView.swift:311-319` (3.5).
+- CI run 52305129321 (head dd2da90) is the baseline: green, 17 screenshots.
+- CI run 52379971493 (head b2a25a1) is green with 17 screenshots after the fix-up round. Head `581ea71` differs from `b2a25a1` only by one deleted line in `.github/workflows/ci.yml`, the temporary branch push trigger. CI has not run on `581ea71`, because no pull request is open and the trigger is gone.
+- No pull request exists for the branch. Task 5.2 is open.
+
+**Answers to the lead's request:**
+
+| Lead asked | Answer in this plan |
+|---|---|
+| Inspect pushed fixes first; keep completed work and run 52305129321 | Done above. No task repeats an implementation task. |
+| Check System appearance, Forget Server, connection errors, segmented control and theme picker against the board | Task 6.2: check each item in the code and the PR-head screenshots. Fix only a real mismatch. |
+| Run focused tests | Task 6.1: the `ConductorCore` tests in Docker. The UI tests run in pull-request CI (D9). |
+| Verify final Light/Dark screenshots and CI on the current head | Task 6.1 opens the pull request, so CI runs on its head. Task 5.2 reads that run. |
+| Finish 5.2 and submit the pull request | Tasks 6.1 and 5.2. |
+
+### D11. Open the pull request first, so CI runs on the real head [planner-decided, H3]
+
+CI runs on `pull_request` (`.github/workflows/ci.yml:3-7` on the work branch). Opening the pull request from `feat/harn-4911-ios-themes` gives a run on the exact head. *Rejected:* adding the push trigger back (it puts a temporary edit in the branch again); reusing run 52379971493 as final proof (its head is not the pull request head, even with the same source files).
+
+### D12. Keep the branch history [planner-decided, H3]
+
+The temporary CI commits (50eb5f5, c2a8665, b70cff7, ed96afe, b2a25a1) stay in the history. The final tree is clean, and a squash merge removes them. *Rejected:* a rebase with a force push, which would throw away the commits that the green runs tested.
+
 ## Visual Delta
 
 The approved reference is an interactive HTML board; it has no PNG files. I read its markup, styles and script. The final task renders it for a side-by-side check.
