@@ -54,13 +54,15 @@ final class ThemeStore {
     /// System mode leaves the phone's own choice in place.
     func applyWindowStyle() {
         let mode = selection.mode
-        let style: UIUserInterfaceStyle = switch mode {
-        case .system: .unspecified
-        case .light: .light
-        case .dark: .dark
-        }
         for window in windows {
-            window.overrideUserInterfaceStyle = style
+            switch mode {
+            case .system:
+                window.overrideUserInterfaceStyle = .unspecified
+            case .light:
+                window.overrideUserInterfaceStyle = .light
+            case .dark:
+                window.overrideUserInterfaceStyle = .dark
+            }
         }
         applyBarAppearance()
     }
