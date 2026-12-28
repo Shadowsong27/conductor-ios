@@ -1,0 +1,1052 @@
+<!doctype html>
+<html lang="en" data-theme="catppuccin-frappe">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Conductor iOS — Session Discovery &amp; Resume Existing Preview</title>
+<style>
+  :root {
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, monospace;
+    --r-lg: 8px;
+    --r-md: 6px;
+    --r-pill: 9999px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* Exact Conductor Web theme tokens */
+  html[data-theme="notion-light"] {
+    --sidebar: #f2f2ef; --bg: #fafaf9; --card: #ffffff; --popover: #ffffff;
+    --fg: #37352f; --muted: #6b6964; --border: #e6e6e3; --accent: #efefed;
+    --primary: #2383e2; --primary-fg: #ffffff; --code: #f7f6f3;
+    --success: #0f7b6c; --warning: #d9730d; --destructive: #d44c47;
+    --term-bg: #1c1d24; --term-fg: #e4e6ef;
+  }
+  html[data-theme="catppuccin-frappe"] {
+    --sidebar: #232634; --bg: #292c3c; --card: #303446; --popover: #3a3f54;
+    --fg: #c6d0f5; --muted: #b5bfe2; --border: #454a60; --accent: #414559;
+    --primary: #ca9ee6; --primary-fg: #292c3c; --code: #232634;
+    --success: #a6d189; --warning: #ef9f76; --destructive: #e78284;
+    --term-bg: #1e202d; --term-fg: #c6d0f5;
+  }
+  html[data-theme="tokyo-night"] {
+    --sidebar: #13141c; --bg: #1a1b26; --card: #222433; --popover: #2b2e42;
+    --fg: #c0caf5; --muted: #a9b1d6; --border: #363b54; --accent: #292e42;
+    --primary: #7aa2f7; --primary-fg: #1a1b26; --code: #16161e;
+    --success: #9ece6a; --warning: #ff9e64; --destructive: #f7768e;
+    --term-bg: #11121a; --term-fg: #c0caf5;
+  }
+  html[data-theme="catppuccin-latte"] {
+    --sidebar: #dce0e8; --bg: #e6e9ef; --card: #eff1f5; --popover: #f8f9fc;
+    --fg: #4c4f69; --muted: #5c5f77; --border: #ccd0da; --accent: #dce0e8;
+    --primary: #8839ef; --primary-fg: #eff1f5; --code: #e6e9ef;
+    --success: #40a02b; --warning: #fe640b; --destructive: #d20f39;
+    --term-bg: #1c1d24; --term-fg: #e4e6ef;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: var(--sans); font-size: 14px; line-height: 1.45;
+    background: color-mix(in srgb, var(--sidebar) 75%, #000 25%);
+    color: var(--fg);
+  }
+  button { font-family: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  input { font-family: inherit; color: inherit; }
+  .mono { font-family: var(--mono); }
+
+  .page { min-height: 100%; display: flex; flex-direction: column; }
+
+  /* Top Review Strip */
+  .review-bar {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px 14px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .rb-tag {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+    border-radius: 5px; padding: 2px 7px;
+  }
+  .rb-sep { width: 1px; height: 16px; background: var(--border); }
+  .rb-btn {
+    padding: 4px 9px; border-radius: var(--r-md);
+    border: 1px solid transparent; color: var(--muted); font-size: 11.5px; font-weight: 500;
+  }
+  .rb-btn:hover { color: var(--fg); background: var(--accent); }
+  .rb-btn.active { background: var(--card); color: var(--fg); border-color: var(--border); font-weight: 600; }
+
+  .stage {
+    flex: 1; display: flex; align-items: flex-start; justify-content: center;
+    padding: 20px 12px 36px; gap: 24px; flex-wrap: wrap;
+  }
+
+  /* iPhone Frame */
+  .iphone {
+    width: 390px; height: 844px; max-width: 100%;
+    border-radius: 42px; overflow: hidden; position: relative;
+    background: var(--bg); color: var(--fg);
+    border: 8px solid #121216;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255,255,255,0.08);
+    display: flex; flex-direction: column;
+  }
+  @media (max-width: 440px) {
+    .stage { padding: 0; }
+    .iphone { width: 100vw; height: calc(100dvh - 46px); border: none; border-radius: 0; box-shadow: none; }
+  }
+
+  .status-bar {
+    height: 44px; flex-shrink: 0; padding: 0 22px;
+    background: var(--sidebar);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12.5px; font-weight: 600;
+  }
+  .notch { width: 110px; height: 24px; border-radius: 14px; background: #000; }
+
+  .nav-bar {
+    min-height: 46px; flex-shrink: 0; padding: 6px 14px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .nav-title-col { flex: 1; min-width: 0; }
+  .nav-title { font-size: 16px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: var(--r-md);
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--fg); border: 1px solid transparent; flex-shrink: 0;
+  }
+  .icon-btn:hover { background: var(--accent); }
+  .icon-btn.bordered { background: var(--card); border-color: var(--border); }
+  .icon-btn.primary { background: var(--primary); color: var(--primary-fg); }
+
+  /* Segmented switcher */
+  .seg-wrap {
+    padding: 8px 14px; background: var(--sidebar); border-bottom: 1px solid var(--border);
+  }
+  .seg {
+    display: flex; padding: 2px; border-radius: var(--r-md);
+    background: var(--bg); border: 1px solid var(--border);
+  }
+  .seg button {
+    flex: 1; height: 30px; border-radius: 5px; font-size: 12.5px; font-weight: 500; color: var(--muted);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .seg button.active {
+    background: var(--card); color: var(--fg); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .seg-count {
+    font-family: var(--mono); font-size: 10.5px; padding: 0 5px; border-radius: var(--r-pill);
+    background: var(--accent); color: var(--muted);
+  }
+  .seg button.active .seg-count {
+    background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary);
+  }
+
+  /* Scroll Area */
+  .screen {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 18px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .screen.hidden { display: none; }
+
+  .sec-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 2px 0;
+  }
+  .sec-label {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted);
+  }
+
+  /* Filter pills */
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    height: 26px; padding: 0 10px; border-radius: var(--r-pill);
+    border: 1px solid var(--border); background: var(--card);
+    color: var(--muted); font-size: 11.5px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .pill.active {
+    background: color-mix(in srgb, var(--primary) 16%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+    color: var(--primary); font-weight: 600;
+  }
+  .pill .cnt { font-family: var(--mono); font-size: 10.5px; opacity: 0.85; }
+
+  /* Card */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--r-lg); overflow: hidden;
+  }
+  .row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; width: 100%; text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  .row:last-child { border-bottom: none; }
+  .row:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .row-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .row-title {
+    font-size: 13.5px; font-weight: 600; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row-meta {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  }
+  .dot.working { background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); }
+  .dot.done { background: var(--success); }
+  .dot.idle { background: var(--muted); opacity: 0.55; }
+  .dot.warn { background: var(--warning); }
+
+  .badge {
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    padding: 1px 6px; border-radius: var(--r-pill);
+    border: 1px solid var(--border); background: var(--accent); color: var(--muted);
+    flex-shrink: 0;
+  }
+  .badge.herdr {
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  }
+  .badge.tmux {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 14%, transparent);
+    border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  }
+  .badge.live {
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+    border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+  }
+
+  .act-btn {
+    height: 28px; padding: 0 10px; border-radius: var(--r-md);
+    border: 1px solid var(--border); background: var(--bg);
+    font-size: 12px; font-weight: 600; color: var(--fg);
+    flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .act-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .act-btn.primary {
+    background: var(--primary); border-color: var(--primary); color: var(--primary-fg);
+  }
+
+  /* Expandable Herdr Workspace Rows */
+  .sub-list {
+    background: color-mix(in srgb, var(--bg) 65%, var(--card));
+    border-top: 1px solid var(--border);
+  }
+  .sub-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px 8px 26px; width: 100%; text-align: left;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+    font-size: 12.5px;
+  }
+  .sub-row:last-child { border-bottom: none; }
+  .sub-row:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+  /* Quick action bar inside Chats */
+  .action-strip {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .strip-btn {
+    height: 36px; border-radius: var(--r-md);
+    border: 1px solid var(--border); background: var(--card);
+    font-size: 12.5px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .strip-btn.primary {
+    background: var(--primary); border-color: var(--primary); color: var(--primary-fg);
+  }
+
+  /* Tab Bar */
+  .tab-bar {
+    height: 62px; flex-shrink: 0; padding: 6px 6px 10px;
+    background: var(--sidebar); border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+  }
+  .tab-item {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    color: var(--muted); font-size: 10px; font-weight: 500;
+  }
+  .tab-item.active { color: var(--primary); font-weight: 600; }
+
+  /* Bottom Sheet Modal inside iPhone */
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 25;
+    background: rgba(0,0,0,0.48);
+    display: flex; align-items: flex-end;
+    opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease-out);
+  }
+  .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    width: 100%; max-height: 84%;
+    background: var(--popover); border-top: 1px solid var(--border);
+    border-radius: 18px 18px 0 0;
+    display: flex; flex-direction: column; overflow: hidden;
+    transform: translateY(20px); transition: transform 200ms var(--ease-out);
+  }
+  .sheet-backdrop.open .sheet { transform: translateY(0); }
+  .sheet-handle {
+    width: 36px; height: 4px; border-radius: var(--r-pill);
+    background: var(--border); margin: 8px auto 4px; flex-shrink: 0;
+  }
+  .sheet-head {
+    padding: 6px 14px 10px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .sheet-title { font-size: 15px; font-weight: 650; }
+  .sheet-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .sheet-foot {
+    padding: 10px 14px 16px; border-top: 1px solid var(--border); background: var(--sidebar);
+  }
+  .full-btn {
+    width: 100%; height: 40px; border-radius: var(--r-md);
+    background: var(--primary); color: var(--primary-fg);
+    font-size: 13.5px; font-weight: 650;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .full-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .input-box {
+    width: 100%; height: 36px; padding: 0 10px;
+    border-radius: var(--r-md); border: 1px solid var(--border);
+    background: var(--bg); font-size: 12.5px; outline: none;
+  }
+  .input-box:focus { border-color: var(--primary); }
+
+  .pick-row {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 10px 12px; width: 100%; text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  .pick-row:last-child { border-bottom: none; }
+  .pick-row.selected {
+    background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  }
+  .radio {
+    width: 16px; height: 16px; border-radius: 50%; margin-top: 2px;
+    border: 1.5px solid var(--border); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pick-row.selected .radio {
+    border-color: var(--primary);
+  }
+  .pick-row.selected .radio::after {
+    content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary);
+  }
+
+  /* Attached Terminal / Resumed Thread Views */
+  .term-surface {
+    flex: 1; min-height: 0; background: var(--term-bg); color: var(--term-fg);
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+    padding: 12px; overflow-y: auto; white-space: pre-wrap;
+  }
+  .term-bar {
+    padding: 6px 10px; background: var(--sidebar); border-top: 1px solid var(--border);
+    display: flex; gap: 6px; overflow-x: auto;
+  }
+  .tkey {
+    height: 28px; padding: 0 9px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--card);
+    font-family: var(--mono); font-size: 11px; flex-shrink: 0;
+  }
+
+  .msg { display: flex; flex-direction: column; gap: 4px; }
+  .msg.user { align-items: flex-end; }
+  .bubble-user {
+    max-width: 86%; padding: 9px 12px; border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--primary) 16%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
+    font-size: 13px;
+  }
+  .bubble-asst {
+    padding: 10px 12px; border-radius: var(--r-lg);
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 13px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .history-divider {
+    display: flex; align-items: center; gap: 8px; margin: 4px 0;
+    font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+  }
+  .history-divider::before, .history-divider::after {
+    content: ""; flex: 1; height: 1px; background: var(--border);
+  }
+  .composer {
+    padding: 8px 12px 12px; background: var(--sidebar); border-top: 1px solid var(--border);
+    display: flex; gap: 8px; align-items: center;
+  }
+
+  /* Side Annotation Card (Desktop only, clean minimal) */
+  .notes {
+    width: 310px; max-width: 100%;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--r-lg); padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .notes h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+  .notes ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .notes li strong { color: var(--fg); }
+  @media (max-width: 780px) { .notes { display: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Review Controls -->
+  <div class="review-bar">
+    <span class="rb-tag">HARN-4897</span>
+    <span class="rb-sep"></span>
+    <button class="rb-btn active" data-jump="terminals">1. Terminals (herdr + tmux)</button>
+    <button class="rb-btn" data-jump="chats-sheet">2. Code -> Resume Existing</button>
+    <button class="rb-btn" data-jump="resumed-chat">3. Resumed Thread</button>
+    <button class="rb-btn" data-jump="attached-herdr">4. Attached herdr PTY</button>
+    <span class="rb-sep"></span>
+    <button class="rb-btn" data-theme-set="notion-light">Light</button>
+    <button class="rb-btn active" data-theme-set="catppuccin-frappe">Frappé</button>
+    <button class="rb-btn" data-theme-set="tokyo-night">Tokyo Night</button>
+  </div>
+
+  <div class="stage">
+    <div class="iphone" id="phone">
+      <div class="status-bar">
+        <span>9:41</span>
+        <div class="notch"></div>
+        <span>5G 100%</span>
+      </div>
+
+      <!-- ================= VIEW: CODE LIST (CHATS | TERMINALS) ================= -->
+      <div id="view-code" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+        <div class="nav-bar">
+          <div class="nav-title-col">
+            <div class="nav-title">Code</div>
+            <div class="nav-sub">dev-devmachine</div>
+          </div>
+          <button class="icon-btn bordered" id="btn-refresh" title="Refresh discovery">↻</button>
+          <button class="icon-btn primary" id="btn-new-plus" title="New / Resume">＋</button>
+        </div>
+
+        <div class="seg-wrap">
+          <div class="seg">
+            <button id="seg-chats">Chats <span class="seg-count">3</span></button>
+            <button id="seg-terminals" class="active">Terminals <span class="seg-count">5</span></button>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW: TERMINALS (MANAGED + DISCOVERED HERDR & TMUX) -->
+        <div class="screen" id="pane-terminals">
+          <div class="sec-row">
+            <span class="sec-label">Conductor</span>
+          </div>
+          <div class="card">
+            <button class="row" data-open-term="conductor-term-8fa7cf89" data-source="conductor">
+              <span class="dot working"></span>
+              <div class="row-main">
+                <div class="row-top">
+                  <span class="row-title">Autopilot HARN-4548</span>
+                  <span class="badge">agy</span>
+                </div>
+                <div class="row-meta">
+                  <span>agentic-conductor</span>
+                  <span>·</span>
+                  <span>working</span>
+                </div>
+              </div>
+              <span class="act-btn">Open</span>
+            </button>
+          </div>
+
+          <div class="sec-row">
+            <span class="sec-label">Discovered on Host</span>
+            <div class="pills" id="term-filter">
+              <button class="pill active" data-src="all">All <span class="cnt">4</span></button>
+              <button class="pill" data-src="herdr">herdr <span class="cnt">2</span></button>
+              <button class="pill" data-src="tmux">tmux <span class="cnt">2</span></button>
+            </div>
+          </div>
+
+          <div class="card" id="discovered-list">
+            <!-- Herdr session 1 (expandable workspaces) -->
+            <div class="disc-item" data-src="herdr">
+              <div class="row" style="cursor:pointer;" id="toggle-herdr-default">
+                <span class="dot done"></span>
+                <div class="row-main">
+                  <div class="row-top">
+                    <span class="row-title">default</span>
+                    <span class="badge herdr">herdr</span>
+                  </div>
+                  <div class="row-meta">
+                    <span>5 workspaces · 11 agents</span>
+                  </div>
+                </div>
+                <button class="act-btn primary" data-open-term="herdr:default" data-source="herdr">Attach</button>
+              </div>
+              <div class="sub-list" id="herdr-default-ws">
+                <button class="sub-row" data-open-term="herdr:default/agentic-conductor" data-source="herdr">
+                  <span class="dot done"></span>
+                  <div class="row-main">
+                    <div class="row-title" style="font-size:12.5px;">agentic-conductor</div>
+                    <div class="row-meta"><span>5 tabs · agy done</span></div>
+                  </div>
+                  <span class="act-btn" style="height:24px;font-size:11px;">Focus</span>
+                </button>
+                <button class="sub-row" data-open-term="herdr:default/hexline" data-source="herdr">
+                  <span class="dot idle"></span>
+                  <div class="row-main">
+                    <div class="row-title" style="font-size:12.5px;">hexline</div>
+                    <div class="row-meta"><span>4 agents · codex idle</span></div>
+                  </div>
+                  <span class="act-btn" style="height:24px;font-size:11px;">Focus</span>
+                </button>
+                <button class="sub-row" data-open-term="herdr:default/hl-stacks" data-source="herdr">
+                  <span class="dot idle"></span>
+                  <div class="row-main">
+                    <div class="row-title" style="font-size:12.5px;">hl-stacks</div>
+                    <div class="row-meta"><span>5 tabs · claude idle</span></div>
+                  </div>
+                  <span class="act-btn" style="height:24px;font-size:11px;">Focus</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Herdr session 2 -->
+            <div class="disc-item" data-src="herdr">
+              <div class="row">
+                <span class="dot idle"></span>
+                <div class="row-main">
+                  <div class="row-top">
+                    <span class="row-title">mosh-trial</span>
+                    <span class="badge herdr">herdr</span>
+                  </div>
+                  <div class="row-meta">
+                    <span>1 workspace · idle</span>
+                  </div>
+                </div>
+                <button class="act-btn primary" data-open-term="herdr:mosh-trial" data-source="herdr">Attach</button>
+              </div>
+            </div>
+
+            <!-- tmux session 1 -->
+            <div class="disc-item" data-src="tmux">
+              <div class="row">
+                <span class="dot idle"></span>
+                <div class="row-main">
+                  <div class="row-top">
+                    <span class="row-title">hexline-delivery</span>
+                    <span class="badge tmux">tmux</span>
+                  </div>
+                  <div class="row-meta">
+                    <span>python3 · 1 win · 0 attached</span>
+                  </div>
+                </div>
+                <button class="act-btn" data-open-term="tmux:hexline-delivery" data-source="tmux">Attach</button>
+              </div>
+            </div>
+
+            <!-- tmux session 2 -->
+            <div class="disc-item" data-src="tmux">
+              <div class="row">
+                <span class="dot idle"></span>
+                <div class="row-main">
+                  <div class="row-top">
+                    <span class="row-title">ideas-sweep-review-8799</span>
+                    <span class="badge tmux">tmux</span>
+                  </div>
+                  <div class="row-meta">
+                    <span>python3 · 1 win · 0 attached</span>
+                  </div>
+                </div>
+                <button class="act-btn" data-open-term="tmux:ideas-sweep-review-8799" data-source="tmux">Attach</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW: CHATS -->
+        <div class="screen hidden" id="pane-chats">
+          <div class="action-strip">
+            <button class="strip-btn primary" id="btn-open-new">＋ New Chat</button>
+            <button class="strip-btn" id="btn-open-resume">↺ Resume Existing</button>
+          </div>
+
+          <div class="sec-row">
+            <span class="sec-label">Active Coding Chats</span>
+          </div>
+          <div class="card">
+            <button class="row" id="row-existing-chat">
+              <span class="dot done"></span>
+              <div class="row-main">
+                <div class="row-top">
+                  <span class="row-title">iOS UX Overhaul &amp; Guards</span>
+                  <span class="badge">agy</span>
+                </div>
+                <div class="row-meta">
+                  <span>agentic-conductor</span>
+                  <span>·</span>
+                  <span>30m ago</span>
+                </div>
+              </div>
+            </button>
+            <button class="row" data-open-resumed="Debug Conductor chat session 3" data-harness="agy" data-sid="48ced859" data-repo="agentic-conductor">
+              <span class="dot idle"></span>
+              <div class="row-main">
+                <div class="row-top">
+                  <span class="row-title">Debug Conductor chat session 3</span>
+                  <span class="badge herdr">resumed</span>
+                </div>
+                <div class="row-meta">
+                  <span>agy · 48ced859</span>
+                  <span>·</span>
+                  <span>agentic-conductor</span>
+                </div>
+              </div>
+            </button>
+            <button class="row" data-open-resumed="Refresh shared HUD chrome" data-harness="codex" data-sid="01a29c3e" data-repo="hexline">
+              <span class="dot idle"></span>
+              <div class="row-main">
+                <div class="row-top">
+                  <span class="row-title">Refresh shared HUD chrome</span>
+                  <span class="badge">codex</span>
+                </div>
+                <div class="row-meta">
+                  <span>codex · 01a29c3e</span>
+                  <span>·</span>
+                  <span>hexline</span>
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 5-Tab Bottom Bar -->
+        <div class="tab-bar">
+          <button class="tab-item active"><span>&lt;/&gt;</span><span>Code</span></button>
+          <button class="tab-item"><span>☰</span><span>Desk</span></button>
+          <button class="tab-item"><span>✦</span><span>Conductor</span></button>
+          <button class="tab-item"><span>◎</span><span>Runs</span></button>
+          <button class="tab-item"><span>⚙</span><span>Settings</span></button>
+        </div>
+      </div>
+
+      <!-- ================= VIEW: RESUMED CODING CHAT THREAD ================= -->
+      <div id="view-thread" class="hidden" style="display:none;flex-direction:column;flex:1;min-height:0;">
+        <div class="nav-bar">
+          <button class="icon-btn" id="btn-back-chats">‹</button>
+          <div class="nav-title-col">
+            <div class="nav-title" id="thread-title">Debug Conductor chat session 3</div>
+            <div class="nav-sub" id="thread-sub">agy · external 48ced859 · agentic-conductor</div>
+          </div>
+          <button class="icon-btn bordered" id="btn-thread-term" title="Open in Terminal">❯_</button>
+        </div>
+
+        <div class="screen" id="thread-messages">
+          <div class="history-divider">Imported external history · 12 messages</div>
+          <div class="msg user">
+            <div class="bubble-user">Check why Coding Chat session 3 dropped events after reconnect.</div>
+          </div>
+          <div class="msg">
+            <div class="bubble-asst">
+              <div>Traced the drop to the SSE cursor resetting when the client reconnects after a turn finishes. Fixed in <span class="mono">CodingTurnStream.swift</span>.</div>
+              <div class="row-meta"><span>3 tool calls</span><span>·</span><span>48ced859</span></div>
+            </div>
+          </div>
+          <div class="history-divider">Resumed in Conductor Coding Chat</div>
+          <div class="msg user">
+            <div class="bubble-user">Great — now check if queued messages survive a backgrounded app too.</div>
+          </div>
+          <div class="msg">
+            <div class="bubble-asst">
+              <div class="row-top" style="gap:6px;">
+                <span class="dot working"></span>
+                <span class="mono" style="font-size:11px;color:var(--primary);">Streaming · gemini-4-neon · high</span>
+              </div>
+              <div>Checking <span class="mono">ChatSessions</span> queue persistence on reconnect…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer">
+          <input class="input-box" id="thread-input" placeholder="Send or queue follow-up…" />
+          <button class="icon-btn primary" id="thread-send">↑</button>
+        </div>
+      </div>
+
+      <!-- ================= VIEW: ATTACHED TERMINAL PTY ================= -->
+      <div id="view-term" class="hidden" style="display:none;flex-direction:column;flex:1;min-height:0;">
+        <div class="nav-bar">
+          <button class="icon-btn" id="btn-back-terms">‹</button>
+          <div class="nav-title-col">
+            <div class="nav-title" id="term-title">herdr · default</div>
+            <div class="nav-sub" id="term-sub">agentic-conductor · attached live</div>
+          </div>
+          <span class="badge herdr" id="term-badge">herdr</span>
+        </div>
+        <div class="term-surface" id="term-output"></div>
+        <div class="term-bar">
+          <button class="tkey">Ctrl+C</button>
+          <button class="tkey">Tab</button>
+          <button class="tkey">Esc</button>
+          <button class="tkey">↑</button>
+          <button class="tkey">↓</button>
+          <button class="tkey">Detach</button>
+        </div>
+      </div>
+
+      <!-- ================= BOTTOM SHEET: NEW / RESUME EXISTING ================= -->
+      <div class="sheet-backdrop" id="sheet-backdrop">
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <span class="sheet-title">Coding Chat</span>
+            <button class="icon-btn" id="btn-close-sheet">✕</button>
+          </div>
+          <div class="seg-wrap" style="background:var(--popover);">
+            <div class="seg">
+              <button id="mode-new">New</button>
+              <button id="mode-existing" class="active">Existing</button>
+            </div>
+          </div>
+
+          <!-- Sheet body: EXISTING -->
+          <div class="sheet-body" id="sheet-existing">
+            <input class="input-box mono" id="sid-input" placeholder="Search or paste conversation / session ID…" />
+
+            <div class="pills" id="harness-filter">
+              <button class="pill active" data-h="all">All</button>
+              <button class="pill" data-h="agy">Antigravity</button>
+              <button class="pill" data-h="codex">Codex</button>
+              <button class="pill" data-h="claude">Claude</button>
+            </div>
+
+            <div class="card" id="ext-chat-list">
+              <button class="pick-row selected" data-h="agy" data-sid="48ced859" data-title="Debug Conductor chat session 3" data-repo="agentic-conductor">
+                <span class="radio"></span>
+                <div class="row-main">
+                  <div class="row-top">
+                    <span class="row-title">Debug Conductor chat session 3</span>
+                    <span class="badge">agy</span>
+                    <span class="badge live">in herdr</span>
+                  </div>
+                  <div class="row-meta">
+                    <span>48ced859</span><span>·</span><span>agentic-conductor</span><span>·</span><span>30m ago</span>
+                  </div>
+                </div>
+              </button>
+
+              <button class="pick-row" data-h="codex" data-sid="01a29c3e" data-title="Refresh shared HUD chrome" data-repo="hexline">
+                <span class="radio"></span>
+                <div class="row-main">
+                  <div class="row-top">
+                    <span class="row-title">Refresh shared HUD chrome</span>
+                    <span class="badge">codex</span>
+                    <span class="badge live">in herdr</span>
+                  </div>
+                  <div class="row-meta">
+                    <span>01a29c3e</span><span>·</span><span>hexline</span><span>·</span><span>2h ago</span>
+                  </div>
+                </div>
+              </button>
+
+              <button class="pick-row" data-h="claude" data-sid="cse_01SRfUq" data-title="hl-stacks-rc" data-repo="hl-stacks">
+                <span class="radio"></span>
+                <div class="row-main">
+                  <div class="row-top">
+                    <span class="row-title">hl-stacks-rc</span>
+                    <span class="badge">claude</span>
+                  </div>
+                  <div class="row-meta">
+                    <span>cse_01SRfUq</span><span>·</span><span>hl-stacks</span><span>·</span><span>idle</span>
+                  </div>
+                </div>
+              </button>
+
+              <button class="pick-row" data-h="agy" data-sid="c78451ba" data-title="Autopilot HARN-4548" data-repo="agentic-conductor">
+                <span class="radio"></span>
+                <div class="row-main">
+                  <div class="row-top">
+                    <span class="row-title">Autopilot HARN-4548</span>
+                    <span class="badge">agy</span>
+                  </div>
+                  <div class="row-meta">
+                    <span>c78451ba</span><span>·</span><span>agentic-conductor</span><span>·</span><span>12m ago</span>
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sheet body: NEW -->
+          <div class="sheet-body hidden" id="sheet-new">
+            <div class="sec-label">Harness</div>
+            <div class="pills">
+              <button class="pill active">Antigravity</button>
+              <button class="pill">Claude</button>
+              <button class="pill">Codex</button>
+            </div>
+            <div class="sec-label" style="margin-top:4px;">Repository</div>
+            <div class="card">
+              <div class="row">
+                <div class="row-main">
+                  <div class="row-title">agentic-conductor</div>
+                  <div class="row-meta"><span>Isolated worktree · Build enabled</span></div>
+                </div>
+                <span class="badge herdr">selected</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-foot">
+            <button class="full-btn" id="btn-sheet-go">Resume in Coding Chat</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Compact Review Checklist (Desktop side panel) -->
+    <div class="notes">
+      <h3>What's interactive here</h3>
+      <ul>
+        <li><strong>Terminals -> Discovered on Host:</strong> Unified list with <code>All / herdr / tmux</code> filter pills. Tap a <code>herdr</code> session or workspace row to attach live.</li>
+        <li><strong>Chats -> Existing:</strong> Tap <code>+</code> or <code>Resume Existing</code> to switch between <code>New</code> and <code>Existing</code>. Pick a discovered host session (Antigravity / Codex / Claude) or paste any conversation ID.</li>
+        <li><strong>"in herdr" badge:</strong> Flags sessions currently open in a live <code>herdr</code> pane so you don't accidentally double-drive the same session.</li>
+        <li><strong>Theme check:</strong> Toggle Light / Frappé / Tokyo Night in the top bar.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+  let selectedSession = {
+    harness: "agy",
+    sid: "48ced859",
+    title: "Debug Conductor chat session 3",
+    repo: "agentic-conductor",
+  };
+
+  function showMain(sub) {
+    $("#view-code").style.display = "flex";
+    $("#view-thread").style.display = "none";
+    $("#view-term").style.display = "none";
+    if (sub === "chats") {
+      $("#seg-chats").classList.add("active");
+      $("#seg-terminals").classList.remove("active");
+      $("#pane-chats").classList.remove("hidden");
+      $("#pane-terminals").classList.add("hidden");
+    } else {
+      $("#seg-terminals").classList.add("active");
+      $("#seg-chats").classList.remove("active");
+      $("#pane-terminals").classList.remove("hidden");
+      $("#pane-chats").classList.add("hidden");
+    }
+  }
+
+  function openSheet(mode) {
+    $("#sheet-backdrop").classList.add("open");
+    setSheetMode(mode);
+  }
+  function closeSheet() {
+    $("#sheet-backdrop").classList.remove("open");
+  }
+  function setSheetMode(mode) {
+    if (mode === "existing") {
+      $("#mode-existing").classList.add("active");
+      $("#mode-new").classList.remove("active");
+      $("#sheet-existing").classList.remove("hidden");
+      $("#sheet-new").classList.add("hidden");
+      $("#btn-sheet-go").textContent = "Resume in Coding Chat";
+    } else {
+      $("#mode-new").classList.add("active");
+      $("#mode-existing").classList.remove("active");
+      $("#sheet-new").classList.remove("hidden");
+      $("#sheet-existing").classList.add("hidden");
+      $("#btn-sheet-go").textContent = "Start New Coding Chat";
+    }
+  }
+
+  function openThread(sess) {
+    closeSheet();
+    $("#view-code").style.display = "none";
+    $("#view-term").style.display = "none";
+    $("#view-thread").style.display = "flex";
+    $("#thread-title").textContent = sess.title;
+    $("#thread-sub").textContent = `${sess.harness} · external ${sess.sid} · ${sess.repo}`;
+  }
+
+  function openTerminal(target, source) {
+    closeSheet();
+    $("#view-code").style.display = "none";
+    $("#view-thread").style.display = "none";
+    $("#view-term").style.display = "flex";
+    $("#term-title").textContent = target;
+    $("#term-sub").textContent = source === "herdr"
+      ? "herdr session attach · live PTY"
+      : source === "tmux" ? "tmux attach-session · live PTY" : "conductor-managed · live PTY";
+    const badge = $("#term-badge");
+    badge.textContent = source;
+    badge.className = "badge " + (source === "herdr" ? "herdr" : source === "tmux" ? "tmux" : "");
+
+    $("#term-output").textContent = source === "herdr"
+      ? `[attached to ${target} via herdr session attach]\n` +
+        `workspace: agentic-conductor  tabs: [1:agy* 2:tests 3:logs 4:git 5:shell]\n` +
+        `──────────────────────────────────────────────────────\n` +
+        `● Antigravity CLI · Debug Conductor chat session 3\n` +
+        `  Fixed SSE reconnect cursor in CodingTurnStream.swift\n` +
+        `  Tests: 42 passed (0 failed)\n\n` +
+        `> _`
+      : `[attached to ${target}]\n` +
+        `python3 -m http.server 8799 --bind 0.0.0.0\n` +
+        `192.168.88.14 - - "GET /index.html HTTP/1.1" 200 -\n` +
+        `_`;
+  }
+
+  // Segmented switch
+  $("#seg-chats").onclick = () => showMain("chats");
+  $("#seg-terminals").onclick = () => showMain("terminals");
+
+  // Sheet triggers
+  $("#btn-new-plus").onclick = () => {
+    const onChats = !$("#pane-chats").classList.contains("hidden");
+    openSheet(onChats ? "existing" : "new");
+  };
+  $("#btn-open-new").onclick = () => openSheet("new");
+  $("#btn-open-resume").onclick = () => openSheet("existing");
+  $("#btn-close-sheet").onclick = closeSheet;
+  $("#sheet-backdrop").onclick = (e) => { if (e.target === $("#sheet-backdrop")) closeSheet(); };
+  $("#mode-new").onclick = () => setSheetMode("new");
+  $("#mode-existing").onclick = () => setSheetMode("existing");
+
+  // Terminal source filter
+  $$("#term-filter .pill").forEach((btn) => {
+    btn.onclick = () => {
+      $$("#term-filter .pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const src = btn.dataset.src;
+      $$("#discovered-list .disc-item").forEach((el) => {
+        el.style.display = (src === "all" || el.dataset.src === src) ? "" : "none";
+      });
+    };
+  });
+
+  // Expand/collapse herdr default workspaces
+  $("#toggle-herdr-default").onclick = (e) => {
+    if (e.target.closest("button")) return;
+    const ws = $("#herdr-default-ws");
+    ws.style.display = ws.style.display === "none" ? "" : "none";
+  };
+
+  // Terminal open actions
+  $$("[data-open-term]").forEach((el) => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      openTerminal(el.dataset.openTerm, el.dataset.source);
+    };
+  });
+
+  // Existing session picker + harness filter + manual ID search
+  function filterSessions() {
+    const activeH = $("#harness-filter .pill.active").dataset.h;
+    const q = $("#sid-input").value.trim().toLowerCase();
+    let visible = 0;
+    $$("#ext-chat-list .pick-row").forEach((row) => {
+      const matchH = activeH === "all" || row.dataset.h === activeH;
+      const matchQ = !q || row.textContent.toLowerCase().includes(q) || row.dataset.sid.toLowerCase().includes(q);
+      row.style.display = (matchH && matchQ) ? "" : "none";
+      if (matchH && matchQ) visible++;
+    });
+    if (q && visible === 0) {
+      selectedSession = { harness: activeH === "all" ? "agy" : activeH, sid: q, title: `Session ${q.slice(0, 12)}`, repo: "custom ID" };
+      $("#btn-sheet-go").textContent = `Resume ID "${q.slice(0, 14)}"`;
+    } else {
+      $("#btn-sheet-go").textContent = "Resume in Coding Chat";
+    }
+  }
+
+  $$("#harness-filter .pill").forEach((btn) => {
+    btn.onclick = () => {
+      $$("#harness-filter .pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      filterSessions();
+    };
+  });
+  $("#sid-input").oninput = filterSessions;
+
+  $$("#ext-chat-list .pick-row").forEach((row) => {
+    row.onclick = () => {
+      $$("#ext-chat-list .pick-row").forEach((r) => r.classList.remove("selected"));
+      row.classList.add("selected");
+      selectedSession = {
+        harness: row.dataset.h,
+        sid: row.dataset.sid,
+        title: row.dataset.title,
+        repo: row.dataset.repo,
+      };
+    };
+  });
+
+  $("#btn-sheet-go").onclick = () => openThread(selectedSession);
+
+  $$("[data-open-resumed]").forEach((row) => {
+    row.onclick = () => openThread({
+      harness: row.dataset.harness,
+      sid: row.dataset.sid,
+      title: row.dataset.openResumed,
+      repo: row.dataset.repo,
+    });
+  });
+
+  // Back & thread send
+  $("#btn-back-chats").onclick = () => showMain("chats");
+  $("#btn-back-terms").onclick = () => showMain("terminals");
+  $("#btn-thread-term").onclick = () => openTerminal(`herdr:default/${selectedSession.repo}`, "herdr");
+  $("#thread-send").onclick = () => {
+    const val = $("#thread-input").value.trim();
+    if (!val) return;
+    const div = document.createElement("div");
+    div.className = "msg user";
+    div.innerHTML = `<div class="bubble-user"></div>`;
+    div.firstChild.textContent = val;
+    $("#thread-messages").appendChild(div);
+    $("#thread-input").value = "";
+    $("#thread-messages").scrollTop = $("#thread-messages").scrollHeight;
+  };
+
+  // Review bar jumps & themes
+  $$("[data-jump]").forEach((btn) => {
+    btn.onclick = () => {
+      $$("[data-jump]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const j = btn.dataset.jump;
+      if (j === "terminals") { closeSheet(); showMain("terminals"); }
+      if (j === "chats-sheet") { showMain("chats"); openSheet("existing"); }
+      if (j === "resumed-chat") { openThread(selectedSession); }
+      if (j === "attached-herdr") { openTerminal("herdr:default/agentic-conductor", "herdr"); }
+    };
+  });
+  $$("[data-theme-set]").forEach((btn) => {
+    btn.onclick = () => {
+      $$("[data-theme-set]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.documentElement.dataset.theme = btn.dataset.themeSet;
+    };
+  });
+</script>
+</body>
+</html>
