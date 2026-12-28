@@ -191,10 +191,10 @@ jobs:
           xcrun simctl boot "$DEVICE_ID" || true
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl ui "$DEVICE_ID" appearance dark
+          TEST_STATUS=0
           TEST_RUNNER_SNAPSHOT_DIR="$SNAPSHOTS" xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
             -destination "id=$DEVICE_ID" -skipPackagePluginValidation \
-            -only-testing:ConductorMobileUITests
-          TEST_STATUS=$?
+            -only-testing:ConductorMobileUITests || TEST_STATUS=$?
 
           MISSING=0
           for theme in notion-light catppuccin-frappe; do
