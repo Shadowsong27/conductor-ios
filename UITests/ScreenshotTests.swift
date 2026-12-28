@@ -89,9 +89,7 @@ final class ScreenshotTests: XCTestCase {
 
     func testSystemModeFollowsDeviceAppearance() {
         let device = XCUIDevice.shared
-        let originalAppearance = device.appearance
         device.appearance = .dark
-        defer { device.appearance = originalAppearance }
 
         let app = XCUIApplication()
         app.launchArguments = [
