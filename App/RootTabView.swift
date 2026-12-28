@@ -17,87 +17,11 @@ struct RootTabView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            NavigationStack {
-                ServerGate {
-                    if let credentials = session.credentials {
-                        CodingTabView(
-                            credentials: credentials,
-                            store: session.store,
-                            transport: session.transport
-                        )
-                        .id(credentials)
-                    }
-                }
-                .navigationTitle("Code")
-            }
-            .tabItem {
-                Label(
-                    "Code",
-                    systemImage: "chevron.left.forwardslash.chevron.right"
-                )
-            }
-            .tag(AppTab.code)
-            .badge(session.codingUnseenCount)
-
-            NavigationStack {
-                ServerGate {
-                    if let credentials = session.credentials {
-                        DeskListView(
-                            credentials: credentials,
-                            transport: session.transport,
-                            onSummaryRefresh: {
-                                Task { @MainActor in
-                                    await session.refreshSummary()
-                                }
-                            }
-                        )
-                        .id(credentials)
-                    }
-                }
-                .navigationTitle("Desk")
-            }
-            .tabItem {
-                Label("Desk", systemImage: "tray.full")
-            }
-            .tag(AppTab.desk)
-            .badge(deskWaitingCount)
-
-            NavigationStack {
-                ServerGate {
-                    if let credentials = session.credentials {
-                        ConductorChatsView(
-                            credentials: credentials,
-                            transport: session.transport
-                        )
-                        .id(credentials)
-                    }
-                }
-                .navigationTitle("Conductor")
-            }
-            .tabItem {
-                Label("Conductor", systemImage: "bubble.left.and.bubble.right")
-            }
-            .tag(AppTab.conductor)
-
-            NavigationStack {
-                ServerGate {
-                    RunsTabView()
-                }
-                .navigationTitle("Runs")
-            }
-            .tabItem {
-                Label("Runs", systemImage: "play.circle")
-            }
-            .tag(AppTab.runs)
-
-            NavigationStack {
-                SettingsTabView()
-                    .navigationTitle("Settings")
-            }
-            .tabItem {
-                Label("Settings", systemImage: "gearshape")
-            }
-            .tag(AppTab.settings)
+            codeTab
+            deskTab
+            conductorTab
+            runsTab
+            settingsTab
         }
         .tint(Theme.primary)
         .onAppear {
@@ -130,6 +54,98 @@ struct RootTabView: View {
                 ThemeStore.shared.applyBarAppearance()
             }
         }
+    }
+
+    private var codeTab: some View {
+        NavigationStack {
+            ServerGate {
+                if let credentials = session.credentials {
+                    CodingTabView(
+                        credentials: credentials,
+                        store: session.store,
+                        transport: session.transport
+                    )
+                    .id(credentials)
+                }
+            }
+            .navigationTitle("Code")
+        }
+        .tabItem {
+            Label(
+                "Code",
+                systemImage: "chevron.left.forwardslash.chevron.right"
+            )
+        }
+        .tag(AppTab.code)
+        .badge(session.codingUnseenCount)
+    }
+
+    private var deskTab: some View {
+        NavigationStack {
+            ServerGate {
+                if let credentials = session.credentials {
+                    DeskListView(
+                        credentials: credentials,
+                        transport: session.transport,
+                        onSummaryRefresh: {
+                            Task { @MainActor in
+                                await session.refreshSummary()
+                            }
+                        }
+                    )
+                    .id(credentials)
+                }
+            }
+            .navigationTitle("Desk")
+        }
+        .tabItem {
+            Label("Desk", systemImage: "tray.full")
+        }
+        .tag(AppTab.desk)
+        .badge(deskWaitingCount)
+    }
+
+    private var conductorTab: some View {
+        NavigationStack {
+            ServerGate {
+                if let credentials = session.credentials {
+                    ConductorChatsView(
+                        credentials: credentials,
+                        transport: session.transport
+                    )
+                    .id(credentials)
+                }
+            }
+            .navigationTitle("Conductor")
+        }
+        .tabItem {
+            Label("Conductor", systemImage: "bubble.left.and.bubble.right")
+        }
+        .tag(AppTab.conductor)
+    }
+
+    private var runsTab: some View {
+        NavigationStack {
+            ServerGate {
+                RunsTabView()
+            }
+            .navigationTitle("Runs")
+        }
+        .tabItem {
+            Label("Runs", systemImage: "play.circle")
+        }
+        .tag(AppTab.runs)
+    }
+
+    private var settingsTab: some View {
+        NavigationStack {
+            SettingsTabView()
+                .navigationTitle("Settings")
+        }
+        .tabItem {
+            Label("Settings", systemImage: "gearshape")
+        }
+        .tag(AppTab.settings)
     }
 
     private var deskWaitingCount: Int {
