@@ -104,6 +104,16 @@ final class ScreenshotTests: XCTestCase {
 
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(text("Appearance", in: app).waitForExistence(timeout: 20))
+        if let directory = snapshotDirectory() {
+            capture("debug-system", theme: "debug", into: directory)
+        }
+        device.appearance = .light
+        Thread.sleep(forTimeInterval: 2)
+        device.appearance = .dark
+        Thread.sleep(forTimeInterval: 2)
+        if let directory = snapshotDirectory() {
+            capture("debug-system-toggled", theme: "debug", into: directory)
+        }
 
         // In System mode on a dark phone the dark slot (Catppuccin Frappé) is the theme on screen.
         let frappe = app.buttons["Catppuccin Frappé"].firstMatch
