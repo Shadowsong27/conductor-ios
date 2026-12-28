@@ -87,13 +87,22 @@ final class ThemeStore {
         navigationProxy.compactAppearance = navigation
         navigationProxy.tintColor = primary
 
+        let badgeText: [NSAttributedString.Key: Any] = [
+            .foregroundColor: UIColor(palette.background),
+        ]
         let itemAppearance = UITabBarItemAppearance()
         itemAppearance.normal.iconColor = muted
         itemAppearance.normal.titleTextAttributes = [.foregroundColor: muted]
+        itemAppearance.normal.badgeBackgroundColor = warning
+        itemAppearance.normal.badgeTextAttributes = badgeText
         itemAppearance.selected.iconColor = primary
         itemAppearance.selected.titleTextAttributes = [.foregroundColor: primary]
+        itemAppearance.selected.badgeBackgroundColor = warning
+        itemAppearance.selected.badgeTextAttributes = badgeText
         itemAppearance.disabled.iconColor = muted
         itemAppearance.disabled.titleTextAttributes = [.foregroundColor: muted]
+        itemAppearance.disabled.badgeBackgroundColor = warning
+        itemAppearance.disabled.badgeTextAttributes = badgeText
 
         let tabBarAppearance = UITabBarAppearance()
         tabBarAppearance.configureWithOpaqueBackground()
