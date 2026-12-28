@@ -12,7 +12,6 @@ enum AppTab: Hashable {
 struct RootTabView: View {
     @EnvironmentObject private var session: AppSession
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
     @State private var selection: AppTab = .code
 
     var body: some View {
@@ -24,15 +23,12 @@ struct RootTabView: View {
             settingsTab
         }
         .tint(Theme.primary)
+        .modifier(SystemAppearanceBridge())
         .onAppear {
-            ThemeStore.shared.setSystemIsDark(colorScheme == .dark)
             let isActive = scenePhase == .active
             Task { @MainActor in
                 session.codingChatsModel.setActive(isActive)
             }
-        }
-        .onChange(of: colorScheme) { _, newScheme in
-            ThemeStore.shared.setSystemIsDark(newScheme == .dark)
         }
         .onChange(of: scenePhase) { _, newPhase in
             Task { @MainActor in
@@ -150,6 +146,22 @@ struct RootTabView: View {
 
     private var deskWaitingCount: Int {
         session.summary?.counts.deskWaiting ?? 0
+    }
+}
+
+/// Passes the root view's colour scheme to the theme store, at first appearance and on change.
+/// The app-level environment does not reliably carry the window's scheme.
+private struct SystemAppearanceBridge: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                ThemeStore.shared.setSystemIsDark(colorScheme == .dark)
+            }
+            .onChange(of: colorScheme) { _, newScheme in
+                ThemeStore.shared.setSystemIsDark(newScheme == .dark)
+            }
     }
 }
 
