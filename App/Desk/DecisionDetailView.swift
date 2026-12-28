@@ -8,6 +8,7 @@ struct DecisionDetailView: View {
     @ObservedObject var model: DeskModel
     let decision: DeskDecision
     let credentials: ServerCredentials
+    let transport: HTTPTransport
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -38,6 +39,7 @@ struct DecisionDetailView: View {
                     ChatThreadView(
                         source: .decision(id: decision.id),
                         credentials: credentials,
+                        transport: transport,
                         title: "Decision chat"
                     )
                 } label: {

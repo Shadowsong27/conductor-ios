@@ -14,6 +14,12 @@ struct RunsTabView: View {
     var body: some View {
         VStack(spacing: 0) {
             SegmentedSwitcher(options: Page.allCases, selection: $selection) { $0.rawValue }
+                .background(Theme.sidebar)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Theme.border)
+                        .frame(height: 1)
+                }
 
             switch selection {
             case .runs:

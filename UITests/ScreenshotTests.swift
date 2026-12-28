@@ -69,16 +69,27 @@ final class ScreenshotTests: XCTestCase {
 
         if tapNord {
             // Tapping Nord in Settings must repaint the app at once.
-            app.staticTexts["Nord"].firstMatch.tap()
+            let nord = app.staticTexts["Nord"].firstMatch
+            scrollTo(nord, in: app)
+            nord.tap()
         }
-        app.swipeUp()
-        XCTAssertTrue(app.staticTexts["Server Connection"].waitForExistence(timeout: 20))
+        let serverConnection = app.staticTexts["Server Connection"].firstMatch
+        scrollTo(serverConnection, in: app)
+        XCTAssertTrue(serverConnection.waitForExistence(timeout: 20))
         capture("settings-connection", theme: theme, into: directory)
 
         if tapNord {
             app.tabBars.buttons["Code"].tap()
             XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20))
             capture("switched-nord-code-chats", theme: theme, into: directory)
+        }
+    }
+
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 12) {
+        var swipes = 0
+        while !(element.exists && element.isHittable), swipes < maxSwipes {
+            app.swipeUp()
+            swipes += 1
         }
     }
 

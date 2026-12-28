@@ -54,7 +54,7 @@ struct NewCodingChatSheet: View {
                 labelSection
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background.ignoresSafeArea())
+            .background(Theme.popover.ignoresSafeArea())
             .navigationTitle("New Coding Chat")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

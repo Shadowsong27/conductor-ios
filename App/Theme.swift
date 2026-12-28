@@ -22,6 +22,20 @@ enum Theme {
     static var success: Color { Color(palette.success) }
     static var destructive: Color { Color(palette.destructive) }
 
+    /// User message bubble: 16% primary over card, with a 28% primary border over the normal border.
+    static var userBubbleBackground: Color {
+        Color(palette.primary.mixed(with: palette.card, ratio: 0.16))
+    }
+
+    static var userBubbleBorder: Color {
+        Color(palette.primary.mixed(with: palette.border, ratio: 0.28))
+    }
+
+    /// Tinted row for the active theme in the Settings picker.
+    static var selectedRowBackground: Color {
+        Color(palette.primary.mixed(with: palette.card, ratio: 0.10))
+    }
+
     static let panelCornerRadius: CGFloat = 8
     static let controlCornerRadius: CGFloat = 6
 }

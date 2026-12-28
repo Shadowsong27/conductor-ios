@@ -19,8 +19,12 @@ struct RootTabView: View {
             NavigationStack {
                 ServerGate {
                     if let credentials = session.credentials {
-                        CodingTabView(credentials: credentials)
-                            .id(credentials)
+                        CodingTabView(
+                            credentials: credentials,
+                            store: session.store,
+                            transport: session.transport
+                        )
+                        .id(credentials)
                     }
                 }
                 .navigationTitle("Code")
@@ -39,6 +43,7 @@ struct RootTabView: View {
                     if let credentials = session.credentials {
                         DeskListView(
                             credentials: credentials,
+                            transport: session.transport,
                             onSummaryRefresh: {
                                 Task { @MainActor in
                                     await session.refreshSummary()
@@ -59,8 +64,11 @@ struct RootTabView: View {
             NavigationStack {
                 ServerGate {
                     if let credentials = session.credentials {
-                        ConductorChatsView(credentials: credentials)
-                            .id(credentials)
+                        ConductorChatsView(
+                            credentials: credentials,
+                            transport: session.transport
+                        )
+                        .id(credentials)
                     }
                 }
                 .navigationTitle("Conductor")

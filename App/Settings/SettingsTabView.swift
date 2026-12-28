@@ -105,7 +105,9 @@ struct SettingsTabView: View {
 
             ForEach(ThemeCatalog.palettes, id: \.id) { palette in
                 themeRow(palette)
-                    .listRowBackground(Theme.card)
+                    .listRowBackground(
+                        palette.id == themes.themeID ? Theme.selectedRowBackground : Theme.card
+                    )
             }
         }
     }
@@ -166,7 +168,13 @@ struct SettingsTabView: View {
                     Text(session.refreshError == nil ? "Connected" : "Not reachable")
                         .font(.subheadline)
                         .foregroundStyle(Theme.foreground)
-                    Spacer()
+                    Spacer(minLength: 8)
+                    if let host = session.credentials?.serverURL.host {
+                        Text(host)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(Theme.mutedForeground)
+                            .lineLimit(1)
+                    }
                 }
                 .listRowBackground(Theme.card)
                 MetricRow(

@@ -21,20 +21,34 @@ struct CodingTabView: View {
     @EnvironmentObject private var session: AppSession
     @State private var side: CodingSide = .chats
     private let credentials: ServerCredentials
+    private let store: CredentialStore
+    private let transport: HTTPTransport
 
-    init(credentials: ServerCredentials) {
+    init(
+        credentials: ServerCredentials,
+        store: CredentialStore = KeychainCredentialStore(),
+        transport: HTTPTransport = URLSessionTransport()
+    ) {
         self.credentials = credentials
+        self.store = store
+        self.transport = transport
     }
 
     var body: some View {
         VStack(spacing: 0) {
             SegmentedSwitcher(options: CodingSide.allCases, selection: $side) { $0.title }
+                .background(Theme.sidebar)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Theme.border)
+                        .frame(height: 1)
+                }
 
             switch side {
             case .chats:
                 chatsContent
             case .terminals:
-                SessionInboxView()
+                SessionInboxView(store: store, transport: transport)
             }
         }
         .background(Theme.background.ignoresSafeArea())
@@ -46,7 +60,9 @@ struct CodingTabView: View {
             if summary.capabilities.codingChats {
                 CodingChatsView(
                     credentials: credentials,
-                    model: session.codingChatsModel
+                    model: session.codingChatsModel,
+                    store: store,
+                    transport: transport
                 )
             } else {
                 absentView

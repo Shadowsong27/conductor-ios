@@ -7,18 +7,22 @@ struct DeskListView: View {
     @StateObject private var model: DeskModel
     @Environment(\.scenePhase) private var scenePhase
     private let credentials: ServerCredentials
+    private let transport: HTTPTransport
     private let onSummaryRefresh: () -> Void
 
     init(
         credentials: ServerCredentials,
+        transport: HTTPTransport = URLSessionTransport(),
         onSummaryRefresh: @escaping () -> Void
     ) {
         self.credentials = credentials
+        self.transport = transport
         self.onSummaryRefresh = onSummaryRefresh
         _model = StateObject(
             wrappedValue: DeskModel(
                 credentials: credentials,
-                onSummaryRefresh: onSummaryRefresh
+                onSummaryRefresh: onSummaryRefresh,
+                transport: transport
             )
         )
     }
@@ -72,7 +76,8 @@ struct DeskListView: View {
                         DecisionDetailView(
                             model: model,
                             decision: decision,
-                            credentials: credentials
+                            credentials: credentials,
+                            transport: transport
                         )
                     } label: {
                         decisionRow(decision)
@@ -117,7 +122,11 @@ struct DeskListView: View {
 
     private func decisionRow(_ decision: DeskDecision) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Circle()
+                    .fill(Theme.needsYou)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
                 Text(decision.title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.foreground)

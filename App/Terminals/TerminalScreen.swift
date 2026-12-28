@@ -13,11 +13,19 @@ struct TerminalScreen: View {
 
     init(
         route: TerminalRoute,
+        store: CredentialStore = KeychainCredentialStore(),
+        transport: HTTPTransport = URLSessionTransport(),
         onStopFailure: @escaping (String) -> Void = { _ in }
     ) {
         self.route = route
         self.onStopFailure = onStopFailure
-        _model = StateObject(wrappedValue: TerminalScreenModel(route: route))
+        _model = StateObject(
+            wrappedValue: TerminalScreenModel(
+                route: route,
+                store: store,
+                transport: transport
+            )
+        )
     }
 
     var body: some View {
