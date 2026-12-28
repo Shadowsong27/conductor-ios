@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import ConductorCore
 
 /// The Settings tab: Appearance, Server Connection, Capabilities, and Notifications & Refresh.
@@ -6,6 +7,7 @@ import ConductorCore
 @MainActor
 struct SettingsTabView: View {
     @EnvironmentObject private var session: AppSession
+    @Environment(\.colorScheme) private var probeColorScheme
     @State private var confirmingForget = false
     @State private var showingConnection = false
     @State private var forgetError: String?
@@ -105,6 +107,12 @@ struct SettingsTabView: View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            #if DEBUG
+            Text(probeText)
+                .font(.caption)
+                .foregroundStyle(Theme.foreground)
+                .listRowBackground(Theme.card)
+            #endif
         }
 
         // The 17 themes form one card of their own, so its top corners are rounded and no
@@ -246,6 +254,17 @@ struct SettingsTabView: View {
     }
 
     // MARK: Helpers
+
+    #if DEBUG
+    private var probeText: String {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first
+        let windowTrait = window.map { String($0.traitCollection.userInterfaceStyle.rawValue) } ?? "nil"
+        return "cs=\(probeColorScheme == .dark ? "dark" : "light") ui=\(UITraitCollection.current.userInterfaceStyle.rawValue) screen=\(UIScreen.main.traitCollection.userInterfaceStyle.rawValue) window=\(windowTrait) sys=\(themes.systemIsDark ? 1 : 0) theme=\(themes.themeID.rawValue)"
+    }
+    #endif
 
     private var connectionStatusColor: Color {
         if session.refreshError != nil {
