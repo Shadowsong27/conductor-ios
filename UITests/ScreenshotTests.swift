@@ -88,6 +88,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testSystemModeFollowsDeviceAppearance() {
+        continueAfterFailure = true
         let device = XCUIDevice.shared
         device.appearance = .dark
 
@@ -103,14 +104,17 @@ final class ScreenshotTests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(text("Appearance", in: app).waitForExistence(timeout: 20))
         if let directory = snapshotDirectory() {
-            capture("debug-system", theme: "debug", into: directory)
+            capture("debug-dark1", theme: "debug", into: directory)
         }
         device.appearance = .light
-        Thread.sleep(forTimeInterval: 2)
-        device.appearance = .dark
-        Thread.sleep(forTimeInterval: 2)
+        Thread.sleep(forTimeInterval: 3)
         if let directory = snapshotDirectory() {
-            capture("debug-system-toggled", theme: "debug", into: directory)
+            capture("debug-light", theme: "debug", into: directory)
+        }
+        device.appearance = .dark
+        Thread.sleep(forTimeInterval: 3)
+        if let directory = snapshotDirectory() {
+            capture("debug-dark2", theme: "debug", into: directory)
         }
 
         // In System mode on a dark phone the dark slot (Catppuccin Frappé) is the theme on screen.
