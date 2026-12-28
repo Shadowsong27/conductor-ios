@@ -16,6 +16,7 @@ final class ThemeStore {
     init(preferences: AppPreferences = AppPreferences(store: UserDefaults.standard)) {
         self.preferences = preferences
         selection = preferences.themeSelection
+        systemIsDark = UITraitCollection.current.userInterfaceStyle == .dark
     }
 
     /// The theme on screen now.
@@ -39,7 +40,6 @@ final class ThemeStore {
 
     /// Called by the root view with its colour scheme, at first appearance and on change.
     func setSystemIsDark(_ isDark: Bool) {
-        guard isDark != systemIsDark else { return }
         systemIsDark = isDark
         applyWindowStyle()
     }
@@ -54,39 +54,88 @@ final class ThemeStore {
     /// System mode leaves the phone's own choice in place.
     func applyWindowStyle() {
         let mode = selection.mode
-        for scene in UIApplication.shared.connectedScenes {
-            guard let windowScene = scene as? UIWindowScene else { continue }
-            for window in windowScene.windows {
-                window.overrideUserInterfaceStyle = switch mode {
-                case .system: .unspecified
-                case .light: .light
-                case .dark: .dark
-                }
-            }
+        let style: UIUserInterfaceStyle = switch mode {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+        for window in windows {
+            window.overrideUserInterfaceStyle = style
         }
         applyBarAppearance()
     }
 
     /// Paints the navigation bar, the tab bar and the tab badge from the active theme.
+    /// UIKit appearance proxies only reach bars created afterwards, so live bars are updated too.
     func applyBarAppearance() {
         let sidebar = UIColor(palette.sidebar)
+        let border = UIColor(palette.border)
         let foreground = UIColor(palette.foreground)
+        let muted = UIColor(palette.mutedForeground)
+        let primary = UIColor(palette.primary)
+        let warning = UIColor(palette.warning)
 
         let navigation = UINavigationBarAppearance()
         navigation.configureWithOpaqueBackground()
         navigation.backgroundColor = sidebar
+        navigation.shadowColor = border
         navigation.titleTextAttributes = [.foregroundColor: foreground]
         navigation.largeTitleTextAttributes = [.foregroundColor: foreground]
-        UINavigationBar.appearance().standardAppearance = navigation
-        UINavigationBar.appearance().scrollEdgeAppearance = navigation
-        UINavigationBar.appearance().tintColor = UIColor(palette.primary)
+        let navigationProxy = UINavigationBar.appearance()
+        navigationProxy.standardAppearance = navigation
+        navigationProxy.scrollEdgeAppearance = navigation
+        navigationProxy.compactAppearance = navigation
+        navigationProxy.tintColor = primary
 
-        let tabBar = UITabBarAppearance()
-        tabBar.configureWithOpaqueBackground()
-        tabBar.backgroundColor = sidebar
-        UITabBar.appearance().standardAppearance = tabBar
-        UITabBar.appearance().scrollEdgeAppearance = tabBar
-        UITabBar.appearance().tintColor = UIColor(palette.primary)
-        UITabBarItem.appearance().badgeColor = UIColor(palette.warning)
+        let itemAppearance = UITabBarItemAppearance()
+        itemAppearance.normal.iconColor = muted
+        itemAppearance.normal.titleTextAttributes = [.foregroundColor: muted]
+        itemAppearance.selected.iconColor = primary
+        itemAppearance.selected.titleTextAttributes = [.foregroundColor: primary]
+        itemAppearance.disabled.iconColor = muted
+        itemAppearance.disabled.titleTextAttributes = [.foregroundColor: muted]
+
+        let tabBarAppearance = UITabBarAppearance()
+        tabBarAppearance.configureWithOpaqueBackground()
+        tabBarAppearance.backgroundColor = sidebar
+        tabBarAppearance.shadowColor = border
+        tabBarAppearance.stackedLayoutAppearance = itemAppearance
+        tabBarAppearance.inlineLayoutAppearance = itemAppearance
+        tabBarAppearance.compactInlineLayoutAppearance = itemAppearance
+        let tabBarProxy = UITabBar.appearance()
+        tabBarProxy.standardAppearance = tabBarAppearance
+        tabBarProxy.scrollEdgeAppearance = tabBarAppearance
+        tabBarProxy.tintColor = primary
+        tabBarProxy.unselectedItemTintColor = muted
+        tabBarProxy.backgroundColor = sidebar
+        UITabBarItem.appearance().badgeColor = warning
+
+        for window in windows {
+            for view in Self.descendants(of: window) {
+                if let navigationBar = view as? UINavigationBar {
+                    navigationBar.standardAppearance = navigation
+                    navigationBar.scrollEdgeAppearance = navigation
+                    navigationBar.compactAppearance = navigation
+                    navigationBar.tintColor = primary
+                } else if let tabBar = view as? UITabBar {
+                    tabBar.standardAppearance = tabBarAppearance
+                    tabBar.scrollEdgeAppearance = tabBarAppearance
+                    tabBar.tintColor = primary
+                    tabBar.unselectedItemTintColor = muted
+                    tabBar.backgroundColor = sidebar
+                    tabBar.items?.forEach { $0.badgeColor = warning }
+                }
+            }
+        }
+    }
+
+    private var windows: [UIWindow] {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+    }
+
+    private static func descendants(of view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap { descendants(of: $0) }
     }
 }

@@ -13,7 +13,6 @@ struct ConductorMobileApp: App {
                 .environmentObject(session)
                 .task {
                     ThemeStore.shared.setSystemIsDark(colorScheme == .dark)
-                    ThemeStore.shared.applyBarAppearance()
                     await session.refreshSummary()
                 }
                 .onChange(of: colorScheme) { _, newScheme in

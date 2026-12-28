@@ -115,6 +115,16 @@ struct RootTabView: View {
                 session.codingChatsModel.refreshIntervalChanged()
             }
         }
+        .onChange(of: session.codingUnseenCount) { _, _ in
+            Task { @MainActor in
+                ThemeStore.shared.applyBarAppearance()
+            }
+        }
+        .onChange(of: deskWaitingCount) { _, _ in
+            Task { @MainActor in
+                ThemeStore.shared.applyBarAppearance()
+            }
+        }
     }
 
     private var deskWaitingCount: Int {

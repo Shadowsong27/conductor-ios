@@ -208,6 +208,7 @@ enum UIFixtures {
 
         return [
             "/api/v1/mobile/summary": json(summary),
+            "/api/v1/state": json(["paused": false, "service_health": []]),
             "/api/v1/coding-chats": json(["chats": [chat, chatTwo]]),
             "/api/v1/coding-chats/chat-1": json(thread),
             "/api/v1/terminals": json(["terminals": [terminal, terminalTwo]]),

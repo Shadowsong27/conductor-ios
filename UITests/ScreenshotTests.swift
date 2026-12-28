@@ -75,6 +75,9 @@ final class ScreenshotTests: XCTestCase {
         }
         let serverConnection = text("Server Connection", in: app)
         scrollTo(serverConnection, in: app)
+        if serverConnection.exists && serverConnection.frame.midY > app.frame.height * 0.35 {
+            app.swipeUp()
+        }
         XCTAssertTrue(serverConnection.waitForExistence(timeout: 20))
         capture("settings-connection", theme: theme, into: directory)
 
