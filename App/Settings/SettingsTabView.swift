@@ -257,12 +257,15 @@ struct SettingsTabView: View {
 
     #if DEBUG
     private var probeText: String {
-        let window = UIApplication.shared.connectedScenes
+        let windows = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
-            .first
+        let window = windows.first
         let windowTrait = window.map { String($0.traitCollection.userInterfaceStyle.rawValue) } ?? "nil"
-        return "cs=\(probeColorScheme == .dark ? "dark" : "light") ui=\(UITraitCollection.current.userInterfaceStyle.rawValue) screen=\(UIScreen.main.traitCollection.userInterfaceStyle.rawValue) window=\(windowTrait) sys=\(themes.systemIsDark ? 1 : 0) theme=\(themes.themeID.rawValue)"
+        let windowOverride = window.map { String($0.overrideUserInterfaceStyle.rawValue) } ?? "nil"
+        let plist = Bundle.main.object(forInfoDictionaryKey: "UIUserInterfaceStyle") as? String ?? "nil"
+        let count = String(windows.count)
+        return "cs=\(probeColorScheme == .dark ? "dark" : "light") ui=\(UITraitCollection.current.userInterfaceStyle.rawValue) screen=\(UIScreen.main.traitCollection.userInterfaceStyle.rawValue) window=\(windowTrait) override=\(windowOverride) windows=\(count) plist=\(plist) sys=\(themes.systemIsDark ? 1 : 0) theme=\(themes.themeID.rawValue)"
     }
     #endif
 

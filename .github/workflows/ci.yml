@@ -188,6 +188,9 @@ jobs:
 
           SNAPSHOTS="$RUNNER_TEMP/snapshots"
           rm -rf "$SNAPSHOTS"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl ui "$DEVICE_ID" appearance dark
           echo "Simulator appearance before tests: $(xcrun simctl ui "$DEVICE_ID" appearance 2>&1 || true)"
           TEST_RUNNER_SNAPSHOT_DIR="$SNAPSHOTS" xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
             -destination "id=$DEVICE_ID" -skipPackagePluginValidation \
