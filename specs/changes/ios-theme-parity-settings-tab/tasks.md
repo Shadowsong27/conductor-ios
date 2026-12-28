@@ -81,7 +81,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Expected Output**: No output
   - **Validation**: The command prints nothing, and the CI Simulator build passes
 <!-- opsx:tdd:2.2:end -->
-- [ ] 2.3 Apply the thread surfaces: message bubble, composer bar, composer box and send button in `ChatPrimitives.swift`, `ChatThreadView.swift` and `CodingChatThreadView.swift`; the `code` surface in `CodingMessageRow.swift`; hide the tab bar in the coding thread (D5, Visual Delta)
+- [x] 2.3 Apply the thread surfaces: message bubble, composer bar, composer box and send button in `ChatPrimitives.swift`, `ChatThreadView.swift` and `CodingChatThreadView.swift`; the `code` surface in `CodingMessageRow.swift`; hide the tab bar in the coding thread (D5, Visual Delta)
 - [x] 2.4 Add `apply(palette:)` to `TerminalHostController`, call it in `init`, and call it from `TerminalScreen` when the theme changes (D4)
 
 ## 3. Navigation and Settings
@@ -98,7 +98,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 - [x] 3.2 Change `RootTabView.swift` to the five tabs and remove the gear button. Add the `Chats | Terminals` switcher to `CodingTabView.swift` with the D5 rules
 - [x] 3.3 Move `App/PairingSettingsSheet.swift` to `App/Settings/ConnectionSheet.swift` with only the pairing form, and open it from `ServerGate` and Settings (D7)
 - [x] 3.4 Add `App/Settings/SettingsTabView.swift` with the four sections, the theme picker and its check rule (D7)
-- [ ] 3.5 Add the row details of the board: the Desk dot, the Conductor `open` state and the Terminals `needs you · <reason>` text (Visual Delta)
+- [x] 3.5 Add the row details of the board: the Desk dot, the Conductor `open` state and the Terminals `needs you · <reason>` text (Visual Delta)
 
 ## 4. Screenshots in CI
 
@@ -110,8 +110,8 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Add `App/UIFixtures.swift` in `#if DEBUG`, start it from `-ui-fixtures`, expose `store` and `transport` on `AppSession`, and pass them to the Code, Terminals, Desk and Conductor models (D8)
-- [ ] 4.2 Add the `ConductorMobileUITests` target and scheme test action to `project.yml`, and `UITests/ScreenshotTests.swift` with one test for each theme (D8, D9)
+- [x] 4.1 Add `App/UIFixtures.swift` in `#if DEBUG`, start it from `-ui-fixtures`, expose `store` and `transport` on `AppSession`, and pass them to the Code, Terminals, Desk and Conductor models (D8)
+- [x] 4.2 Add the `ConductorMobileUITests` target and scheme test action to `project.yml`, and `UITests/ScreenshotTests.swift` with one test for each theme (D8, D9)
 <!-- opsx:tdd:4.2:begin -->
   - **Input**: The `macos` CI job on the pushed branch (gh pr checks)
   - **Expected Output**: Both UI tests pass and write 17 PNG files
@@ -121,7 +121,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC2: in Code, tap Terminals, then Chats, then a chat → the fixture terminal shows, then the chat list, then the thread without a tab bar
     - TC3: in Settings, tap Nord and return to Code → the Nord row is selected and the screenshot shows Nord colours
 <!-- opsx:tdd:4.2:end -->
-- [ ] 4.3 Add the Simulator, file check and artifact upload steps to `.github/workflows/ci.yml` (D9)
+- [x] 4.3 Add the Simulator, file check and artifact upload steps to `.github/workflows/ci.yml` (D9)
 <!-- opsx:tdd:4.3:begin -->
   - **Input**: The `macos` CI job on the pushed branch (gh pr checks)
   - **Expected Output**: The job is green and has the artifact `ios-simulator-screenshots`
