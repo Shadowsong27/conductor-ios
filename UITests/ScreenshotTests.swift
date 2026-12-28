@@ -64,16 +64,16 @@ final class ScreenshotTests: XCTestCase {
         // Settings: the tab bar has exactly five tabs.
         XCTAssertEqual(app.tabBars.buttons.count, 5, "The tab bar must have five tabs")
         app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.staticTexts["Appearance"].waitForExistence(timeout: 20))
+        XCTAssertTrue(text("Appearance", in: app).waitForExistence(timeout: 20))
         capture("settings-appearance", theme: theme, into: directory)
 
         if tapNord {
             // Tapping Nord in Settings must repaint the app at once.
-            let nord = app.staticTexts["Nord"].firstMatch
+            let nord = text("Nord", in: app)
             scrollTo(nord, in: app)
             nord.tap()
         }
-        let serverConnection = app.staticTexts["Server Connection"].firstMatch
+        let serverConnection = text("Server Connection", in: app)
         scrollTo(serverConnection, in: app)
         XCTAssertTrue(serverConnection.waitForExistence(timeout: 20))
         capture("settings-connection", theme: theme, into: directory)
@@ -83,6 +83,10 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20))
             capture("switched-nord-code-chats", theme: theme, into: directory)
         }
+    }
+
+    private func text(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 12) {
