@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   macos:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
@@ -188,15 +188,14 @@ jobs:
 
           SNAPSHOTS="$RUNNER_TEMP/snapshots"
           rm -rf "$SNAPSHOTS"
+          # Boot the simulator in dark before the tests, so the first XCUIDevice appearance change is applied.
           xcrun simctl boot "$DEVICE_ID" || true
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl ui "$DEVICE_ID" appearance dark
-          echo "Simulator appearance before tests: $(xcrun simctl ui "$DEVICE_ID" appearance 2>&1 || true)"
           TEST_RUNNER_SNAPSHOT_DIR="$SNAPSHOTS" xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
             -destination "id=$DEVICE_ID" -skipPackagePluginValidation \
-            -only-testing:ConductorMobileUITests/ScreenshotTests/testSystemModeFollowsDeviceAppearance
+            -only-testing:ConductorMobileUITests
           TEST_STATUS=$?
-          echo "Simulator appearance after tests: $(xcrun simctl ui "$DEVICE_ID" appearance 2>&1 || true)"
 
           MISSING=0
           for theme in notion-light catppuccin-frappe; do
@@ -217,18 +216,6 @@ jobs:
             echo "ERROR: the Simulator UI tests failed (exit $TEST_STATUS)" >&2
             exit "$TEST_STATUS"
           fi
-
-      - name: Debug simulator appearance
-        if: always()
-        run: |
-          xcrun simctl list devices booted -j | python3 -c '
-          import json, subprocess, sys
-          data = json.load(sys.stdin)
-          for devices in data["devices"].values():
-              for d in devices:
-                  out = subprocess.run(["xcrun", "simctl", "ui", d["udid"], "appearance"], capture_output=True, text=True)
-                  print(d["name"], d["udid"], out.stdout.strip(), out.stderr.strip())
-          '
 
       - name: Upload Simulator screenshots
         if: always()

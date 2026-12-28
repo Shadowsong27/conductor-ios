@@ -45,7 +45,8 @@ final class ScreenshotTests: XCTestCase {
         app.staticTexts["Fix the build"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["A test expects an old colour. I changed the test and the build passes."]
             .waitForExistence(timeout: 20), "Coding thread fixture is missing")
-        XCTAssertFalse(app.tabBars.buttons["Settings"].isHittable, "The coding thread must hide the tab bar")
+        let settingsTab = app.tabBars.buttons["Settings"]
+        XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The coding thread must hide the tab bar")
         capture("coding-thread", theme: theme, into: directory)
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
@@ -88,8 +89,9 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testSystemModeFollowsDeviceAppearance() {
-        continueAfterFailure = true
         let device = XCUIDevice.shared
+        let originalAppearance = device.appearance
+        defer { device.appearance = originalAppearance }
         device.appearance = .dark
 
         let app = XCUIApplication()
@@ -103,19 +105,6 @@ final class ScreenshotTests: XCTestCase {
 
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(text("Appearance", in: app).waitForExistence(timeout: 20))
-        if let directory = snapshotDirectory() {
-            capture("debug-dark1", theme: "debug", into: directory)
-        }
-        device.appearance = .light
-        Thread.sleep(forTimeInterval: 3)
-        if let directory = snapshotDirectory() {
-            capture("debug-light", theme: "debug", into: directory)
-        }
-        device.appearance = .dark
-        Thread.sleep(forTimeInterval: 3)
-        if let directory = snapshotDirectory() {
-            capture("debug-dark2", theme: "debug", into: directory)
-        }
 
         // In System mode on a dark phone the dark slot (Catppuccin Frappé) is the theme on screen.
         let frappe = app.buttons["Catppuccin Frappé"].firstMatch
