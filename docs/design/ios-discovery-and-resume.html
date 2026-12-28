@@ -434,7 +434,7 @@
         <div class="nav-bar">
           <div class="nav-title-col">
             <div class="nav-title">Code</div>
-            <div class="nav-sub">dev-devmachine</div>
+            <div class="nav-sub">build-host</div>
           </div>
           <button class="icon-btn bordered" id="btn-refresh" title="Refresh discovery">↻</button>
           <button class="icon-btn primary" id="btn-new-plus" title="New / Resume">＋</button>
@@ -913,7 +913,7 @@
         `> _`
       : `[attached to ${target}]\n` +
         `python3 -m http.server 8799 --bind 0.0.0.0\n` +
-        `192.168.88.14 - - "GET /index.html HTTP/1.1" 200 -\n` +
+        `198.51.100.14 - - "GET /index.html HTTP/1.1" 200 -\n` +
         `_`;
   }
 
