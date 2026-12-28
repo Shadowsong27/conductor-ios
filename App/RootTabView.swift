@@ -15,6 +15,12 @@ struct RootTabView: View {
     @State private var selection: AppTab = .code
 
     var body: some View {
+        SystemAppearanceReader {
+            tabs
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $selection) {
             codeTab
             deskTab
@@ -23,7 +29,6 @@ struct RootTabView: View {
             settingsTab
         }
         .tint(Theme.primary)
-        .modifier(SystemAppearanceBridge())
         .onAppear {
             let isActive = scenePhase == .active
             Task { @MainActor in
@@ -150,16 +155,22 @@ struct RootTabView: View {
 }
 
 /// Passes the root view's colour scheme to the theme store, at first appearance and on change.
-/// The app-level environment does not reliably carry the window's scheme.
-private struct SystemAppearanceBridge: ViewModifier {
+/// The app-level environment does not reliably carry the window's scheme, so this view sits
+/// inside the WindowGroup.
+private struct SystemAppearanceReader<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
+    private let content: () -> Content
 
-    func body(content: Content) -> some View {
-        content
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        content()
             .onAppear {
                 ThemeStore.shared.setSystemIsDark(colorScheme == .dark)
             }
-            .onChange(of: colorScheme) { _, newScheme in
+            .onChange(of: colorScheme, initial: true) { _, newScheme in
                 ThemeStore.shared.setSystemIsDark(newScheme == .dark)
             }
     }
