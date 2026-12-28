@@ -69,7 +69,54 @@ final class ThemeStore {
 
     /// Paints the navigation bar, the tab bar and the tab badge from the active theme.
     /// UIKit appearance proxies only reach bars created afterwards, so live bars are updated too.
+    /// Bars of tabs that are not selected sit in detached view hierarchies, so the view controller
+    /// tree is walked as well as the window's view tree.
     func applyBarAppearance() {
+        let styling = makeBarStyling()
+
+        let navigationProxy = UINavigationBar.appearance()
+        navigationProxy.standardAppearance = styling.navigationAppearance
+        navigationProxy.scrollEdgeAppearance = styling.navigationAppearance
+        navigationProxy.compactAppearance = styling.navigationAppearance
+        navigationProxy.tintColor = styling.primary
+
+        let tabBarProxy = UITabBar.appearance()
+        tabBarProxy.standardAppearance = styling.tabBarAppearance
+        tabBarProxy.scrollEdgeAppearance = styling.tabBarAppearance
+        tabBarProxy.tintColor = styling.primary
+        tabBarProxy.unselectedItemTintColor = styling.muted
+        tabBarProxy.backgroundColor = styling.sidebar
+        UITabBarItem.appearance().badgeColor = styling.warning
+
+        for window in windows {
+            for view in Self.descendants(of: window) {
+                if let navigationBar = view as? UINavigationBar {
+                    apply(styling, to: navigationBar)
+                } else if let tabBar = view as? UITabBar {
+                    apply(styling, to: tabBar)
+                }
+            }
+            for controller in Self.viewControllers(in: window) {
+                if let navigationController = controller as? UINavigationController {
+                    apply(styling, to: navigationController.navigationBar)
+                }
+                if let tabBarController = controller as? UITabBarController {
+                    apply(styling, to: tabBarController.tabBar)
+                }
+            }
+        }
+    }
+
+    private struct BarStyling {
+        let navigationAppearance: UINavigationBarAppearance
+        let tabBarAppearance: UITabBarAppearance
+        let sidebar: UIColor
+        let muted: UIColor
+        let primary: UIColor
+        let warning: UIColor
+    }
+
+    private func makeBarStyling() -> BarStyling {
         let sidebar = UIColor(palette.sidebar)
         let border = UIColor(palette.border)
         let foreground = UIColor(palette.foreground)
@@ -83,11 +130,6 @@ final class ThemeStore {
         navigation.shadowColor = border
         navigation.titleTextAttributes = [.foregroundColor: foreground]
         navigation.largeTitleTextAttributes = [.foregroundColor: foreground]
-        let navigationProxy = UINavigationBar.appearance()
-        navigationProxy.standardAppearance = navigation
-        navigationProxy.scrollEdgeAppearance = navigation
-        navigationProxy.compactAppearance = navigation
-        navigationProxy.tintColor = primary
 
         let badgeText: [NSAttributedString.Key: Any] = [
             .foregroundColor: UIColor(palette.background),
@@ -106,38 +148,54 @@ final class ThemeStore {
         itemAppearance.disabled.badgeBackgroundColor = warning
         itemAppearance.disabled.badgeTextAttributes = badgeText
 
-        let tabBarAppearance = UITabBarAppearance()
-        tabBarAppearance.configureWithOpaqueBackground()
-        tabBarAppearance.backgroundColor = sidebar
-        tabBarAppearance.shadowColor = border
-        tabBarAppearance.stackedLayoutAppearance = itemAppearance
-        tabBarAppearance.inlineLayoutAppearance = itemAppearance
-        tabBarAppearance.compactInlineLayoutAppearance = itemAppearance
-        let tabBarProxy = UITabBar.appearance()
-        tabBarProxy.standardAppearance = tabBarAppearance
-        tabBarProxy.scrollEdgeAppearance = tabBarAppearance
-        tabBarProxy.tintColor = primary
-        tabBarProxy.unselectedItemTintColor = muted
-        tabBarProxy.backgroundColor = sidebar
-        UITabBarItem.appearance().badgeColor = warning
+        let tabBar = UITabBarAppearance()
+        tabBar.configureWithOpaqueBackground()
+        tabBar.backgroundColor = sidebar
+        tabBar.shadowColor = border
+        tabBar.stackedLayoutAppearance = itemAppearance
+        tabBar.inlineLayoutAppearance = itemAppearance
+        tabBar.compactInlineLayoutAppearance = itemAppearance
 
-        for window in windows {
-            for view in Self.descendants(of: window) {
-                if let navigationBar = view as? UINavigationBar {
-                    navigationBar.standardAppearance = navigation
-                    navigationBar.scrollEdgeAppearance = navigation
-                    navigationBar.compactAppearance = navigation
-                    navigationBar.tintColor = primary
-                } else if let tabBar = view as? UITabBar {
-                    tabBar.standardAppearance = tabBarAppearance
-                    tabBar.scrollEdgeAppearance = tabBarAppearance
-                    tabBar.tintColor = primary
-                    tabBar.unselectedItemTintColor = muted
-                    tabBar.backgroundColor = sidebar
-                    tabBar.items?.forEach { $0.badgeColor = warning }
-                }
+        return BarStyling(
+            navigationAppearance: navigation,
+            tabBarAppearance: tabBar,
+            sidebar: sidebar,
+            muted: muted,
+            primary: primary,
+            warning: warning
+        )
+    }
+
+    private func apply(_ styling: BarStyling, to bar: UINavigationBar) {
+        bar.standardAppearance = styling.navigationAppearance
+        bar.scrollEdgeAppearance = styling.navigationAppearance
+        bar.compactAppearance = styling.navigationAppearance
+        bar.tintColor = styling.primary
+    }
+
+    private func apply(_ styling: BarStyling, to bar: UITabBar) {
+        bar.standardAppearance = styling.tabBarAppearance
+        bar.scrollEdgeAppearance = styling.tabBarAppearance
+        bar.tintColor = styling.primary
+        bar.unselectedItemTintColor = styling.muted
+        bar.backgroundColor = styling.sidebar
+        bar.items?.forEach { $0.badgeColor = styling.warning }
+    }
+
+    private static func viewControllers(in window: UIWindow) -> [UIViewController] {
+        guard let root = window.rootViewController else {
+            return []
+        }
+        var controllers: [UIViewController] = []
+        var pending: [UIViewController] = [root]
+        while let controller = pending.popLast() {
+            controllers.append(controller)
+            pending.append(contentsOf: controller.children)
+            if let presented = controller.presentedViewController {
+                pending.append(presented)
             }
         }
+        return controllers
     }
 
     private var windows: [UIWindow] {
