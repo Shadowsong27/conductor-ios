@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Starts the app with fixture data and captures the key screens as named PNG files.
@@ -118,6 +119,120 @@ final class ScreenshotTests: XCTestCase {
         reveal(notion, in: app, swipingUp: false)
         XCTAssertTrue(notion.waitForExistence(timeout: 10))
         waitForSelected(notion)
+    }
+
+    func testUnselectedTabsRepaintNavigationBarsAfterThemeSwitch() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-ui-fixtures",
+            "-theme.mode", "light",
+            "-theme.light", "notion-light",
+        ]
+        app.launch()
+
+        // Make the Desk tab's bar exist under Notion Light, then return to Code.
+        XCTAssertTrue(app.navigationBars["Code"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20))
+        XCTAssertGreaterThan(
+            navigationBarLuminance("Code", in: app),
+            180,
+            "The Notion Light navigation bar should be light before the switch"
+        )
+        app.tabBars.buttons["Desk"].tap()
+        XCTAssertTrue(app.navigationBars["Desk"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Code"].tap()
+        XCTAssertTrue(app.navigationBars["Code"].waitForExistence(timeout: 20))
+
+        // Select Dracula, a dark theme, in Settings.
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(text("Appearance", in: app).waitForExistence(timeout: 20))
+        let dracula = app.buttons["Dracula"].firstMatch
+        scrollTo(dracula, in: app)
+        dracula.tap()
+        waitForSelected(dracula)
+
+        // The Code tab and the Desk tab that was out of the window must both have dark bars.
+        app.tabBars.buttons["Code"].tap()
+        XCTAssertTrue(app.navigationBars["Code"].waitForExistence(timeout: 20))
+        XCTAssertLessThan(
+            navigationBarLuminance("Code", in: app),
+            100,
+            "The Code navigation bar must be dark after switching to Dracula"
+        )
+
+        app.tabBars.buttons["Desk"].tap()
+        XCTAssertTrue(app.navigationBars["Desk"].waitForExistence(timeout: 20))
+        XCTAssertLessThan(
+            navigationBarLuminance("Desk", in: app),
+            100,
+            "The Desk navigation bar must be dark after switching to Dracula"
+        )
+    }
+
+    /// Median luminance (0-255) of the pixels inside a navigation bar's frame. The median ignores
+    /// the title, toolbar icons and status bar, so it reads the bar background.
+    private func navigationBarLuminance(_ name: String, in app: XCUIApplication) -> Int {
+        let screenshot = XCUIScreen.main.screenshot()
+        let screen = screenshot.image
+        guard let image = screen.cgImage, screen.size.width > 0, screen.size.height > 0 else {
+            XCTFail("Could not read the screen for the \(name) navigation bar")
+            return 255
+        }
+        let scale = CGFloat(image.width) / screen.size.width
+        let frame = app.navigationBars[name].frame
+        let wanted = CGRect(
+            x: frame.minX * scale,
+            y: frame.minY * scale,
+            width: frame.width * scale,
+            height: frame.height * scale
+        ).integral
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let cropRect = wanted.intersection(bounds)
+        guard !cropRect.isNull,
+              cropRect.width >= 1,
+              cropRect.height >= 1,
+              let crop = image.cropping(to: cropRect) else {
+            XCTFail("The \(name) navigation bar is outside the screenshot")
+            return 255
+        }
+
+        let width = crop.width
+        let height = crop.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(
+                data: raw.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return false
+            }
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else {
+            XCTFail("Could not read the \(name) navigation bar pixels")
+            return 255
+        }
+
+        var luminances: [Int] = []
+        luminances.reserveCapacity((width / 2) * (height / 2))
+        for y in stride(from: 0, to: height, by: 2) {
+            for x in stride(from: 0, to: width, by: 2) {
+                let offset = (y * width + x) * 4
+                let red = Int(pixels[offset])
+                let green = Int(pixels[offset + 1])
+                let blue = Int(pixels[offset + 2])
+                luminances.append((299 * red + 587 * green + 114 * blue) / 1000)
+            }
+        }
+        guard !luminances.isEmpty else { return 255 }
+        luminances.sort()
+        return luminances[luminances.count / 2]
     }
 
     private func text(_ label: String, in app: XCUIApplication) -> XCUIElement {
