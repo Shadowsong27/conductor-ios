@@ -249,9 +249,11 @@ public final class CodingChatThreadCore {
         let queuing = state.hasTurnRunning
         state.error = nil
         state.composerText = ""
+        // Read before the POST: a reload that lands while it is in flight already counts the new message.
+        let baseline = Self.userMessageCount(matching: outgoing, in: state.messages)
         if !queuing {
             state.pendingText = outgoing
-            pendingBaseline = Self.userMessageCount(matching: outgoing, in: state.messages)
+            pendingBaseline = baseline
         }
         state.isSending = true
         let request = CodingTurnRequest(
@@ -276,7 +278,7 @@ public final class CodingChatThreadCore {
                 if queuing {
                     // The turn ended before this send: the server started a new turn from it.
                     state.pendingText = outgoing
-                    pendingBaseline = Self.userMessageCount(matching: outgoing, in: state.messages)
+                    pendingBaseline = baseline
                 }
                 readGeneration &+= 1
                 state.isLoading = false

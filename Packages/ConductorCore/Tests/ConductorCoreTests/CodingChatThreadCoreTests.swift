@@ -1381,6 +1381,69 @@ final class CodingChatThreadCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testQueuedAnswerToIdleLookingSendResyncsAndFailedQueuedSendKeepsPending() async throws {
+        let doneStream = CodingChatTestFixtures.streamBody([
+            "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+        ])
+
+        // The chat looked idle, but the server queued the send: drop the pending bubble and follow.
+        let (idleCore, idleTransport) = try makeCore([
+            .success(jsonResponse(200, CodingChatTestFixtures.viewJSON(status: "idle"))),
+            .success(jsonResponse(202, CodingChatTestFixtures.queuedTurnJSON([("q1", "hi")]))),
+            .success(jsonResponse(
+                200,
+                CodingChatTestFixtures.viewJSON(status: "running", activeTurn: true)
+            )),
+            .success(jsonResponse(200, doneStream)),
+            .success(jsonResponse(200, CodingChatTestFixtures.viewJSON(status: "idle"))),
+        ])
+        await idleCore.activate()
+        await idleCore.send("hi")
+        XCTAssertNil(idleCore.state.pendingText)
+        XCTAssertFalse(idleCore.state.isSending)
+        XCTAssertEqual(idleTransport.requests[2].httpMethod, "GET")
+        await waitUntil { idleTransport.requests.count >= 4 }
+        XCTAssertEqual(
+            idleTransport.requests[3].url?.absoluteString,
+            "https://conductor.example.test\(CodingChatTestFixtures.streamPath)"
+        )
+        idleCore.deactivate()
+
+        // A queued send that fails keeps the running turn's pending text and returns its own text.
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+        let activate = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(at: 0, CodingChatTestFixtures.viewJSON(status: "idle")))
+        await activate.value
+        let first = Task { @MainActor in await core.send("first") }
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertTrue(transport.respondJSON(at: 1, status: 202, CodingChatTestFixtures.turnStartedJSON()))
+        await first.value
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertEqual(core.state.pendingText, "first")
+
+        let second = Task { @MainActor in await core.send("second") }
+        _ = await transport.waitForRequestCount(4)
+        _ = transport.respond(
+            at: 3,
+            with: CodingChatTestFixtures.serverError(500, code: "boom", message: "down")
+        )
+        await second.value
+        XCTAssertEqual(core.state.pendingText, "first")
+        XCTAssertEqual(core.state.composerText, "second")
+        XCTAssertNotNil(core.state.error)
+        core.deactivate()
+        _ = transport.respond(at: 2, with: jsonResponse(200, doneStream))
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+    }
+
+    @MainActor
     func testRemoveQueuedDeletesRereadsOn404AndSetsErrorOnFailure() async throws {
         let queuedJSON = CodingChatTestFixtures.queuedMessagesJSON([("q1", "first"), ("q2", "second")])
         let viewWithQueue = CodingChatTestFixtures.viewJSON(queuedMessagesJSON: queuedJSON)
