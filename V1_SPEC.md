@@ -1,7 +1,7 @@
 # V1_SPEC.md — Conductor Mobile Native (iOS)
 
 ## North Star
-Native iOS operator app covering the full main operator user journey over Conductor's HTTPS/WSS APIs — eliminating iOS SSH drop/reconnect friction and unifying Desktop SSH (`conductor term`) and Mobile sessions on `ccuser`'s host `tmux` server.
+Native iOS operator app covering the full main operator user journey over Conductor's HTTPS/WSS APIs — eliminating iOS SSH drop/reconnect friction and unifying Desktop SSH (`conductor term`) and Mobile sessions on the host's `tmux` server.
 
 ## Design Decisions (Locked)
 - **Transport:** HTTPS REST + WSS binary/JSON frames on port 443 (`Authorization: Bearer <token>`, `X-Actor-Kind: human`, `X-Actor-Id: ios-operator`). No raw SSH, no UDP/Mosh.

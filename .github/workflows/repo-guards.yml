@@ -1,0 +1,28 @@
+name: repo-guards
+
+# Public-repo hygiene guard from shadowsongs-hub/gh-actions-commons.
+# Read-only, zero secrets; fails if any tracked text file leaks a private IP,
+# Tailscale address, internal hostname, private package index, signing Team ID,
+# or credential token.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  public-repo-hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shadowsongs-hub/gh-actions-commons/public-repo-hygiene@main
+        with:
+          extra-patterns: |
+            DEVELOPMENT_TEAM\s*[:=]\s*["']?(?!YOURTEAMID)[A-Z0-9]{8,}
+            BEGIN [A-Z ]*PRIVATE KEY
+            (?:ghp|gho|github_pat)_[A-Za-z0-9_]{20,}
+            (?i)\bhomelab\b

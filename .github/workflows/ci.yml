@@ -145,11 +145,11 @@ jobs:
           done
 
           # Case 2 and 3: temporary LocalSigning file, then the Sideload override.
-          printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.local\n' >"$LOCAL"
+          printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.localtest\n' >"$LOCAL"
           CREATED_LOCAL=1
           for v in 16.4 26.3; do
             for conf in Debug Release; do
-              run_case "$v" local-signing "$conf" com.example.local
+              run_case "$v" local-signing "$conf" com.example.localtest
             done
             run_case "$v" sideload-override Sideload com.example.override CONDUCTOR_BUNDLE_ID=com.example.override
           done
@@ -175,7 +175,7 @@ jobs:
           trap cleanup EXIT
 
           # The local file sets a different identifier, so the override must win over it.
-          printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.local\n' >"$LOCAL"
+          printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.localtest\n' >"$LOCAL"
           PRODUCT_BUNDLE_IDENTIFIER=com.example.override ./scripts/build-sideload.sh
 
           APP=build/DerivedData/Build/Products/Sideload-iphoneos/ConductorMobile.app
