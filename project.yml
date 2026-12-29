@@ -46,8 +46,6 @@ targets:
         UILaunchScreen: {}
         UIRequiresFullScreen: false
         ITSAppUsesNonExemptEncryption: false
-        NSMicrophoneUsageDescription: Conductor uses the microphone for dictation in coding chats.
-        NSSpeechRecognitionUsageDescription: Conductor uses on-device speech recognition to turn your voice into coding chat messages.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

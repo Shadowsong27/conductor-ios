@@ -77,10 +77,6 @@ final class CodingChatThreadModel: ObservableObject {
         core.selectEffort(effort)
     }
 
-    func selectMode(_ mode: CodingMode) {
-        core.selectMode(mode)
-    }
-
     func openTerminal() async {
         guard !isOpeningTerminal else {
             return

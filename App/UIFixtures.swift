@@ -6,9 +6,11 @@ import ConductorCore
 /// A path with no fixture answers 404, so a missing fixture shows on screen. Debug builds only.
 final class FixtureTransport: HTTPTransport, @unchecked Sendable {
     private let routes: [String: Data]
+    private let streams: [String: [String]]
 
-    init(routes: [String: Data]) {
+    init(routes: [String: Data], streams: [String: [String]] = [:]) {
         self.routes = routes
+        self.streams = streams
     }
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
@@ -17,6 +19,34 @@ final class FixtureTransport: HTTPTransport, @unchecked Sendable {
             return HTTPResponse(statusCode: 200, headers: ["Content-Type": "application/json"], body: body)
         }
         return HTTPResponse(statusCode: 404, headers: [:], body: Data("{\"error\":\"no fixture\"}".utf8))
+    }
+
+    func lines(_ request: URLRequest) async throws -> HTTPLineStream {
+        let path = request.url?.path ?? ""
+        if let streamLines = streams[path] {
+            let stream = AsyncThrowingStream<String, any Error> { continuation in
+                for line in streamLines {
+                    continuation.yield(line)
+                }
+            }
+            return HTTPLineStream(
+                statusCode: 200,
+                headers: ["Content-Type": "application/x-ndjson"],
+                lines: stream
+            )
+        }
+        let response = try await send(request)
+        let text = String(decoding: response.body, as: UTF8.self)
+        let stream = AsyncThrowingStream<String, any Error> { continuation in
+            for rawLine in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+                let line = String(rawLine)
+                if !line.isEmpty {
+                    continuation.yield(line)
+                }
+            }
+            continuation.finish()
+        }
+        return HTTPLineStream(statusCode: response.statusCode, headers: response.headers, lines: stream)
     }
 }
 
@@ -34,7 +64,20 @@ enum UIFixtures {
         let store = InMemoryCredentialStore(
             credentials: ServerCredentials(serverURL: serverURL, token: token)
         )
-        return AppSession(store: store, transport: FixtureTransport(routes: routes(now: Date())))
+        return AppSession(
+            store: store,
+            transport: FixtureTransport(routes: routes(now: Date()), streams: streams())
+        )
+    }
+
+    static func streams() -> [String: [String]] {
+        [
+            "/api/v1/coding-chats/chat-2/turns/turn-1/stream": [
+                "{\"type\":\"tool\",\"id\":\"live-read\",\"name\":\"Read\",\"path\":\".github/workflows/ci.yml\"}",
+                "{\"type\":\"tool_result\",\"id\":\"live-read\",\"isError\":false}",
+                "{\"type\":\"tool\",\"id\":\"live-edit\",\"name\":\"Edit\",\"path\":\"Tests/SnapshotTests.swift\"}",
+            ],
+        ]
     }
 
     static func routes(now: Date) -> [String: Data] {
@@ -75,6 +118,71 @@ enum UIFixtures {
             "created_at": iso(minutesAgo: 30),
             "updated_at": iso(minutesAgo: 1),
         ]
+        let richText = """
+        ### Theme & Markdown Fixes Ready
+
+        A test expects an old colour. I changed the test and the build passes.
+
+        - Defaults follow `System` (`notion-light` + `catppuccin-frappe`)
+        - Headings, lists, and tables render cleanly
+
+        | Surface | Notion Light | Frappé |
+        | --- | --- | --- |
+        | Chrome | #f2f2ef | #232634 |
+        | Canvas | #fafaf9 | #292c3c |
+
+        ```swift
+        ThemeRegistry.resolve(
+          mode: .system,
+          light: .notionLight,
+          dark: .catppuccinFrappe
+        )
+        ```
+        """
+        var assistantParts: [[String: Any]] = [
+            [
+                "type": "tool",
+                "id": "tool-1",
+                "name": "Read",
+                "path": "App/Theme.swift",
+                "isError": false,
+                "isFinished": true,
+                "input": ["file_path": "App/Theme.swift"],
+                "resultChars": 420,
+            ],
+            [
+                "type": "tool",
+                "id": "tool-2",
+                "name": "Read",
+                "path": "App/Chat/MessageText.swift",
+                "isError": false,
+                "isFinished": true,
+                "input": ["file_path": "App/Chat/MessageText.swift"],
+                "resultChars": 260,
+            ],
+            [
+                "type": "tool",
+                "id": "tool-3",
+                "name": "Read",
+                "path": "Packages/ConductorCore/Sources/ConductorCore/Chat/MarkdownBlocks.swift",
+                "isError": false,
+                "isFinished": true,
+                "input": ["file_path": "Packages/ConductorCore/Sources/ConductorCore/Chat/MarkdownBlocks.swift"],
+                "resultChars": 512,
+            ],
+            [
+                "type": "tool",
+                "id": "tool-4",
+                "name": "Bash",
+                "isError": false,
+                "isFinished": true,
+                "input": ["command": "swift test --package-path Packages/ConductorCore"],
+                "card": ["title": "swift test --package-path Packages/ConductorCore"],
+                "resultChars": 128,
+            ],
+        ]
+        assistantParts.append(["type": "text", "text": richText])
+
         let thread: [String: Any] = chat.merging([
             "messages": [
                 [
@@ -85,11 +193,30 @@ enum UIFixtures {
                 ],
                 [
                     "role": "assistant",
-                    "text": "A test expects an old colour. I changed the test and the build passes.",
-                    "parts": [["type": "text", "text": "A test expects an old colour. I changed the test and the build passes."]],
+                    "text": richText,
+                    "parts": assistantParts,
                     "created_at": iso(minutesAgo: 9),
                 ],
             ],
+            "error": NSNull(),
+        ]) { _, new in new }
+
+        let activeTurn: [String: Any] = [
+            "turn_id": "turn-1",
+            "state": "running",
+            "started_at": ISO8601DateFormatter().string(from: now.addingTimeInterval(-8)),
+            "stream": "/api/v1/coding-chats/chat-2/turns/turn-1/stream",
+        ]
+        let chatTwoThread: [String: Any] = chatTwo.merging([
+            "messages": [
+                [
+                    "role": "user",
+                    "text": "Review the release notes and draft a summary.",
+                    "parts": [["type": "text", "text": "Review the release notes and draft a summary."]],
+                    "created_at": iso(minutesAgo: 2),
+                ],
+            ],
+            "active_turn": activeTurn,
             "error": NSNull(),
         ]) { _, new in new }
 
@@ -211,6 +338,7 @@ enum UIFixtures {
             "/api/v1/state": json(["paused": false, "service_health": []]),
             "/api/v1/coding-chats": json(["chats": [chat, chatTwo]]),
             "/api/v1/coding-chats/chat-1": json(thread),
+            "/api/v1/coding-chats/chat-2": json(chatTwoThread),
             "/api/v1/terminals": json(["terminals": [terminal, terminalTwo]]),
             "/api/v1/terminals/external": json(["sessions": []]),
             "/api/v1/conductor/desk/decisions": json([
