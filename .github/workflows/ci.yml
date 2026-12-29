@@ -160,6 +160,54 @@ jobs:
       - name: Build iOS simulator app
         run: xcodebuild build -project ConductorMobile.xcodeproj -scheme ConductorMobile -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
 
+      - name: Build unsigned sideload IPA
+        run: ./scripts/build-sideload.sh
+
+      - name: Check sideload bundle identifier override
+        run: |
+          set -euo pipefail
+          LOCAL=Config/LocalSigning.xcconfig
+          if [ -e "$LOCAL" ]; then
+            echo "ERROR: $LOCAL already exists. Refusing to overwrite it." >&2
+            exit 1
+          fi
+          cleanup() { rm -f "$LOCAL"; }
+          trap cleanup EXIT
+
+          # The local file sets a different identifier, so the override must win over it.
+          printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.local\n' >"$LOCAL"
+          PRODUCT_BUNDLE_IDENTIFIER=com.example.override ./scripts/build-sideload.sh
+
+          APP=build/DerivedData/Build/Products/Sideload-iphoneos/ConductorMobile.app
+          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/SwiftTerm_SwiftTerm.bundle/Info.plist")
+          echo "App CFBundleIdentifier: $APP_ID"
+          echo "SwiftTerm bundle CFBundleIdentifier: $BUNDLE_ID"
+
+          if [ "$APP_ID" != "com.example.override" ]; then
+            echo "ERROR: app identifier is '$APP_ID', expected com.example.override" >&2
+            exit 1
+          fi
+          if [ -z "$BUNDLE_ID" ] || [ "$BUNDLE_ID" = "$APP_ID" ]; then
+            echo "ERROR: SwiftTerm bundle identifier must be non-empty and differ from the app's" >&2
+            exit 1
+          fi
+
+  ui-evidence:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
       - name: Run Simulator screenshot tests
         run: |
           set -uo pipefail
@@ -218,41 +266,19 @@ jobs:
 
       - name: Upload Simulator screenshots
         if: always()
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: ios-simulator-screenshots
           path: ${{ runner.temp }}/snapshots
-          if-no-files-found: warn
+          if-no-files-found: error
 
-      - name: Build unsigned sideload IPA
-        run: ./scripts/build-sideload.sh
-
-      - name: Check sideload bundle identifier override
+      - name: Check screenshots artifact uploaded
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
         run: |
-          set -euo pipefail
-          LOCAL=Config/LocalSigning.xcconfig
-          if [ -e "$LOCAL" ]; then
-            echo "ERROR: $LOCAL already exists. Refusing to overwrite it." >&2
+          if [ -z "$ARTIFACT_ID" ]; then
+            echo "::error::ios-simulator-screenshots artifact was not uploaded (empty artifact-id)" >&2
             exit 1
           fi
-          cleanup() { rm -f "$LOCAL"; }
-          trap cleanup EXIT
-
-          # The local file sets a different identifier, so the override must win over it.
-          printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.local\n' >"$LOCAL"
-          PRODUCT_BUNDLE_IDENTIFIER=com.example.override ./scripts/build-sideload.sh
-
-          APP=build/DerivedData/Build/Products/Sideload-iphoneos/ConductorMobile.app
-          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
-          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/SwiftTerm_SwiftTerm.bundle/Info.plist")
-          echo "App CFBundleIdentifier: $APP_ID"
-          echo "SwiftTerm bundle CFBundleIdentifier: $BUNDLE_ID"
-
-          if [ "$APP_ID" != "com.example.override" ]; then
-            echo "ERROR: app identifier is '$APP_ID', expected com.example.override" >&2
-            exit 1
-          fi
-          if [ -z "$BUNDLE_ID" ] || [ "$BUNDLE_ID" = "$APP_ID" ]; then
-            echo "ERROR: SwiftTerm bundle identifier must be non-empty and differ from the app's" >&2
-            exit 1
-          fi
+          echo "Uploaded ios-simulator-screenshots artifact id: $ARTIFACT_ID"
