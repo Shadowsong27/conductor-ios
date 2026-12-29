@@ -1,4 +1,5 @@
 import ConductorCore
+import Observation
 import SwiftUI
 import UIKit
 
@@ -12,6 +13,8 @@ final class ThemeStore {
     private(set) var selection: ThemeSelection
     private(set) var systemIsDark = false
     private let preferences: AppPreferences
+    @ObservationIgnored private var appliedThemeID: ThemeID?
+    @ObservationIgnored private var styledTabBars = NSHashTable<UITabBar>.weakObjects()
 
     init(preferences: AppPreferences = AppPreferences(store: UserDefaults.standard)) {
         self.preferences = preferences
@@ -73,6 +76,8 @@ final class ThemeStore {
     /// tree is walked as well as the window's view tree.
     func applyBarAppearance() {
         let styling = makeBarStyling()
+        appliedThemeID = themeID
+        styledTabBars.removeAllObjects()
 
         let navigationProxy = UINavigationBar.appearance()
         navigationProxy.standardAppearance = styling.navigationAppearance
@@ -104,6 +109,19 @@ final class ThemeStore {
                     apply(styling, to: tabBarController.tabBar)
                 }
             }
+        }
+    }
+
+    /// Updates the badge colour on the tab bars styled by the last `applyBarAppearance()`.
+    /// Falls back to a full pass when the theme changed or no styled tab bar is still alive.
+    func refreshBadgeAppearance() {
+        if appliedThemeID != themeID || styledTabBars.allObjects.isEmpty {
+            applyBarAppearance()
+            return
+        }
+        let warning = UIColor(palette.warning)
+        for tabBar in styledTabBars.allObjects {
+            tabBar.items?.forEach { $0.badgeColor = warning }
         }
     }
 
@@ -180,6 +198,7 @@ final class ThemeStore {
         bar.unselectedItemTintColor = styling.muted
         bar.backgroundColor = styling.sidebar
         bar.items?.forEach { $0.badgeColor = styling.warning }
+        styledTabBars.add(bar)
     }
 
     private static func viewControllers(in window: UIWindow) -> [UIViewController] {

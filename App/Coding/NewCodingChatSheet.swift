@@ -56,7 +56,7 @@ struct NewCodingChatSheet: View {
     init(
         model: CodingChatsModel,
         credentials: ServerCredentials,
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         initialMode: CodingChatSheetMode = .new,
         onCreated: @escaping (CodingChatSummary) -> Void,
         onOpenExisting: @escaping (String, String) -> Void

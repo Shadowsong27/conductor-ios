@@ -11,7 +11,7 @@ final class DeskModel: ObservableObject {
     init(
         credentials: ServerCredentials,
         onSummaryRefresh: @escaping () -> Void = {},
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         let client = ConductorAPIClient(
             baseURL: credentials.serverURL,

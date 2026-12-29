@@ -10,7 +10,7 @@ final class ConductorChatsModel: ObservableObject {
 
     init(
         credentials: ServerCredentials,
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         let client = ConductorAPIClient(
             baseURL: credentials.serverURL,

@@ -22,7 +22,7 @@ struct CodingChatsView: View {
         credentials: ServerCredentials,
         model: CodingChatsModel,
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         self.credentials = credentials
         self._model = ObservedObject(wrappedValue: model)

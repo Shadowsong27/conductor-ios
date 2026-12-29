@@ -6,7 +6,6 @@ import ConductorCore
 @MainActor
 struct SessionInboxView: View {
     @ObservedObject private var model: SessionInboxModel
-    @Environment(\.scenePhase) private var scenePhase
     @State private var showingNewSession = false
     @State private var pendingStop: InboxSession?
     @State private var activeRoute: TerminalRoute?
@@ -18,7 +17,7 @@ struct SessionInboxView: View {
     init(
         model: SessionInboxModel,
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         self.model = model
         self.store = store
@@ -52,19 +51,6 @@ struct SessionInboxView: View {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("New Session")
-            }
-        }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else {
-                return
-            }
-            await model.poll()
-            while !Task.isCancelled {
-                try? await Task<Never, Never>.sleep(nanoseconds: 5_000_000_000)
-                guard !Task.isCancelled else {
-                    return
-                }
-                await model.poll()
             }
         }
         .sheet(isPresented: $showingNewSession) {

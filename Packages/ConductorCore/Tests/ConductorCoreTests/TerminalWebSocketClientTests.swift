@@ -436,7 +436,7 @@ final class TerminalWebSocketClientTests: XCTestCase {
     func testReconnectIfNeededFromWaitingConnectsImmediatelyKeepingObserveValue() async throws {
         let cases: [(TerminalMode, String, String, String)] = [
             (.fit, "0", "45", "40"),
-            (.peek, "1", "1000", "1000"),
+            (.peek, "1", "240", "120"),
         ]
         for (mode, observe, cols, rows) in cases {
             let harness = ClientHarness(mode: mode, phoneSize: TerminalSize(cols: 45, rows: 40))
@@ -682,23 +682,31 @@ final class TerminalWebSocketClientTests: XCTestCase {
     }
 
     @MainActor
-    func testPeekRequestsThousandByThousandAndIgnoresPhoneSizeChanges() async throws {
-        let harness = ClientHarness(
-            mode: .peek,
-            phoneSize: TerminalSize(cols: 45, rows: 40)
-        )
-        defer { harness.client.close() }
-        harness.client.start()
-        let socket = try XCTUnwrap(harness.recorder.sockets.first)
-        let request = harness.recorder.requests[0]
-        XCTAssertEqual(queryValue("cols", in: request), "1000")
-        XCTAssertEqual(queryValue("rows", in: request), "1000")
-        XCTAssertEqual(queryValue("observe", in: request), "1")
+    func testPeekRequestsBoundedSizePerTargetAndIgnoresPhoneSizeChanges() async throws {
+        let cases: [(target: TerminalTarget, cols: String, rows: String)] = [
+            (.external(name: "work", source: .herdr), "160", "50"),
+            (.conductor(id: "a1b2c3d4"), "240", "120"),
+            (.external(name: "work", source: .tmux), "240", "120"),
+        ]
+        for testCase in cases {
+            let harness = ClientHarness(
+                target: testCase.target,
+                mode: .peek,
+                phoneSize: TerminalSize(cols: 45, rows: 40)
+            )
+            defer { harness.client.close() }
+            harness.client.start()
+            let socket = try XCTUnwrap(harness.recorder.sockets.first)
+            let request = harness.recorder.requests[0]
+            XCTAssertEqual(queryValue("cols", in: request), testCase.cols, "target \(testCase.target)")
+            XCTAssertEqual(queryValue("rows", in: request), testCase.rows, "target \(testCase.target)")
+            XCTAssertEqual(queryValue("observe", in: request), "1", "target \(testCase.target)")
 
-        await harness.becomeLive(on: socket)
-        harness.client.updatePhoneSize(cols: 60, rows: 50)
-        await harness.clock.settle()
-        XCTAssertTrue(socket.sent.isEmpty)
+            await harness.becomeLive(on: socket)
+            harness.client.updatePhoneSize(cols: 60, rows: 50)
+            await harness.clock.settle()
+            XCTAssertTrue(socket.sent.isEmpty, "target \(testCase.target)")
+        }
     }
 
     @MainActor
@@ -764,8 +772,8 @@ final class TerminalWebSocketClientTests: XCTestCase {
 
         let request = harness.recorder.requests[1]
         XCTAssertEqual(queryValue("observe", in: request), "1")
-        XCTAssertEqual(queryValue("cols", in: request), "1000")
-        XCTAssertEqual(queryValue("rows", in: request), "1000")
+        XCTAssertEqual(queryValue("cols", in: request), "240")
+        XCTAssertEqual(queryValue("rows", in: request), "120")
         XCTAssertEqual(harness.client.state.mode, .peek)
         XCTAssertEqual(harness.client.state.phase, .connecting)
     }

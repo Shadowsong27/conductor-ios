@@ -89,7 +89,6 @@ public final class TerminalWebSocketClient {
     private static let wakeProbeTimeout: TimeInterval = 1.5
     private static let wakeStaleAge: TimeInterval = 5
     private static let maxChunkSize = 16_384
-    private static let peekDimension = 1000
     private static let minimumDimension = 2
     private static let maximumDimension = 1000
     private static let finalErrorCodes: Set<String> = [
@@ -339,6 +338,15 @@ public final class TerminalWebSocketClient {
         }
     }
 
+    private static func peekSize(for target: TerminalTarget) -> TerminalSize {
+        switch target {
+        case .external(_, let source, _) where source == .herdr:
+            return .herdrPeek
+        default:
+            return .peekLimit
+        }
+    }
+
     private static func clampSize(_ size: TerminalSize) -> TerminalSize {
         TerminalSize(
             cols: max(minimumDimension, min(maximumDimension, size.cols)),
@@ -358,8 +366,9 @@ public final class TerminalWebSocketClient {
         switch state.mode {
         case .peek:
             observe = true
-            requestCols = Self.peekDimension
-            requestRows = Self.peekDimension
+            let peek = Self.peekSize(for: target)
+            requestCols = peek.cols
+            requestRows = peek.rows
         case .fit:
             observe = false
             guard let phone = phoneSize else {

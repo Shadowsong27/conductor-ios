@@ -23,7 +23,7 @@ final class RunsModel: ObservableObject {
 
     init(
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         window: @escaping @MainActor () -> RunsWindow = { .day }
     ) {
         let core = RunsCore(store: store, transport: transport, window: window)
@@ -86,7 +86,7 @@ final class ProjectsModel: ObservableObject {
 
     init(
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         let core = ProjectsCore(store: store, transport: transport)
         self.core = core
@@ -127,7 +127,7 @@ final class PushTestModel: ObservableObject {
 
     init(
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         let core = PushTestCore(store: store, transport: transport)
         self.core = core

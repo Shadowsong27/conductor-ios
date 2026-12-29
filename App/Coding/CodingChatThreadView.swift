@@ -32,7 +32,7 @@ struct CodingChatThreadView: View {
         title: String,
         credentials: ServerCredentials,
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         onMarkSeen: @escaping @MainActor (String, Date?) -> Void
     ) {
         self.store = store
@@ -364,6 +364,7 @@ struct CodingChatThreadView: View {
                 rowIndex: index,
                 expandedTools: expandedTools,
                 groupOverrides: groupOverrides,
+                isLive: false,
                 onToggleTool: { key in
                     toggleTool(key)
                 },
@@ -371,6 +372,7 @@ struct CodingChatThreadView: View {
                     toggleGroup(key, isRunning: isRunning)
                 }
             )
+            .equatable()
         }
     }
 

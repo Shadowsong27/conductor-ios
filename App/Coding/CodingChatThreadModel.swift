@@ -16,7 +16,7 @@ final class CodingChatThreadModel: ObservableObject {
     init(
         chatId: String,
         credentials: ServerCredentials,
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         onMarkSeen: (@MainActor (String, Date?) -> Void)? = nil
     ) {
         let client = ConductorAPIClient(
