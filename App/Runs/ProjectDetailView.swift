@@ -180,7 +180,7 @@ struct ProjectDetailView: View {
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
                     if let mode {
-                        modePill(mode)
+                        SourceBadge.epicMode(mode)
                     }
                     Image(systemName: "chevron.right")
                         .font(.caption2)
@@ -208,17 +208,6 @@ struct ProjectDetailView: View {
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-    }
-
-    private func modePill(_ mode: EpicMode) -> SourceBadge {
-        switch mode {
-        case .autopilot:
-            return SourceBadge(text: "autopilot", style: .primary)
-        case .standard:
-            return SourceBadge(text: "standard", style: .success)
-        case .paused:
-            return SourceBadge(text: "paused", style: .neutral)
-        }
     }
 
     private func epicRow(_ epic: TrackerItem) -> some View {

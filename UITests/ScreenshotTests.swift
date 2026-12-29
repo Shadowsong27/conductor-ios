@@ -167,8 +167,11 @@ final class ScreenshotTests: XCTestCase {
             app.staticTexts["2 open"].firstMatch.waitForExistence(timeout: 20),
             "Desk open-count pill is missing"
         )
+        let deskStrip = app.buttons
+            .matching(NSPredicate(format: "label CONTAINS %@", "Open chat"))
+            .firstMatch
         XCTAssertTrue(
-            app.buttons["Open chat"].firstMatch.waitForExistence(timeout: 20),
+            deskStrip.waitForExistence(timeout: 20),
             "Desk Autopilot strip is missing"
         )
         capture("desk", theme: theme, into: directory)
@@ -355,7 +358,9 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Conductor"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Desk"].tap()
         XCTAssertTrue(app.navigationBars["Desk"].waitForExistence(timeout: 20))
-        let openChat = app.buttons["Open chat"].firstMatch
+        let openChat = app.buttons
+            .matching(NSPredicate(format: "label CONTAINS %@", "Open chat"))
+            .firstMatch
         XCTAssertTrue(openChat.waitForExistence(timeout: 20), "Desk Autopilot strip is missing")
         openChat.tap()
         XCTAssertTrue(

@@ -28,6 +28,7 @@ final class EpicChatModel: ObservableObject {
     private let poller: ForegroundPoller
     private var tracksActionIds = false
     private var lastActionIds: [String] = []
+    private var isOnScreen = false
 
     init(
         route: EpicChatRoute,
@@ -81,26 +82,35 @@ final class EpicChatModel: ObservableObject {
     }
 
     func activate() async {
+        isOnScreen = true
         await chatCore.activate()
         await briefCore.loadDecisions()
         lastActionIds = chatCore.state.actions.map(\.id)
         tracksActionIds = true
         chat = chatCore.state
         brief = briefCore.state
+        guard isOnScreen else {
+            return
+        }
         poller.setVisible(true)
         poller.setActive(true)
     }
 
     func deactivate() {
+        isOnScreen = false
         poller.setVisible(false)
         poller.setActive(false)
         chatCore.deactivate()
     }
 
     func wake() async {
+        isOnScreen = true
         await chatCore.wake()
         await chatCore.loadPolicy()
         chat = chatCore.state
+        guard isOnScreen else {
+            return
+        }
         poller.setVisible(true)
         poller.setActive(true)
     }

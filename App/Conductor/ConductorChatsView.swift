@@ -34,8 +34,8 @@ struct ConductorChatsView: View {
 
     var body: some View {
         Group {
-            if !model.epics.hasLoaded && !model.chats.hasLoaded
-                && model.epics.rows.isEmpty && model.chats.chats.isEmpty
+            if !model.chats.hasLoaded && model.chats.chats.isEmpty
+                && model.epics.rows.isEmpty && model.epics.error == nil
             {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -245,7 +245,7 @@ struct ConductorChatsView: View {
                     .lineLimit(1)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
-                modePill(row.mode)
+                SourceBadge.epicMode(row.mode)
             }
             Text(meta)
                 .font(.system(size: 11, design: .monospaced))
@@ -285,17 +285,6 @@ struct ConductorChatsView: View {
             return Theme.success
         case .paused:
             return Theme.mutedForeground
-        }
-    }
-
-    private func modePill(_ mode: EpicMode) -> SourceBadge {
-        switch mode {
-        case .autopilot:
-            return SourceBadge(text: "autopilot", style: .primary)
-        case .standard:
-            return SourceBadge(text: "standard", style: .success)
-        case .paused:
-            return SourceBadge(text: "paused", style: .neutral)
         }
     }
 

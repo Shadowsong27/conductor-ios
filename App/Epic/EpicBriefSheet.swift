@@ -269,8 +269,7 @@ struct EpicBriefSheet: View {
             ? decision.decision
             : (overrideText ?? "")
         let showOverrideForm = overrideFormId == row.id
-        let showPromoteForm = promoteFormId == row.id
-            || model.brief.promoteTextFor == decision.id
+        let showPromoteForm = promoteFormId == row.id && !isPromoted
 
         return VStack(alignment: .leading, spacing: 6) {
             Button {

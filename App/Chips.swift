@@ -122,6 +122,20 @@ struct SourceBadge: View {
     }
 }
 
+extension SourceBadge {
+    /// The epic mode pill, shared by the Conductor tab rows and project epic rows.
+    static func epicMode(_ mode: EpicMode) -> SourceBadge {
+        switch mode {
+        case .autopilot:
+            return SourceBadge(text: "autopilot", style: .primary)
+        case .standard:
+            return SourceBadge(text: "standard", style: .success)
+        case .paused:
+            return SourceBadge(text: "paused", style: .neutral)
+        }
+    }
+}
+
 /// An 11 pt uppercase section header with an optional trailing count.
 struct SectionHeaderLabel: View {
     let title: String

@@ -81,7 +81,6 @@ struct DeskListView: View {
                     autopilotStrip(block)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open chat")
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)

@@ -35,8 +35,9 @@ final class EpicChatsModel: ObservableObject {
     }
 
     func load() async {
-        await epicsCore.load()
-        await chatsCore.load()
+        async let epicsLoad: Void = epicsCore.load()
+        async let chatsLoad: Void = chatsCore.load()
+        _ = await (epicsLoad, chatsLoad)
         epics = epicsCore.state
         chats = chatsCore.state
         loadCount += 1
