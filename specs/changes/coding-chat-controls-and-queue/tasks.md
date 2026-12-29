@@ -45,7 +45,7 @@ the screenshot count.
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 In `Models/CodingChatModels.swift` add `CodingChatUsage` (with `contextFraction`, `contextPercent`,
+- [x] 1.1 In `Models/CodingChatModels.swift` add `CodingChatUsage` (with `contextFraction`, `contextPercent`,
       `cacheHitPercent`) and `CodingChatSummary.usage`, per design D4; add `CodingQueuedMessage`,
       `CodingChatView.queuedMessages` and `CodingTurnSendResult`, per design D7. All decoding is lenient: a
       missing or malformed `usage` is nil, a queued entry without `id` or `text` is dropped.
@@ -61,7 +61,7 @@ the screenshot count.
     - TC4: CodingTurnSendResult from {state:'queued', queued_message, queued_messages:[2], turn_id, stream} → .queued with 2 messages; from {turn_id, chat_id, state:'running', stream} → .started with that stream path
     - TC5: cacheHitPercent with input+cacheRead+cacheWrite == 0 → nil; context_tokens greater than context_window → contextFraction 1.0
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add `Chat/CodingUsageText.swift` with `tokens(_:)`, `contextLine(_:)` and `detailLine(_:turns:)`,
+- [x] 1.2 Add `Chat/CodingUsageText.swift` with `tokens(_:)`, `contextLine(_:)` and `detailLine(_:turns:)`,
       per design D4.
       Validation: `swift test --package-path Packages/ConductorCore --filter ModelDecodingTests`.
 <!-- opsx:tdd:1.2:begin -->
@@ -74,7 +74,7 @@ the screenshot count.
     - TC2: contextLine(usage with 84000/200000) → '42% · 84k / 200k'; usage with no context window → nil
     - TC3: detailLine(usage with cache hit 78% and cost 0.34, turns 12) → 'Cache hit 78% · 12 turns · $0.34'; usage nil and turns 1 → '1 turn'; cost nil → no cost part
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 In `Networking/ConductorAPIClient.swift`: add `codingOptions()` (`GET /api/v1/coding-chats/options`)
+- [x] 1.3 In `Networking/ConductorAPIClient.swift`: add `codingOptions()` (`GET /api/v1/coding-chats/options`)
       and remove `codingChatOptions(chatId:)` (D1); make `startCodingTurn` return `CodingTurnSendResult`; make
       `stopCodingTurn` return the taken `[CodingQueuedMessage]`; add `compactCodingChat(chatId:)`,
       `codingChatQueue(chatId:)` and `removeQueuedCodingMessage(chatId:messageId:)` with a private
@@ -91,7 +91,7 @@ the screenshot count.
     - TC4: stopCodingTurn against {stopped:true, queued_messages:[q1,q2]} → returns [q1,q2]; against 409 no_turn_in_progress → returns [] (extend testStopCodingTurnTreatsNoTurnInProgressAsSuccess)
     - TC5: startCodingTurn against a queued 202 body → .queued; against a started 202 body → .started (extend testCodingChatClientMethodsSendMergedRoutesAndDecodeAnswers)
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 `CodingChatsCore.loadOptions(forceRefresh:)` drops `chatId` and calls `codingOptions()`, keeping its
+- [x] 1.4 `CodingChatsCore.loadOptions(forceRefresh:)` drops `chatId` and calls `codingOptions()`, keeping its
       retry rules (D1). Update `CodingChatsCoreTests` (`testLoadOptionsRetriesAfterFailureAndMissingChat`,
       `testLoadOptionsForceRefreshReplacesOptionsAndKeepsPreviousOnFailure`) to the new route.
       Validation: `swift test --package-path Packages/ConductorCore --filter CodingChatsCoreTests`.
@@ -113,10 +113,10 @@ the screenshot count.
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 In `Chat/CodingChatThreadCore.swift` add `State.queuedMessages`, `State.removingQueuedIds`,
+- [x] 2.1 In `Chat/CodingChatThreadCore.swift` add `State.queuedMessages`, `State.removingQueuedIds`,
       `State.isCompacting`, `State.canCompact`; set `queuedMessages` in `applyView`; change `canSend` to
       `chat open && !isSending && !(liveTurn?.isEnded ?? false)` (D8).
-- [ ] 2.2 Change `send` for a queuing send (no pending bubble, `mode: nil`, `.queued` answer sets the queue and
+- [x] 2.2 Change `send` for a queuing send (no pending bubble, `mode: nil`, `.queued` answer sets the queue and
       leaves the follow alone; a `.started` answer takes today's path), per design D8.
 <!-- opsx:tdd:2.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingChatThreadCoreTests
@@ -128,7 +128,7 @@ the screenshot count.
     - TC3: idle chat send → body still carries mode and pendingText shows until reload: covered by testSendPostsTurnOptionsShowsPendingUntilReloadAndHandlesConflict
     - TC4: ended live turn waiting for its reload → send ignored: covered by testSendWaitsForReloadOfEndedTurn
 <!-- opsx:tdd:2.2:end -->
-- [ ] 2.3 Add `removeQueued(id:)` (DELETE; 404 re-reads `GET .../queue` with no error) and change `stop()` to
+- [x] 2.3 Add `removeQueued(id:)` (DELETE; 404 re-reads `GET .../queue` with no error) and change `stop()` to
       merge the taken texts into the composer (queued texts, then the current text, empties dropped, joined
       with "\n") and clear `queuedMessages`, per design D8.
 <!-- opsx:tdd:2.3:begin -->
@@ -141,7 +141,7 @@ the screenshot count.
     - TC3: composerText 'draft', stop() answering queued_messages [q1 'a', q2 'b'] → composerText 'a\nb\ndraft', queuedMessages []; composerText '' → 'a\nb'
     - TC4: a reload after the turn ends with an empty queue and a new active_turn → queuedMessages [] and the flush turn is followed
 <!-- opsx:tdd:2.3:end -->
-- [ ] 2.4 Add `compact()`: success follows the compact turn like a started send; 409 `turn_in_progress` reloads
+- [x] 2.4 Add `compact()`: success follows the compact turn like a started send; 409 `turn_in_progress` reloads
       with no error; other errors set `state.error` (D6). Update
       `testSendIsIgnoredForClosedBlankOrRunningChat` and `testWakeReloadFailureKeepsRunningTurnAndBlocksSend` to
       the new `canSend` rule (R3); `testSendWaitsForReloadOfEndedTurn` stays unchanged and passing.

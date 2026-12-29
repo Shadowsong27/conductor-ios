@@ -689,12 +689,25 @@ final class ConductorAPIClientTests: XCTestCase {
             of: "\"status\": \"idle\"",
             with: "\"status\": \"closed\""
         )
+        let queuedTurnJSON = """
+        {
+          "chat_id": "a/b c",
+          "state": "queued",
+          "turn_id": "turn-2",
+          "stream": "/api/v1/coding-chats/c1/turns/turn-2/stream",
+          "queued_message": {"id": "q1", "text": "fix it", "created_at": "2026-12-26T03:04:30+00:00"},
+          "queued_messages": [
+            {"id": "q1", "text": "fix it", "created_at": "2026-12-26T03:04:30+00:00"},
+            {"id": "q2", "text": "then stop"}
+          ]
+        }
+        """
         let transport = StubTransport(httpResponses: [
             jsonResponse(200, Fixtures.codingChatListJSON),
             jsonResponse(201, Fixtures.codingChatSummaryJSON),
             jsonResponse(200, Fixtures.codingChatViewJSON),
-            jsonResponse(200, Fixtures.codingChatViewJSON),
             jsonResponse(202, Fixtures.codingTurnStartedJSON),
+            jsonResponse(202, queuedTurnJSON),
             jsonResponse(200, "{\"stopped\": true}"),
             jsonResponse(201, Fixtures.terminalRecordJSON),
             jsonResponse(200, closedJSON),
@@ -723,10 +736,8 @@ final class ConductorAPIClientTests: XCTestCase {
         let view = try await client.codingChat(id: chatID)
         XCTAssertEqual(view.id, "11111111-1111-1111-1111-111111111111")
         XCTAssertEqual(view.messages.count, 2)
-
-        let options = try await client.codingChatOptions(chatId: chatID)
-        XCTAssertEqual(options?.harnesses.count, 3)
-        XCTAssertEqual(options?.harnesses.first?.harness, .claude)
+        XCTAssertEqual(view.usage?.contextPercent, 42)
+        XCTAssertEqual(view.queuedMessages.map(\.id), ["q1"])
 
         let turnRequest = CodingTurnRequest(
             message: "fix it",
@@ -734,14 +745,26 @@ final class ConductorAPIClientTests: XCTestCase {
             effort: "high",
             mode: .plan
         )
-        let started = try await client.startCodingTurn(chatId: chatID, turnRequest)
+        let startedResult = try await client.startCodingTurn(chatId: chatID, turnRequest)
+        guard case .started(let started) = startedResult else {
+            return XCTFail("expected started result, got \(startedResult)")
+        }
         XCTAssertEqual(started.turnId, "turn-1")
         XCTAssertEqual(
             started.streamPath,
             "/api/v1/coding-chats/11111111-1111-1111-1111-111111111111/chat-turns/chats/11111111-1111-1111-1111-111111111111/turns/turn-1/stream"
         )
 
-        try await client.stopCodingTurn(chatId: chatID)
+        let queuedResult = try await client.startCodingTurn(chatId: chatID, turnRequest)
+        guard case .queued(let single, let queue) = queuedResult else {
+            return XCTFail("expected queued result, got \(queuedResult)")
+        }
+        XCTAssertEqual(single?.id, "q1")
+        XCTAssertEqual(queue.map(\.id), ["q1", "q2"])
+        XCTAssertEqual(queue.map(\.text), ["fix it", "then stop"])
+
+        let taken = try await client.stopCodingTurn(chatId: chatID)
+        XCTAssertTrue(taken.isEmpty)
 
         let terminal = try await client.openCodingChatTerminal(chatId: chatID)
         XCTAssertEqual(terminal.id, "a1b2c3d4")
@@ -756,7 +779,7 @@ final class ConductorAPIClientTests: XCTestCase {
             ("GET", "/api/v1/coding-chats"),
             ("POST", "/api/v1/coding-chats"),
             ("GET", "/api/v1/coding-chats/a%2Fb%20c"),
-            ("GET", "/api/v1/coding-chats/a%2Fb%20c"),
+            ("POST", "/api/v1/coding-chats/a%2Fb%20c/turns"),
             ("POST", "/api/v1/coding-chats/a%2Fb%20c/turns"),
             ("POST", "/api/v1/coding-chats/a%2Fb%20c/stop"),
             ("POST", "/api/v1/coding-chats/a%2Fb%20c/open-terminal"),
@@ -792,13 +815,91 @@ final class ConductorAPIClientTests: XCTestCase {
 
         let turnObject = try XCTUnwrap(
             JSONSerialization.jsonObject(
-                with: try XCTUnwrap(requests[4].httpBody)
+                with: try XCTUnwrap(requests[3].httpBody)
             ) as? [String: Any]
         )
         XCTAssertEqual(turnObject["message"] as? String, "fix it")
         XCTAssertEqual(turnObject["model"] as? String, "m-claude-high")
         XCTAssertEqual(turnObject["effort"] as? String, "high")
         XCTAssertEqual(turnObject["mode"] as? String, "plan")
+    }
+
+    func testCompactAndQueueClientMethods() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(202, Fixtures.codingTurnStartedJSON),
+            jsonResponse(
+                409,
+                "{\"detail\": {\"code\": \"turn_in_progress\", \"message\": \"busy\"}}"
+            ),
+            jsonResponse(
+                200,
+                """
+                {"queued_messages": [
+                  {"id": "q1", "text": "first", "created_at": "2026-12-26T03:04:30+00:00"},
+                  {"id": "q2", "text": "second"}
+                ]}
+                """
+            ),
+            HTTPResponse(statusCode: 204, body: Data()),
+            jsonResponse(
+                404,
+                "{\"detail\": {\"code\": \"queued_message_not_found\", \"message\": \"gone\"}}"
+            ),
+        ])
+        let client = try makeClient(transport: transport)
+
+        let started = try await client.compactCodingChat(chatId: "chat 1")
+        XCTAssertEqual(started.turnId, "turn-1")
+        XCTAssertEqual(
+            started.streamPath,
+            "/api/v1/coding-chats/11111111-1111-1111-1111-111111111111/chat-turns/chats/11111111-1111-1111-1111-111111111111/turns/turn-1/stream"
+        )
+
+        do {
+            _ = try await client.compactCodingChat(chatId: "chat 1")
+            XCTFail("expected turn_in_progress")
+        } catch let error as ConductorAPIError {
+            XCTAssertEqual(
+                error,
+                .server(status: 409, code: "turn_in_progress", message: "busy")
+            )
+        }
+
+        let queue = try await client.codingChatQueue(chatId: "chat 1")
+        XCTAssertEqual(queue.map(\.id), ["q1", "q2"])
+        XCTAssertEqual(queue.map(\.text), ["first", "second"])
+
+        try await client.removeQueuedCodingMessage(chatId: "chat 1", messageId: "q 1")
+
+        do {
+            try await client.removeQueuedCodingMessage(chatId: "chat 1", messageId: "q 1")
+            XCTFail("expected queued_message_not_found")
+        } catch let error as ConductorAPIError {
+            XCTAssertEqual(
+                error,
+                .server(status: 404, code: "queued_message_not_found", message: "gone")
+            )
+        }
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.count, 5)
+        let expected: [(String, String)] = [
+            ("POST", "/api/v1/coding-chats/chat%201/compact"),
+            ("POST", "/api/v1/coding-chats/chat%201/compact"),
+            ("GET", "/api/v1/coding-chats/chat%201/queue"),
+            ("DELETE", "/api/v1/coding-chats/chat%201/queue/q%201"),
+            ("DELETE", "/api/v1/coding-chats/chat%201/queue/q%201"),
+        ]
+        for (index, pair) in expected.enumerated() {
+            XCTAssertEqual(requests[index].httpMethod, pair.0, "request \(index)")
+            XCTAssertEqual(
+                requests[index].url?.absoluteString,
+                "https://conductor.example.test\(pair.1)",
+                "request \(index)"
+            )
+        }
+        XCTAssertNil(requests[0].httpBody)
+        XCTAssertNil(requests[3].httpBody)
     }
 
     func testCodingTurnStreamRefusesPathsOutsideCodingChats() async throws {
@@ -864,6 +965,15 @@ final class ConductorAPIClientTests: XCTestCase {
     func testStopCodingTurnTreatsNoTurnInProgressAsSuccess() async throws {
         let transport = StubTransport(httpResponses: [
             jsonResponse(
+                200,
+                """
+                {"stopped": true, "queued_messages": [
+                  {"id": "q1", "text": "first", "created_at": "2026-12-26T03:04:30+00:00"},
+                  {"id": "q2", "text": "second"}
+                ]}
+                """
+            ),
+            jsonResponse(
                 409,
                 "{\"detail\": {\"code\": \"no_turn_in_progress\", \"reason\": \"no coding chat turn is running\"}}"
             ),
@@ -874,14 +984,20 @@ final class ConductorAPIClientTests: XCTestCase {
         ])
         let client = try makeClient(transport: transport)
 
-        try await client.stopCodingTurn(chatId: "c1")
+        let taken = try await client.stopCodingTurn(chatId: "c1")
+        XCTAssertEqual(taken.map(\.id), ["q1", "q2"])
+        XCTAssertEqual(taken.map(\.text), ["first", "second"])
+
+        let none = try await client.stopCodingTurn(chatId: "c1")
+        XCTAssertTrue(none.isEmpty)
+
         do {
-            try await client.stopCodingTurn(chatId: "c1")
+            _ = try await client.stopCodingTurn(chatId: "c1")
             XCTFail("expected server error")
         } catch let error as ConductorAPIError {
             XCTAssertEqual(error, .server(status: 500, code: "boom", message: "bad"))
         }
-        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(transport.requests.count, 3)
         XCTAssertEqual(
             transport.requests[0].url?.absoluteString,
             "https://conductor.example.test/api/v1/coding-chats/c1/stop"
@@ -889,33 +1005,23 @@ final class ConductorAPIClientTests: XCTestCase {
         XCTAssertEqual(transport.requests[0].httpMethod, "POST")
     }
 
-    func testCodingChatOptionsReturnsNilOn404AndOptionsOn200() async throws {
+    func testCodingOptionsReadsStandaloneOptionsRoute() async throws {
         let transport = StubTransport(httpResponses: [
-            jsonResponse(
-                404,
-                "{\"detail\": {\"code\": \"coding_chat_not_found\", \"reason\": \"no coding chat missing\"}}"
-            ),
-            jsonResponse(200, Fixtures.codingChatViewJSON),
+            jsonResponse(200, Fixtures.codingChatOptionsJSON),
         ])
         let client = try makeClient(transport: transport)
 
-        let missing = try await client.codingChatOptions(chatId: "missing")
-        XCTAssertNil(missing)
-
-        let options = try await client.codingChatOptions(chatId: "chat-1")
+        let options = try await client.codingOptions()
         XCTAssertEqual(
-            options?.harnesses.map(\.harness),
+            options.harnesses.map(\.harness),
             [CodingHarness.claude, CodingHarness.agy, CodingHarness.codex]
         )
-        XCTAssertEqual(options?.option(for: .agy)?.models.map(\.model), ["m-agy"])
-        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(options.option(for: .agy)?.models.map(\.model), ["m-agy"])
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(transport.requests[0].httpMethod, "GET")
         XCTAssertEqual(
             transport.requests[0].url?.absoluteString,
-            "https://conductor.example.test/api/v1/coding-chats/missing"
-        )
-        XCTAssertEqual(
-            transport.requests[1].url?.absoluteString,
-            "https://conductor.example.test/api/v1/coding-chats/chat-1"
+            "https://conductor.example.test/api/v1/coding-chats/options"
         )
     }
 }

@@ -29,6 +29,9 @@ public final class CodingChatThreadCore {
         public var error: String?
         public var openedTerminal: TerminalRecord?
         public var composerText: String
+        public var queuedMessages: [CodingQueuedMessage]
+        public var removingQueuedIds: Set<String>
+        public var isCompacting: Bool
 
         public init(
             chat: CodingChatSummary? = nil,
@@ -44,7 +47,10 @@ public final class CodingChatThreadCore {
             isStopping: Bool = false,
             error: String? = nil,
             openedTerminal: TerminalRecord? = nil,
-            composerText: String = ""
+            composerText: String = "",
+            queuedMessages: [CodingQueuedMessage] = [],
+            removingQueuedIds: Set<String> = [],
+            isCompacting: Bool = false
         ) {
             self.chat = chat
             self.messages = messages
@@ -60,6 +66,9 @@ public final class CodingChatThreadCore {
             self.error = error
             self.openedTerminal = openedTerminal
             self.composerText = composerText
+            self.queuedMessages = queuedMessages
+            self.removingQueuedIds = removingQueuedIds
+            self.isCompacting = isCompacting
         }
 
         public var sessionId: String? { chat?.sessionId }
@@ -82,7 +91,14 @@ public final class CodingChatThreadCore {
             guard let chat, chat.status != .closed else {
                 return false
             }
-            return !isSending && !hasTurnRunning && liveTurn == nil
+            return !isSending && !(liveTurn?.isEnded ?? false)
+        }
+
+        public var canCompact: Bool {
+            guard let chat, chat.status != .closed else {
+                return false
+            }
+            return chat.sessionId != nil && !isSending && !isCompacting && !hasTurnRunning
         }
     }
 
@@ -230,30 +246,39 @@ public final class CodingChatThreadCore {
         guard trimmedNonEmpty(outgoing) != nil else {
             return
         }
+        let queuing = state.hasTurnRunning
         state.error = nil
         state.composerText = ""
-        state.pendingText = outgoing
-        pendingBaseline = Self.userMessageCount(matching: outgoing, in: state.messages)
+        if !queuing {
+            state.pendingText = outgoing
+            pendingBaseline = Self.userMessageCount(matching: outgoing, in: state.messages)
+        }
         state.isSending = true
         let request = CodingTurnRequest(
             message: outgoing,
             model: trimmedNonEmpty(state.turnOptions.model),
             effort: trimmedNonEmpty(state.turnOptions.effort),
-            mode: state.turnOptions.mode
+            mode: queuing ? nil : state.turnOptions.mode
         )
         do {
-            let started = try await client.startCodingTurn(chatId: chatId, request)
-            readGeneration &+= 1
-            state.isLoading = false
-            state.hasLoaded = true
-            state.liveTurn = LiveTurn()
-            state.turnStartedAt = now()
-            state.isSending = false
-            if pendingMessageIsStored(in: state.messages) {
-                state.pendingText = nil
-            }
-            if isActive {
-                startFollow(streamPath: started.streamPath)
+            let result = try await client.startCodingTurn(chatId: chatId, request)
+            switch result {
+            case .queued(_, let queue):
+                state.queuedMessages = queue
+                state.isSending = false
+            case .started(let started):
+                readGeneration &+= 1
+                state.isLoading = false
+                state.hasLoaded = true
+                state.liveTurn = LiveTurn()
+                state.turnStartedAt = now()
+                state.isSending = false
+                if pendingMessageIsStored(in: state.messages) {
+                    state.pendingText = nil
+                }
+                if isActive {
+                    startFollow(streamPath: started.streamPath)
+                }
             }
         } catch is CancellationError {
             finishSendFailure(outgoing)
@@ -267,6 +292,34 @@ public final class CodingChatThreadCore {
         }
     }
 
+    public func removeQueued(id: String) async {
+        guard !state.removingQueuedIds.contains(id) else {
+            return
+        }
+        state.removingQueuedIds.insert(id)
+        defer { state.removingQueuedIds.remove(id) }
+        state.error = nil
+        do {
+            try await client.removeQueuedCodingMessage(chatId: chatId, messageId: id)
+            state.queuedMessages.removeAll { $0.id == id }
+        } catch is CancellationError {
+            return
+        } catch {
+            if Self.isNotFound(error) {
+                do {
+                    let queue = try await client.codingChatQueue(chatId: chatId)
+                    state.queuedMessages = queue
+                } catch is CancellationError {
+                    return
+                } catch {
+                    state.error = conductorErrorMessage(for: error)
+                }
+            } else {
+                state.error = conductorErrorMessage(for: error)
+            }
+        }
+    }
+
     public func stop() async {
         guard state.chat != nil, !state.isStopping else {
             return
@@ -274,15 +327,49 @@ public final class CodingChatThreadCore {
         state.isStopping = true
         state.error = nil
         defer { state.isStopping = false }
+        let taken: [CodingQueuedMessage]
         do {
-            try await client.stopCodingTurn(chatId: chatId)
+            taken = try await client.stopCodingTurn(chatId: chatId)
         } catch is CancellationError {
             return
         } catch {
             state.error = conductorErrorMessage(for: error)
             return
         }
+        state.composerText = Self.mergeQueuedIntoComposer(
+            queued: taken.map(\.text),
+            current: state.composerText
+        )
+        state.queuedMessages = []
         await load()
+    }
+
+    public func compact() async {
+        guard state.canCompact else {
+            return
+        }
+        state.error = nil
+        state.isCompacting = true
+        defer { state.isCompacting = false }
+        do {
+            let started = try await client.compactCodingChat(chatId: chatId)
+            readGeneration &+= 1
+            state.isLoading = false
+            state.hasLoaded = true
+            state.liveTurn = LiveTurn()
+            state.turnStartedAt = now()
+            if isActive {
+                startFollow(streamPath: started.streamPath)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            if Self.hasCode(error, "turn_in_progress") {
+                await load()
+            } else {
+                state.error = conductorErrorMessage(for: error)
+            }
+        }
     }
 
     public func close() async {
@@ -325,10 +412,21 @@ public final class CodingChatThreadCore {
         }
     }
 
+    nonisolated static func mergeQueuedIntoComposer(
+        queued: [String],
+        current: String
+    ) -> String {
+        (queued + [current])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
     private func applyView(_ view: CodingChatView) {
         state.chat = view.summary
         state.messages = view.messages
         state.options = view.options
+        state.queuedMessages = view.queuedMessages
         if !hasSeededTurnOptions {
             state.turnOptions = CodingTurnOptions(
                 model: view.summary.model,

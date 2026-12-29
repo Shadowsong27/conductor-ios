@@ -761,7 +761,23 @@ enum Fixtures {
       "status": "idle",
       "last_preview": "Done.",
       "turns": 2,
-      "usage": null,
+      "usage": {
+        "input_tokens": 2200,
+        "output_tokens": 500,
+        "cache_read_tokens": 9000,
+        "cache_write_tokens": 340,
+        "cost_usd": 0.34,
+        "context_tokens": 84000,
+        "context_window": 200000
+      },
+      "queued_messages": [
+        {
+          "id": "q1",
+          "text": "Also capture the Settings theme picker in both Light and Dark.",
+          "created_at": "2026-12-26T03:04:30+00:00",
+          "updated_at": "2026-12-26T03:04:30+00:00"
+        }
+      ],
       "created_at": "2026-12-26T03:00:00+00:00",
       "updated_at": "2026-12-26T03:05:00+00:00",
       "last_turn_at": "2026-12-26T03:05:00+00:00",

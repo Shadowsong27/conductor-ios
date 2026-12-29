@@ -29,14 +29,16 @@ private enum CodingChatTestFixtures {
         buildAllowed: Bool = true,
         sessionId: String? = nil,
         activeTurn: Bool = false,
+        activeStreamPath: String = CodingChatTestFixtures.streamPath,
         messages: [String] = [],
         optionsJSON: String? = nil,
+        queuedMessagesJSON: String? = nil,
         errorJSON: String? = nil
     ) -> String {
         let turn: String
         if activeTurn {
             turn = """
-            {"turn_id": "t1", "state": "running", "started_at": "2026-12-26T03:04:00+00:00", "stream": "\(streamPath)"}
+            {"turn_id": "t1", "state": "running", "started_at": "2026-12-26T03:04:00+00:00", "stream": "\(activeStreamPath)"}
             """
         } else {
             turn = "null"
@@ -59,10 +61,37 @@ private enum CodingChatTestFixtures {
         if let optionsJSON {
             parts.append("\"options\": \(optionsJSON)")
         }
+        if let queuedMessagesJSON {
+            parts.append("\"queued_messages\": \(queuedMessagesJSON)")
+        }
         if let errorJSON {
             parts.append("\"error\": \(errorJSON)")
         }
         return "{\(parts.joined(separator: ",\n"))}"
+    }
+
+    static func queuedMessage(_ id: String, _ text: String) -> String {
+        """
+        {"id": "\(id)", "text": "\(text)", "created_at": "2026-12-26T03:04:30+00:00", "updated_at": "2026-12-26T03:04:30+00:00"}
+        """
+    }
+
+    static func queuedMessagesJSON(_ entries: [(String, String)]) -> String {
+        "[" + entries.map { queuedMessage($0.0, $0.1) }.joined(separator: ", ") + "]"
+    }
+
+    static func queuedTurnJSON(_ entries: [(String, String)]) -> String {
+        let list = queuedMessagesJSON(entries)
+        let single = entries.first.map { queuedMessage($0.0, $0.1) } ?? "null"
+        return """
+        {"chat_id": "\(chatID)", "state": "queued", "turn_id": "turn-1", "stream": "\(streamPath)", "queued_message": \(single), "queued_messages": \(list)}
+        """
+    }
+
+    static func turnStartedJSON(streamPath: String = CodingChatTestFixtures.streamPath) -> String {
+        """
+        {"turn_id": "turn-1", "chat_id": "\(chatID)", "state": "running", "stream": "\(streamPath)"}
+        """
     }
 
     static func serverError(_ status: Int, code: String, message: String) -> HTTPResponse {
@@ -470,16 +499,17 @@ final class CodingChatThreadCoreTests: XCTestCase {
         ])
         let runningCore = CodingChatThreadCore(
             chatId: CodingChatTestFixtures.chatID,
-            client: try testClient(transport: runningTransport)
+            client: try testClient(transport: runningTransport),
+            retryDelay: 0,
+            sleep: { _ in await Task.yield() }
         )
         await runningCore.activate()
-        await runningCore.send("hello")
-        XCTAssertEqual(runningTransport.requests.count, 1)
+        // A running turn no longer blocks the composer: a send while it streams queues.
+        XCTAssertTrue(runningCore.canSend)
         runningCore.deactivate()
         for _ in 0..<5 {
             await Task.yield()
         }
-        XCTAssertEqual(runningTransport.requests.count, 1)
     }
 
     @MainActor
@@ -734,12 +764,12 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertEqual(sendTransport.requests.count, 2)
         XCTAssertEqual(sendCore.state.pendingText, "queued")
         XCTAssertTrue(sendCore.state.hasTurnRunning)
-        XCTAssertFalse(sendCore.canSend)
+        XCTAssertTrue(sendCore.canSend)
 
         let sendWake = Task { @MainActor in await sendCore.wake() }
         _ = await sendTransport.waitForRequestCount(3)
         XCTAssertTrue(sendCore.state.hasTurnRunning)
-        XCTAssertFalse(sendCore.canSend)
+        XCTAssertTrue(sendCore.canSend)
         XCTAssertTrue(sendTransport.respondJSON(
             at: 2,
             status: 500,
@@ -747,7 +777,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         ))
         await sendWake.value
         XCTAssertTrue(sendCore.state.hasTurnRunning)
-        XCTAssertFalse(sendCore.canSend)
+        XCTAssertTrue(sendCore.canSend)
         XCTAssertEqual(sendCore.state.error, "Server error 500: bad.")
 
         let sendFollowWake = Task { @MainActor in await sendCore.wake() }
@@ -827,30 +857,38 @@ final class CodingChatThreadCoreTests: XCTestCase {
         let (core, transport) = try await makeFailedWakeState()
 
         XCTAssertTrue(core.state.hasTurnRunning)
-        XCTAssertFalse(core.canSend)
+        XCTAssertTrue(core.canSend)
         XCTAssertEqual(core.state.pendingText, "hello")
         XCTAssertEqual(core.state.error, "Server error 500: bad.")
         XCTAssertEqual(transport.requests.count, 3)
 
-        let blockedSend = Task { @MainActor in await core.send("next") }
-        for _ in 0..<20 {
-            await Task.yield()
-        }
-        XCTAssertEqual(transport.requests.count, 3)
-        // On a regression the blocked send would post; answer it so the task can finish.
-        if transport.requests.count > 3 {
-            _ = transport.respondJSON(
-                at: 3,
-                status: 500,
-                "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
-            )
-        }
-        await blockedSend.value
+        // With the new canSend rule the composer stays active and this send queues instead of being blocked.
+        let queuedSend = Task { @MainActor in await core.send("next") }
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertEqual(transport.requests[3].httpMethod, "POST")
+        XCTAssertEqual(
+            transport.requests[3].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1/turns"
+        )
+        let postBody = try bodyObject(of: transport.requests[3])
+        XCTAssertEqual(postBody["message"] as? String, "next")
+        XCTAssertNil(postBody["mode"])
+        XCTAssertTrue(transport.respondJSON(
+            at: 3,
+            status: 202,
+            CodingChatTestFixtures.queuedTurnJSON([("q1", "next")])
+        ))
+        await queuedSend.value
+
+        XCTAssertEqual(core.state.queuedMessages.map(\.id), ["q1"])
+        XCTAssertEqual(core.state.queuedMessages.map(\.text), ["next"])
+        XCTAssertEqual(core.state.composerText, "")
+        XCTAssertNil(core.state.error)
     }
 
     @MainActor
     func testSecondWakeAfterFailedWakeFollowsActiveTurnOrClearsForIdleView() async throws {
-        // (a) Still active: refollow the stream, keep the pending text, keep Send blocked.
+        // (a) Still active: refollow the stream, keep the pending text, allow a queued send.
         let (activeCore, activeTransport) = try await makeFailedWakeState()
         let activeWake = Task { @MainActor in await activeCore.wake() }
         _ = await activeTransport.waitForRequestCount(4)
@@ -867,7 +905,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertEqual(activeCore.state.liveTurn, LiveTurn())
         XCTAssertTrue(activeCore.state.hasTurnRunning)
         XCTAssertEqual(activeCore.state.pendingText, "hello")
-        XCTAssertFalse(activeCore.canSend)
+        XCTAssertTrue(activeCore.canSend)
 
         XCTAssertTrue(activeTransport.respondJSON(
             at: 4,
@@ -1236,5 +1274,405 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertEqual(allowed.state.turnOptions.mode, .plan)
         allowed.selectMode(.build)
         XCTAssertEqual(allowed.state.turnOptions.mode, .plan)
+    }
+
+    @MainActor
+    func testSendWhileTurnRunsQueuesOrFollowsStartedAnswer() async throws {
+        let doneStream = CodingChatTestFixtures.streamBody([
+            "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+        ])
+
+        // A queued answer stores the queue, keeps the followed turn and leaves no pending bubble.
+        let queuedTransport = ControlledTransport()
+        let queuedCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: queuedTransport)
+        )
+        let queuedActivate = Task { @MainActor in await queuedCore.activate() }
+        _ = await queuedTransport.waitForRequestCount(1)
+        XCTAssertTrue(queuedTransport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON(
+                status: "running",
+                activeTurn: true,
+                messages: [CodingChatTestFixtures.userMessage("hello")]
+            )
+        ))
+        await queuedActivate.value
+        _ = await queuedTransport.waitForRequestCount(2)
+        XCTAssertNotNil(queuedCore.state.liveTurn)
+
+        queuedCore.setComposerText("next")
+        let queuedSend = Task { @MainActor in await queuedCore.send() }
+        _ = await queuedTransport.waitForRequestCount(3)
+        XCTAssertEqual(queuedTransport.requests[2].httpMethod, "POST")
+        XCTAssertEqual(
+            queuedTransport.requests[2].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1/turns"
+        )
+        let queuedBody = try bodyObject(of: queuedTransport.requests[2])
+        XCTAssertEqual(queuedBody["message"] as? String, "next")
+        XCTAssertNil(queuedBody["mode"])
+        XCTAssertEqual(queuedBody["model"] as? String, "m-claude")
+        XCTAssertEqual(queuedBody["effort"] as? String, "medium")
+        XCTAssertTrue(queuedTransport.respondJSON(
+            at: 2,
+            status: 202,
+            CodingChatTestFixtures.queuedTurnJSON([("q1", "next"), ("q2", "later")])
+        ))
+        await queuedSend.value
+
+        XCTAssertEqual(queuedCore.state.queuedMessages.map(\.id), ["q1", "q2"])
+        XCTAssertEqual(queuedCore.state.queuedMessages.map(\.text), ["next", "later"])
+        XCTAssertEqual(queuedCore.state.composerText, "")
+        XCTAssertNil(queuedCore.state.pendingText)
+        XCTAssertFalse(queuedCore.state.isSending)
+        XCTAssertEqual(queuedCore.state.liveTurn?.isEnded, false)
+        queuedCore.deactivate()
+        _ = queuedTransport.respond(at: 1, with: jsonResponse(200, doneStream))
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+
+        // A started answer to a queuing send follows the new stream like an idle send.
+        let startedTransport = ControlledTransport()
+        let startedCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: startedTransport)
+        )
+        let startedActivate = Task { @MainActor in await startedCore.activate() }
+        _ = await startedTransport.waitForRequestCount(1)
+        XCTAssertTrue(startedTransport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON(
+                status: "running",
+                activeTurn: true,
+                messages: [CodingChatTestFixtures.userMessage("hello")]
+            )
+        ))
+        await startedActivate.value
+        _ = await startedTransport.waitForRequestCount(2)
+
+        let startedSend = Task { @MainActor in await startedCore.send("next") }
+        _ = await startedTransport.waitForRequestCount(3)
+        let startedBody = try bodyObject(of: startedTransport.requests[2])
+        XCTAssertEqual(startedBody["message"] as? String, "next")
+        XCTAssertNil(startedBody["mode"])
+        XCTAssertTrue(startedTransport.respondJSON(
+            at: 2,
+            status: 202,
+            CodingChatTestFixtures.turnStartedJSON()
+        ))
+        await startedSend.value
+        _ = await startedTransport.waitForRequestCount(4)
+        XCTAssertEqual(
+            startedTransport.requests[3].url?.absoluteString,
+            "https://conductor.example.test\(CodingChatTestFixtures.streamPath)"
+        )
+        XCTAssertNotNil(startedCore.state.liveTurn)
+        XCTAssertNil(startedCore.state.pendingText)
+        XCTAssertFalse(startedCore.state.isSending)
+        startedCore.deactivate()
+        _ = startedTransport.respond(at: 3, with: jsonResponse(200, doneStream))
+        _ = startedTransport.respond(at: 1, with: jsonResponse(200, doneStream))
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+    }
+
+    @MainActor
+    func testRemoveQueuedDeletesRereadsOn404AndSetsErrorOnFailure() async throws {
+        let queuedJSON = CodingChatTestFixtures.queuedMessagesJSON([("q1", "first"), ("q2", "second")])
+        let viewWithQueue = CodingChatTestFixtures.viewJSON(queuedMessagesJSON: queuedJSON)
+
+        let successTransport = StubTransport(httpResponses: [
+            jsonResponse(200, viewWithQueue),
+            HTTPResponse(statusCode: 204, body: Data()),
+        ])
+        let successCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: successTransport)
+        )
+        await successCore.activate()
+        XCTAssertEqual(successCore.state.queuedMessages.map(\.id), ["q1", "q2"])
+
+        await successCore.removeQueued(id: "q1")
+        XCTAssertEqual(successCore.state.queuedMessages.map(\.id), ["q2"])
+        XCTAssertTrue(successCore.state.removingQueuedIds.isEmpty)
+        XCTAssertNil(successCore.state.error)
+        XCTAssertEqual(successTransport.requests.count, 2)
+        XCTAssertEqual(successTransport.requests[1].httpMethod, "DELETE")
+        XCTAssertEqual(
+            successTransport.requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1/queue/q1"
+        )
+
+        let notFoundTransport = StubTransport(httpResponses: [
+            jsonResponse(200, viewWithQueue),
+            CodingChatTestFixtures.serverError(404, code: "queued_message_not_found", message: "gone"),
+            jsonResponse(200, "{\"queued_messages\": []}"),
+        ])
+        let notFoundCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: notFoundTransport)
+        )
+        await notFoundCore.activate()
+        await notFoundCore.removeQueued(id: "q1")
+        XCTAssertTrue(notFoundCore.state.queuedMessages.isEmpty)
+        XCTAssertTrue(notFoundCore.state.removingQueuedIds.isEmpty)
+        XCTAssertNil(notFoundCore.state.error)
+        XCTAssertEqual(notFoundTransport.requests.count, 3)
+        XCTAssertEqual(notFoundTransport.requests[2].httpMethod, "GET")
+        XCTAssertEqual(
+            notFoundTransport.requests[2].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1/queue"
+        )
+
+        let failureTransport = StubTransport(httpResponses: [
+            jsonResponse(200, viewWithQueue),
+            CodingChatTestFixtures.serverError(500, code: "boom", message: "bad"),
+        ])
+        let failureCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: failureTransport)
+        )
+        await failureCore.activate()
+        await failureCore.removeQueued(id: "q1")
+        XCTAssertEqual(failureCore.state.queuedMessages.map(\.id), ["q1", "q2"])
+        XCTAssertTrue(failureCore.state.removingQueuedIds.isEmpty)
+        XCTAssertEqual(failureCore.state.error, "Server error 500: bad.")
+    }
+
+    @MainActor
+    func testStopMergesTakenQueueIntoComposer() async throws {
+        let queuedEntries = [("q1", "a"), ("q2", "b")]
+        let queuedJSON = CodingChatTestFixtures.queuedMessagesJSON(queuedEntries)
+        let stopBody = """
+        {"stopped": true, "queued_messages": \(queuedJSON)}
+        """
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, CodingChatTestFixtures.viewJSON(sessionId: "s1", queuedMessagesJSON: queuedJSON)),
+            jsonResponse(200, stopBody),
+            jsonResponse(200, CodingChatTestFixtures.viewJSON(sessionId: "s1")),
+            jsonResponse(200, stopBody),
+            jsonResponse(200, CodingChatTestFixtures.viewJSON(sessionId: "s1")),
+        ])
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+        await core.activate()
+
+        core.setComposerText("draft")
+        await core.stop()
+        XCTAssertEqual(core.state.composerText, "a\nb\ndraft")
+        XCTAssertTrue(core.state.queuedMessages.isEmpty)
+
+        core.setComposerText("")
+        await core.stop()
+        XCTAssertEqual(core.state.composerText, "a\nb")
+        XCTAssertEqual(transport.requests.count, 5)
+        XCTAssertEqual(transport.requests[1].httpMethod, "POST")
+        XCTAssertEqual(
+            transport.requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1/stop"
+        )
+    }
+
+    @MainActor
+    func testReloadAfterTurnEndClearsQueueAndFollowsFlushTurn() async throws {
+        let flushPath = "/api/v1/coding-chats/c1/chat-turns/chats/c1/turns/t2/stream"
+        let doneStream = CodingChatTestFixtures.streamBody([
+            "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+        ])
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(
+                200,
+                CodingChatTestFixtures.viewJSON(
+                    status: "running",
+                    activeTurn: true,
+                    queuedMessagesJSON: CodingChatTestFixtures.queuedMessagesJSON([("q1", "queued")])
+                )
+            ),
+            jsonResponse(200, doneStream),
+            jsonResponse(
+                200,
+                CodingChatTestFixtures.viewJSON(
+                    status: "running",
+                    activeTurn: true,
+                    activeStreamPath: flushPath
+                )
+            ),
+            jsonResponse(200, doneStream),
+            jsonResponse(
+                200,
+                CodingChatTestFixtures.viewJSON(
+                    status: "idle",
+                    sessionId: "s1",
+                    messages: [
+                        CodingChatTestFixtures.userMessage("hello"),
+                        CodingChatTestFixtures.assistantMessage("done"),
+                    ]
+                )
+            ),
+        ])
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport),
+            retryDelay: 0,
+            sleep: { _ in await Task.yield() }
+        )
+        await core.activate()
+        await waitUntil {
+            transport.requests.count >= 5
+                && core.state.liveTurn == nil
+                && core.state.messages.count == 2
+        }
+        XCTAssertTrue(core.state.queuedMessages.isEmpty)
+        XCTAssertEqual(
+            transport.requests[3].url?.absoluteString,
+            "https://conductor.example.test\(flushPath)"
+        )
+    }
+
+    @MainActor
+    func testCompactFollowsStartedTurnHandlesConflictAndErrors() async throws {
+        let fixedNow = Date(timeIntervalSince1970: 1_800_000_000)
+        let doneStream = CodingChatTestFixtures.streamBody([
+            "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+        ])
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport),
+            now: { fixedNow },
+            sleep: { _ in await Task.yield() }
+        )
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(at: 0, CodingChatTestFixtures.viewJSON(sessionId: "s1")))
+        await activateTask.value
+        XCTAssertTrue(core.state.canCompact)
+
+        let compactTask = Task { @MainActor in await core.compact() }
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertEqual(transport.requests[1].httpMethod, "POST")
+        XCTAssertEqual(
+            transport.requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1/compact"
+        )
+        XCTAssertNil(transport.requests[1].httpBody)
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            status: 202,
+            CodingChatTestFixtures.turnStartedJSON()
+        ))
+        await compactTask.value
+
+        XCTAssertNotNil(core.state.liveTurn)
+        XCTAssertEqual(core.state.turnStartedAt, fixedNow)
+        XCTAssertFalse(core.state.isCompacting)
+        XCTAssertNil(core.state.error)
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertEqual(
+            transport.requests[2].url?.absoluteString,
+            "https://conductor.example.test\(CodingChatTestFixtures.streamPath)"
+        )
+        XCTAssertTrue(transport.respondJSON(at: 2, doneStream))
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(transport.respondJSON(
+            at: 3,
+            CodingChatTestFixtures.viewJSON(
+                status: "idle",
+                sessionId: "s1",
+                messages: [CodingChatTestFixtures.userMessage("hello")]
+            )
+        ))
+        await waitUntil { core.state.liveTurn == nil }
+        XCTAssertEqual(core.state.messages.count, 1)
+
+        let (conflictCore, conflictTransport) = try makeCore([
+            .success(jsonResponse(200, CodingChatTestFixtures.viewJSON(sessionId: "s1"))),
+            .success(CodingChatTestFixtures.serverError(409, code: "turn_in_progress", message: "busy")),
+            .success(jsonResponse(
+                200,
+                CodingChatTestFixtures.viewJSON(
+                    sessionId: "s1",
+                    messages: [CodingChatTestFixtures.userMessage("hello")]
+                )
+            )),
+        ])
+        await conflictCore.activate()
+        await conflictCore.compact()
+        XCTAssertNil(conflictCore.state.error)
+        XCTAssertFalse(conflictCore.state.isCompacting)
+        XCTAssertEqual(conflictCore.state.messages.count, 1)
+        XCTAssertEqual(conflictTransport.requests.count, 3)
+        XCTAssertEqual(
+            conflictTransport.requests[2].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/c1"
+        )
+
+        let (errorCore, errorTransport) = try makeCore([
+            .success(jsonResponse(200, CodingChatTestFixtures.viewJSON(sessionId: "s1"))),
+            .success(CodingChatTestFixtures.serverError(500, code: "boom", message: "bad")),
+        ])
+        await errorCore.activate()
+        await errorCore.compact()
+        XCTAssertEqual(errorCore.state.error, "Server error 500: bad.")
+        XCTAssertFalse(errorCore.state.isCompacting)
+        XCTAssertEqual(errorTransport.requests.count, 2)
+    }
+
+    @MainActor
+    func testCanCompactRequiresOpenChatSessionIdAndIdleTurn() async throws {
+        let idleCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: StubTransport(httpResponses: [
+                jsonResponse(200, CodingChatTestFixtures.viewJSON(sessionId: "s1")),
+            ]))
+        )
+        await idleCore.activate()
+        XCTAssertTrue(idleCore.state.canCompact)
+
+        let closedCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: StubTransport(httpResponses: [
+                jsonResponse(200, CodingChatTestFixtures.viewJSON(status: "closed", sessionId: "s1")),
+            ]))
+        )
+        await closedCore.activate()
+        XCTAssertFalse(closedCore.state.canCompact)
+
+        let noSessionCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: StubTransport(httpResponses: [
+                jsonResponse(200, CodingChatTestFixtures.viewJSON()),
+            ]))
+        )
+        await noSessionCore.activate()
+        XCTAssertFalse(noSessionCore.state.canCompact)
+
+        let runningCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: StubTransport(httpResponses: [
+                jsonResponse(
+                    200,
+                    CodingChatTestFixtures.viewJSON(
+                        status: "running",
+                        sessionId: "s1",
+                        activeTurn: true
+                    )
+                ),
+            ])),
+            retryDelay: 0,
+            sleep: { _ in await Task.yield() }
+        )
+        await runningCore.activate()
+        XCTAssertFalse(runningCore.state.canCompact)
+        runningCore.deactivate()
+        for _ in 0..<5 {
+            await Task.yield()
+        }
     }
 }
