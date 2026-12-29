@@ -50,12 +50,12 @@ struct ModelEffortSheet: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.foreground)
                             .padding(.top, 4)
-                        Picker("Effort", selection: effortBinding) {
-                            ForEach(efforts, id: \.self) { effort in
-                                Text(displayEffort(effort)).tag(effort)
-                            }
-                        }
-                        .pickerStyle(.segmented)
+                        SegmentedSwitcher(
+                            options: efforts,
+                            selection: effortBinding,
+                            title: displayEffort,
+                            horizontalInset: 0
+                        )
                     }
                 }
             }

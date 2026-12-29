@@ -35,8 +35,8 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add `UIDesignRequiresCompatibility: true` under `targets.ConductorMobile.info.properties` in `project.yml` (D1)
-- [ ] 1.2 Add the PlistBuddy step after `Generate Xcode project` in the `macos` job of `.github/workflows/ci.yml`, failing with a clear error when the value is not `true` (D2)
+- [x] 1.1 Add `UIDesignRequiresCompatibility: true` under `targets.ConductorMobile.info.properties` in `project.yml` (D1)
+- [x] 1.2 Add the PlistBuddy step after `Generate Xcode project` in the `macos` job of `.github/workflows/ci.yml`, failing with a clear error when the value is not `true` (D2)
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: Pull request CI run, macos job, step after 'Generate Xcode project'
   - **Expected Output**: PlistBuddy prints true and the step exits 0
@@ -54,9 +54,9 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `size` (`regular` / `compact`) and `horizontalInset` to `App/SegmentedSwitcher.swift`, with defaults that keep the current look (D3)
-- [ ] 2.2 Replace the Peek/Fit `Picker` in `App/Terminals/TerminalScreen.swift` with a compact `SegmentedSwitcher`, keeping the `Terminal mode` label and the `model.setMode` binding (D4)
-- [ ] 2.3 Replace the Effort `Picker` in `App/Coding/ModelEffortSheet.swift` with `SegmentedSwitcher` at zero horizontal inset (D5)
+- [x] 2.1 Add `size` (`regular` / `compact`) and `horizontalInset` to `App/SegmentedSwitcher.swift`, with defaults that keep the current look (D3)
+- [x] 2.2 Replace the Peek/Fit `Picker` in `App/Terminals/TerminalScreen.swift` with a compact `SegmentedSwitcher`, keeping the `Terminal mode` label and the `model.setMode` binding (D4)
+- [x] 2.3 Replace the Effort `Picker` in `App/Coding/ModelEffortSheet.swift` with `SegmentedSwitcher` at zero horizontal inset (D5)
 
 ## 3. Screenshot evidence
 
@@ -68,7 +68,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add the `terminal-screen` capture to `UITests/ScreenshotTests.swift`, add it to the `ui-evidence` screen list, change `of 29` to `of 31` in `ci.yml`, and change 29 to 31 in `AGENTS.md` (D6, R1)
+- [x] 3.1 Add the `terminal-screen` capture to `UITests/ScreenshotTests.swift`, add it to the `ui-evidence` screen list, change `of 29` to `of 31` in `ci.yml`, and change 29 to 31 in `AGENTS.md` (D6, R1)
 <!-- opsx:tdd:3.1:begin -->
   - **Input**: ui-evidence CI job on the pull request (xcodebuild test -only-testing:ConductorMobileUITests on iPhone 16, iOS 18)
   - **Expected Output**: notion-light-terminal-screen.png and catppuccin-frappe-terminal-screen.png written; log prints 'Screenshots written: 31 of 31'

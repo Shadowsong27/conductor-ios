@@ -187,18 +187,18 @@ struct TerminalScreen: View {
             if let source = route.sourceBadge {
                 SourceBadge(source: source)
             }
-            Picker(
-                "Mode",
+            SegmentedSwitcher(
+                options: [TerminalMode.peek, .fit],
                 selection: Binding(
                     get: { model.mode },
                     set: { model.setMode($0) }
-                )
-            ) {
-                Text("Peek").tag(TerminalMode.peek)
-                Text("Fit").tag(TerminalMode.fit)
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 116)
+                ),
+                title: { $0 == .peek ? "Peek" : "Fit" },
+                size: .compact,
+                horizontalInset: 0
+            )
+            .frame(width: 104)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("Terminal mode")
             Menu {
                 Button {

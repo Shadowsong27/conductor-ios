@@ -60,6 +60,18 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["tmux"].firstMatch.waitForExistence(timeout: 5), "tmux badge is missing")
         capture("code-terminals", theme: theme, into: directory)
 
+        app.staticTexts["Build shell"].firstMatch.tap()
+        let terminalMode = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Terminal mode"))
+            .firstMatch
+        XCTAssertTrue(terminalMode.waitForExistence(timeout: 20), "Terminal mode toggle is missing")
+        XCTAssertTrue(app.buttons["Peek"].firstMatch.waitForExistence(timeout: 20), "Peek segment is missing")
+        XCTAssertTrue(app.buttons["Fit"].firstMatch.waitForExistence(timeout: 20), "Fit segment is missing")
+        capture("terminal-screen", theme: theme, into: directory)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(waitForDisappearance(terminalMode, timeout: 20), "Terminal screen must close")
+        XCTAssertTrue(app.staticTexts["Build shell"].waitForExistence(timeout: 20), "Terminals list must return")
+
         app.buttons["Chats"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20))
         app.staticTexts["Fix the build"].firstMatch.tap()
