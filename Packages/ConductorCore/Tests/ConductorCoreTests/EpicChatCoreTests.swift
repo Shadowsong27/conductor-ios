@@ -794,6 +794,46 @@ final class EpicChatCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testFirstSuccessfulPollWithoutBaselineRefreshesSessionsWhenSessionIdDiffers() async throws {
+        let (core, transport) = try makeCore(responses: [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, turnInProgress: false)
+            ),
+            EpicTestFixtures.failure(500, code: "boom", message: "bad"),
+            EpicTestFixtures.success(
+                EpicTestFixtures.actions(sessionId: "s2", turns: 0)
+            ),
+            EpicTestFixtures.success(
+                "[\(EpicTestFixtures.sessionEntry(id: "s2"))]"
+            ),
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s2", turns: 0, turnInProgress: false)
+            ),
+        ])
+
+        await core.load()
+        XCTAssertEqual(core.state.session?.id, "s1")
+
+        await core.pollActions()
+        XCTAssertNotNil(core.state.actionsError)
+
+        await core.pollActions()
+        XCTAssertEqual(core.state.session?.id, "s2")
+        XCTAssertEqual(core.state.sessions.map(\.id), ["s2"])
+        XCTAssertNil(core.state.actionsError)
+        XCTAssertEqual(
+            transport.requests.map { $0.url?.path },
+            [
+                "/api/v1/conductor/epics/epic-1/autopilot-chat",
+                "/api/v1/conductor/epics/epic-1/autopilot-chat/actions",
+                "/api/v1/conductor/epics/epic-1/autopilot-chat/actions",
+                "/api/v1/conductor/epics/epic-1/autopilot-chat/sessions",
+                "/api/v1/conductor/epics/epic-1/autopilot-chat",
+            ]
+        )
+    }
+
+    @MainActor
     func testTC3OpenPastSessionThenOpenActive() async throws {
         let responses = EpicTestFixtures.activateResponses(
             snapshot: EpicTestFixtures.snapshot(sessionId: "open-1", turns: 1),
@@ -1661,21 +1701,25 @@ final class EpicChatCoreTests: XCTestCase {
             )
         )
         let firstRequests = await transport.waitForRequestCount(3)
-        XCTAssertTrue(
-            firstRequests[1].url?.absoluteString.contains("autopilot-chat/actions") == true
+        let actionsIndex = try XCTUnwrap(
+            firstRequests.firstIndex { request in
+                request.url?.absoluteString.contains("autopilot-chat/actions") == true
+            }
         )
-        XCTAssertTrue(
-            firstRequests[2].url?.path.hasSuffix("/autopilot-chat/stream") == true
+        let streamIndex = try XCTUnwrap(
+            firstRequests.firstIndex { request in
+                request.url?.path.hasSuffix("/autopilot-chat/stream") == true
+            }
         )
         XCTAssertTrue(
             transport.respondJSON(
-                at: 1,
+                at: actionsIndex,
                 EpicTestFixtures.actions(sessionId: "s1", turns: 1, turnInProgress: true)
             )
         )
         XCTAssertTrue(
             transport.respond(
-                at: 2,
+                at: streamIndex,
                 with: HTTPResponse(statusCode: 200, headers: [:], body: Data())
             )
         )
@@ -1745,20 +1789,39 @@ final class EpicChatCoreTests: XCTestCase {
                 with: EpicTestFixtures.serverError(500, code: "boom", message: "bad")
             )
         )
-        for _ in 0..<4000 where transport.requests.count < 9 {
+
+        let firstFreshFailure = await transport.waitForRequestCount(9)
+        XCTAssertEqual(
+            firstFreshFailure[8].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+        XCTAssertTrue(
+            transport.respond(
+                at: 8,
+                with: EpicTestFixtures.serverError(500, code: "boom", message: "bad")
+            )
+        )
+
+        for _ in 0..<4000 where transport.requests.count < 10 {
             await Task.yield()
         }
-        if transport.requests.count > 8 {
-            XCTAssertEqual(
-                transport.requests[8].url?.path,
-                "/api/v1/conductor/epics/epic-1/autopilot-chat"
-            )
-            XCTAssertTrue(transport.respondJSON(at: 8, newerSnapshot))
-            await waitUntil {
-                !core.state.turnInProgress && core.state.messages.count == 2
-            }
-        }
+        XCTAssertEqual(
+            transport.requests.count,
+            10,
+            "one fresh failure after the superseded read must keep following"
+        )
+        XCTAssertNil(core.state.error)
 
+        guard transport.requests.count == 10 else {
+            core.deactivate()
+            return
+        }
+        XCTAssertEqual(
+            transport.requests[9].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+        XCTAssertTrue(transport.respondJSON(at: 9, newerSnapshot))
+        await waitUntil { !core.state.turnInProgress }
         XCTAssertNil(core.state.error)
         XCTAssertFalse(core.state.turnInProgress)
         XCTAssertNil(core.state.liveTurn)

@@ -265,6 +265,18 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC3: two overlapping reply reads for one epic keep the latest result, both on success and on failure
     - TC4: a 200-row decision page with one row lacking an id still advances to the next page and numbers every valid decision
 <!-- opsx:tdd:5.3:end -->
+- [x] 5.4 Fix three review findings on the 5.3 commit: read sessions again when the first action poll
+      without a baseline reports a new session id, reset the follow failure streak when a newer read
+      supersedes a failing read, and match concurrently issued test requests by URL path (D4.4, D4.5).
+<!-- opsx:tdd:5.4:begin -->
+  - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatCoreTests'
+  - **Expected Output**: All EpicChatCore tests pass
+  - **Validation**: Zero failures. Each new assertion fails without its fix. With no Swift toolchain on the build host, quote the macos CI job's test step on the final head.
+  - **Test Cases (behaviours to cover):**
+    - TC1: a failed first action poll followed by a poll that reports a new session id reloads the sessions list and that session
+    - TC2: after a superseded follow read fails, one fresh failed read leaves no error and the next read still runs; three fresh consecutive failures set the error
+    - TC3: concurrent actions and stream requests are matched by URL path, so either arrival order passes
+<!-- opsx:tdd:5.4:end -->
 
 ## 6. Board and checks
 

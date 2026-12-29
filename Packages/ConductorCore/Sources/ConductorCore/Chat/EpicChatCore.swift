@@ -567,13 +567,16 @@ public final class EpicChatCore {
             }
             applyActionList(list)
             guard hadBaseline else {
-                guard hasLoadedChatSnapshot, !isFollowing else {
+                guard hasLoadedChatSnapshot else {
                     return
                 }
                 let sessionChanged = list.session?.id != loadedSessionId
                 let turnsChanged = (list.session?.turns ?? 0) != loadedSessionTurns
                 let turnStateChanged = list.turnInProgress != loadedTurnInProgress
-                if sessionChanged || turnsChanged || turnStateChanged {
+                if sessionChanged {
+                    await loadSessions()
+                }
+                if (sessionChanged || turnsChanged || turnStateChanged), !isFollowing {
                     let loadedId = loadedSessionId
                     let loadedTurns = loadedSessionTurns
                     let loadedRunning = loadedTurnInProgress
@@ -953,6 +956,8 @@ public final class EpicChatCore {
                     return
                 }
                 guard read == readGeneration else {
+                    // A newer read took over; the consecutive-failure streak starts fresh.
+                    failedReads = 0
                     await sleep(retryDelay)
                     guard isCurrent(generation) else {
                         return
