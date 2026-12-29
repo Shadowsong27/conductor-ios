@@ -75,6 +75,7 @@ struct NewCodingChatSheet: View {
                     selection: $mode,
                     title: { $0.title }
                 )
+                .disabled(isCreating || resumeModel.isResuming)
                 .background(Theme.popover)
                 .overlay(alignment: .bottom) {
                     Rectangle()
@@ -172,7 +173,7 @@ struct NewCodingChatSheet: View {
     }
 
     private var isBusy: Bool {
-        mode == .new ? isCreating : resumeModel.isResuming
+        isCreating || resumeModel.isResuming
     }
 
     private var footerTitle: String {
@@ -187,9 +188,9 @@ struct NewCodingChatSheet: View {
     private var footerEnabled: Bool {
         switch mode {
         case .new:
-            return draft.request != nil && draft.harnessReady && !isCreating
+            return draft.request != nil && draft.harnessReady && !isBusy
         case .existing:
-            return resumeModel.canResume && !resumeModel.isResuming
+            return resumeModel.canResume && !isBusy
         }
     }
 
