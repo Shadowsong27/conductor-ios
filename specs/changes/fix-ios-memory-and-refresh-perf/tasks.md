@@ -108,13 +108,13 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Run the ConductorCore tests, push, and confirm that the `macos` and `ui-evidence` CI jobs pass on the PR
+- [x] 4.1 Run the ConductorCore tests, push, and confirm that the `macos` and `ui-evidence` CI jobs pass on the PR
 <!-- opsx:tdd:4.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore; gh pr checks
   - **Expected Output**: Zero failed tests; macos and ui-evidence are green
   - **Validation**: Quote both results in the PR body. Without a local Swift toolchain, use the macos job's test step
 <!-- opsx:tdd:4.1:end -->
-- [ ] 4.2 Download the `ios-simulator-screenshots` artifact, compare every screen with the artifact of the latest `main` run, fix any difference in look, and write `## UI evidence` in the PR body (D9)
+- [x] 4.2 Download the `ios-simulator-screenshots` artifact, compare every screen with the artifact of the latest `main` run, fix any difference in look, and write `## UI evidence` in the PR body (D9)
 <!-- opsx:tdd:4.2:begin -->
   - **Input**: gh run download <run-id> -n ios-simulator-screenshots, once for the PR run and once for the latest main run
   - **Expected Output**: The same set of PNG files with the same look; only times and ages may differ
