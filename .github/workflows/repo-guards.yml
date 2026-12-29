@@ -21,8 +21,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shadowsongs-hub/gh-actions-commons/public-repo-hygiene@main
         with:
+          ignore-paths: |
+            .github/workflows/repo-guards.yml
           extra-patterns: |
             DEVELOPMENT_TEAM\s*[:=]\s*["']?(?!YOURTEAMID)[A-Z0-9]{8,}
             BEGIN [A-Z ]*PRIVATE KEY
             (?:ghp|gho|github_pat)_[A-Za-z0-9_]{20,}
             (?i)\bhomelab\b
+            (?i)\b(dev-devmachine|devmachine|prod-core|macbookpro-13|macbookpro-16|yingchi-laptop)\b
