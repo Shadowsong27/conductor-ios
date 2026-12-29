@@ -28,6 +28,7 @@ struct SegmentedSwitcher<Option: Hashable>: View {
     @Binding var selection: Option
     let title: (Option) -> String
     var count: ((Option) -> Int?)? = nil
+    var activeColor: ((Option) -> Color)? = nil
     var size: Size = .regular
     var horizontalInset: CGFloat = 16
 
@@ -36,6 +37,7 @@ struct SegmentedSwitcher<Option: Hashable>: View {
         selection: Binding<Option>,
         title: @escaping (Option) -> String,
         count: ((Option) -> Int?)? = nil,
+        activeColor: ((Option) -> Color)? = nil,
         size: Size = .regular,
         horizontalInset: CGFloat = 16
     ) {
@@ -43,6 +45,7 @@ struct SegmentedSwitcher<Option: Hashable>: View {
         self._selection = selection
         self.title = title
         self.count = count
+        self.activeColor = activeColor
         self.size = size
         self.horizontalInset = horizontalInset
     }
@@ -77,7 +80,11 @@ struct SegmentedSwitcher<Option: Hashable>: View {
             HStack(spacing: 6) {
                 Text(title(option))
                     .font(size.font.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Theme.foreground : Theme.mutedForeground)
+                    .foregroundStyle(
+                        isSelected
+                            ? (activeColor?(option) ?? Theme.foreground)
+                            : Theme.mutedForeground
+                    )
                 if let countValue {
                     Text("\(countValue)")
                         .font(.system(size: 10.5, design: .monospaced))

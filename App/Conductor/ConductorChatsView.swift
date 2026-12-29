@@ -9,10 +9,12 @@ private struct ConductorChatRoute: Identifiable, Hashable {
 
 @MainActor
 struct ConductorChatsView: View {
-    @StateObject private var model: ConductorChatsModel
+    @StateObject private var model: EpicChatsModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var openedRoute: ConductorChatRoute?
+    @State private var openedChatRoute: ConductorChatRoute?
+    @State private var openedEpicRoute: EpicChatRoute?
     @State private var showingCloseConfirm = false
+    @State private var showAllEpics = false
     private let credentials: ServerCredentials
     private let transport: HTTPTransport
 
@@ -23,7 +25,7 @@ struct ConductorChatsView: View {
         self.credentials = credentials
         self.transport = transport
         _model = StateObject(
-            wrappedValue: ConductorChatsModel(
+            wrappedValue: EpicChatsModel(
                 credentials: credentials,
                 transport: transport
             )
@@ -32,7 +34,9 @@ struct ConductorChatsView: View {
 
     var body: some View {
         Group {
-            if model.state.isLoading && !model.state.hasLoaded && model.state.chats.isEmpty {
+            if !model.chats.hasLoaded && model.chats.chats.isEmpty
+                && model.epics.rows.isEmpty && model.epics.error == nil
+            {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -58,15 +62,22 @@ struct ConductorChatsView: View {
                     Image(systemName: "square.and.pencil")
                 }
                 .accessibilityLabel("New chat")
-                .disabled(!model.state.hasLoadedSuccessfully || model.state.isStarting)
+                .disabled(!model.chats.hasLoadedSuccessfully || model.chats.isStarting)
             }
         }
-        .navigationDestination(item: $openedRoute) { route in
+        .navigationDestination(item: $openedChatRoute) { route in
             ChatThreadView(
                 source: .session(id: route.id),
                 credentials: credentials,
                 transport: transport,
                 title: route.title
+            )
+        }
+        .navigationDestination(item: $openedEpicRoute) { route in
+            EpicChatView(
+                route: route,
+                credentials: credentials,
+                transport: transport
             )
         }
         .alert("Start a new main chat?", isPresented: $showingCloseConfirm) {
@@ -79,33 +90,71 @@ struct ConductorChatsView: View {
         }
     }
 
+    private var conductorChats: [ConductorChatRef] {
+        model.chats.chats.filter { $0.kind != "decision" }
+    }
+
+    private var decisionChats: [ConductorChatRef] {
+        model.chats.chats.filter { $0.kind == "decision" }
+    }
+
+    private var visibleEpics: [EpicChatRow] {
+        if showAllEpics {
+            return model.epics.rows
+        }
+        return Array(model.epics.rows.prefix(8))
+    }
+
+    private var showsEpicSection: Bool {
+        !model.epics.rows.isEmpty || model.epics.error != nil
+    }
+
     private var listContent: some View {
         List {
-            if let error = model.state.error {
+            if showsEpicSection {
+                sectionHeaderRow(
+                    SectionHeaderLabel(
+                        title: "Epic Chats",
+                        count: "\(model.epics.rows.count) open"
+                    ),
+                    top: 12
+                )
+                if let error = model.epics.error {
+                    InlineErrorLine(text: error)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+                ForEach(visibleEpics) { row in
+                    epicButton(row)
+                }
+                if model.epics.rows.count > 8 && !showAllEpics {
+                    showAllRow
+                }
+            }
+            if let error = model.chats.error {
                 InlineErrorLine(text: error)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            if model.state.chats.isEmpty {
-                if model.state.hasLoaded && model.state.error == nil {
-                    emptyStateRow
+            if !conductorChats.isEmpty {
+                sectionHeaderRow(SectionHeaderLabel(title: "Conductor Chats"), top: 4)
+                ForEach(conductorChats, id: \.sessionId) { ref in
+                    chatButton(ref)
                 }
-            } else {
-                ForEach(model.state.chats, id: \.sessionId) { ref in
-                    Button {
-                        openedRoute = ConductorChatRoute(
-                            id: ref.sessionId,
-                            title: ref.label
-                        )
-                    } label: {
-                        chatRow(ref)
-                    }
-                    .buttonStyle(.plain)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            }
+            if !decisionChats.isEmpty {
+                sectionHeaderRow(SectionHeaderLabel(title: "Decision Chats"), top: 4)
+                ForEach(decisionChats, id: \.sessionId) { ref in
+                    chatButton(ref)
                 }
+            }
+            if model.chats.hasLoaded
+                && model.chats.error == nil
+                && model.chats.chats.isEmpty
+            {
+                emptyStateRow
             }
         }
         .listStyle(.plain)
@@ -114,6 +163,115 @@ struct ConductorChatsView: View {
         .refreshable {
             await model.load()
         }
+    }
+
+    private func sectionHeaderRow(_ label: SectionHeaderLabel, top: CGFloat) -> some View {
+        label
+            .listRowInsets(EdgeInsets(top: top, leading: 16, bottom: 4, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    private var showAllRow: some View {
+        Button {
+            showAllEpics = true
+        } label: {
+            Text("Show all \(model.epics.rows.count)")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.primary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func epicButton(_ row: EpicChatRow) -> some View {
+        Button {
+            openedEpicRoute = EpicChatRoute(
+                id: row.id,
+                key: row.key ?? "",
+                title: row.title,
+                mode: row.mode
+            )
+        } label: {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                epicRow(row, now: context.date)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .task(id: model.loadCount) {
+            guard model.loadCount > 0 else {
+                return
+            }
+            if row.mode != .paused {
+                await model.loadReplyTime(for: row.id)
+            }
+        }
+    }
+
+    private func epicRow(_ row: EpicChatRow, now: Date) -> some View {
+        EpicCardRow(
+            key: row.key,
+            title: row.title,
+            mode: row.mode,
+            secondLine: EpicChatText.listLine(
+                mode: row.mode,
+                running: row.running,
+                done: row.done,
+                counted: row.counted,
+                decisions: row.decisions,
+                hasBrief: row.hasBrief,
+                hasOpenSession: row.hasOpenSession,
+                repliedAt: row.repliedAt,
+                now: now
+            ),
+            keyColor: modeKeyColor(row.mode),
+            dotColor: modeDotColor(row.mode),
+            showsChevron: false
+        )
+    }
+
+    private func modeDotColor(_ mode: EpicMode) -> Color {
+        switch mode {
+        case .autopilot:
+            return Theme.primary
+        case .standard:
+            return Theme.success
+        case .paused:
+            return Theme.mutedForeground.opacity(0.45)
+        }
+    }
+
+    private func modeKeyColor(_ mode: EpicMode) -> Color {
+        switch mode {
+        case .autopilot:
+            return Theme.primary
+        case .standard:
+            return Theme.success
+        case .paused:
+            return Theme.mutedForeground
+        }
+    }
+
+    private func chatButton(_ ref: ConductorChatRef) -> some View {
+        Button {
+            openedChatRoute = ConductorChatRoute(
+                id: ref.sessionId,
+                title: ref.label
+            )
+        } label: {
+            chatRow(ref)
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private var emptyStateRow: some View {
@@ -129,7 +287,7 @@ struct ConductorChatsView: View {
                     .frame(minHeight: 44)
                     .padding(.horizontal, 12)
             }
-            .disabled(model.state.isStarting)
+            .disabled(model.chats.isStarting)
             .buttonStyle(.borderedProminent)
             .tint(Theme.primary)
         }
@@ -148,10 +306,7 @@ struct ConductorChatsView: View {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 if ref.open {
-                    Text("open")
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(Theme.mutedForeground)
-                        .lineLimit(1)
+                    SourceBadge(text: "open", style: .neutral)
                 }
             }
             Text(ref.kind)
@@ -174,7 +329,7 @@ struct ConductorChatsView: View {
     }
 
     private func requestNewChat() {
-        if model.state.needsCloseConfirm {
+        if model.needsCloseConfirm {
             showingCloseConfirm = true
         } else {
             startNewChat()
@@ -186,9 +341,9 @@ struct ConductorChatsView: View {
             guard let id = await model.startNewMainChat() else {
                 return
             }
-            let title = model.state.chats.first(where: { $0.sessionId == id })?.label
+            let title = model.chats.chats.first(where: { $0.sessionId == id })?.label
                 ?? "Conductor"
-            openedRoute = ConductorChatRoute(id: id, title: title)
+            openedChatRoute = ConductorChatRoute(id: id, title: title)
         }
     }
 }

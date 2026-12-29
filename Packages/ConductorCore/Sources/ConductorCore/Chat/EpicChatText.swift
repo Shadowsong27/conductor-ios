@@ -188,10 +188,67 @@ public enum EpicChatText {
         }
     }
 
-    public static func projectLine(running: Int, done: Int, counted: Int) -> String {
-        running > 0
-            ? "in_progress · \(running) running"
-            : "planned · \(done)/\(counted) features done"
+    public static func projectLine(
+        status: String = "",
+        running: Int,
+        done: Int,
+        counted: Int
+    ) -> String {
+        let tail = running > 0
+            ? "\(running) running"
+            : "\(done)/\(counted) features done"
+        guard let status = trimmedNonEmpty(status) else {
+            return tail
+        }
+        return "\(status) · \(tail)"
+    }
+
+    /// A decision row: number and key with the decision's first line, over its rationale
+    /// (or the question when the rationale is empty).
+    public static func decisionRow(_ row: EpicDecisionRow) -> CardText {
+        let decision = row.decision
+        let head = firstLineOf(decision.decision)
+        let key = keyFromQuestion(decision.question)
+        let lead = [key, head]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        let title = lead.isEmpty ? row.label : "\(row.label) · \(lead)"
+        let rationale = decision.rationale
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = decision.question
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return CardText(
+            title: title,
+            summary: rationale.isEmpty ? question : rationale
+        )
+    }
+
+    /// The web rule: a question of the form `[KEY-1] category: question` names the key.
+    private static func keyFromQuestion(_ question: String) -> String? {
+        let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("["), let close = trimmed.firstIndex(of: "]") else {
+            return nil
+        }
+        let inner = String(trimmed[trimmed.index(after: trimmed.startIndex)..<close])
+        guard let dash = inner.lastIndex(of: "-") else {
+            return nil
+        }
+        let prefix = inner[..<dash]
+        let suffix = inner[inner.index(after: dash)...]
+        guard !prefix.isEmpty,
+              !suffix.isEmpty,
+              prefix.allSatisfy({ $0.isLetter || $0.isNumber }),
+              suffix.allSatisfy(\.isNumber)
+        else {
+            return nil
+        }
+        return inner
+    }
+
+    private static func firstLineOf(_ value: String) -> String {
+        let line = value.components(separatedBy: "\n").first ?? ""
+        return line.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: - Drafts (D8)

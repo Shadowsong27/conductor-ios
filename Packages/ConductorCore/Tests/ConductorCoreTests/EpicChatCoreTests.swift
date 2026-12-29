@@ -2498,4 +2498,80 @@ final class EpicChatCoreTests: XCTestCase {
         XCTAssertFalse(core.state.isLoading)
         core.deactivate()
     }
+
+    // MARK: - ios-epic-chat-ui 1.1 (D3)
+
+    @MainActor
+    func testLoadPolicyBriefAllowsAutopilotSwitchWithoutExtraPut() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        await activateControlled(core, transport, mode: "standard", brief: nil)
+
+        let readTask = Task { @MainActor in await core.loadPolicy() }
+        let readRequests = await transport.waitForRequestCount(6)
+        XCTAssertEqual(
+            readRequests[5].url?.path,
+            "/api/tracker/v1/items/epic-1/auto-drive-policy"
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 5,
+                EpicTestFixtures.policy(epicMode: "standard", brief: "Brief")
+            )
+        )
+        await readTask.value
+
+        let saveTask = Task { @MainActor in await core.requestMode(.autopilot) }
+        let saveRequests = await transport.waitForRequestCount(7)
+        XCTAssertEqual(saveRequests[6].httpMethod, "PUT")
+        XCTAssertEqual(
+            saveRequests[6].url?.path,
+            "/api/tracker/v1/items/epic-1/mode"
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 6,
+                EpicTestFixtures.policy(epicMode: "autopilot", brief: "Brief")
+            )
+        )
+        await saveTask.value
+
+        XCTAssertEqual(core.state.mode, .autopilot)
+        XCTAssertFalse(core.state.needsBrief)
+        XCTAssertEqual(transport.requests.filter { $0.httpMethod == "PUT" }.count, 1)
+    }
+
+    @MainActor
+    func testStaleLoadPolicyDoesNotOverwriteSavedMode() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        await activateControlled(core, transport, mode: "standard", brief: "Brief")
+
+        let readTask = Task { @MainActor in await core.loadPolicy() }
+        _ = await transport.waitForRequestCount(6)
+
+        let saveTask = Task { @MainActor in await core.requestMode(.autopilot) }
+        let saveRequests = await transport.waitForRequestCount(7)
+        XCTAssertEqual(saveRequests[6].httpMethod, "PUT")
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 6,
+                EpicTestFixtures.policy(epicMode: "autopilot", brief: "Brief")
+            )
+        )
+        await saveTask.value
+        XCTAssertEqual(core.state.mode, .autopilot)
+
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 5,
+                EpicTestFixtures.policy(epicMode: "standard", brief: "Brief")
+            )
+        )
+        await readTask.value
+
+        XCTAssertEqual(core.state.mode, .autopilot)
+    }
 }

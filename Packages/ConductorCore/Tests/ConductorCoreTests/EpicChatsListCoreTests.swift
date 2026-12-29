@@ -274,6 +274,137 @@ final class EpicChatsListCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testReloadKeepsReplyStateUntilPaused() async throws {
+        let projectsJSON = "["
+            + ListTestFixtures.project("p1", key: "ONE", title: "One", tracker: "native")
+            + "]"
+        let autopilotRoadmap = ListTestFixtures.roadmap([
+            ListTestFixtures.epic("e1", key: "ONE-1", mode: "autopilot", running: 1),
+        ])
+        let pausedRoadmap = ListTestFixtures.roadmap([
+            ListTestFixtures.epic("e1", key: "ONE-1", mode: "paused", brief: true),
+        ])
+        let sessionsJSON = """
+        [
+          {"id": "s1", "status": "open", "turns": 2, "last_turn_at": "2026-12-29T11:58:00Z"}
+        ]
+        """
+        let transport = StubTransport(responses: [
+            .success(jsonResponse(200, projectsJSON)),
+            .success(jsonResponse(200, autopilotRoadmap)),
+            .success(jsonResponse(200, sessionsJSON)),
+            .success(jsonResponse(200, projectsJSON)),
+            .success(jsonResponse(200, autopilotRoadmap)),
+            .success(jsonResponse(200, projectsJSON)),
+            .success(jsonResponse(200, pausedRoadmap)),
+        ])
+        let client = try testClient(transport: transport)
+        let core = EpicChatsListCore(client: client)
+
+        await core.load()
+        await core.loadReplyTime(for: "e1")
+        let replied = try XCTUnwrap(core.state.rows.first?.repliedAt)
+        XCTAssertTrue(core.state.rows.first?.hasOpenSession == true)
+
+        await core.load()
+        let kept = try XCTUnwrap(core.state.rows.first)
+        XCTAssertEqual(kept.repliedAt, replied)
+        XCTAssertTrue(kept.hasOpenSession)
+
+        await core.load()
+        let cleared = try XCTUnwrap(core.state.rows.first)
+        XCTAssertNil(cleared.repliedAt)
+        XCTAssertFalse(cleared.hasOpenSession)
+    }
+
+    @MainActor
+    func testStaleLoadDoesNotOverwriteNewerRows() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatsListCore(client: client)
+
+        let olderTask = Task { @MainActor in await core.load() }
+        _ = await transport.waitForRequestCount(1)
+
+        let newerTask = Task { @MainActor in await core.load() }
+        let projectsRequests = await transport.waitForRequestCount(2)
+        XCTAssertEqual(projectsRequests[0].url?.path, "/api/tracker/v1/projects")
+        XCTAssertEqual(projectsRequests[1].url?.path, "/api/tracker/v1/projects")
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            "["
+                + ListTestFixtures.project(
+                    "p-new",
+                    key: "NEW",
+                    title: "New",
+                    tracker: "native"
+                )
+                + "]"
+        ))
+        let newerRoadmapRequests = await transport.waitForRequestCount(3)
+        XCTAssertEqual(
+            newerRoadmapRequests[2].url?.path,
+            "/api/tracker/v1/projects/p-new/roadmap"
+        )
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            ListTestFixtures.roadmap([
+                ListTestFixtures.epic(
+                    "e-new",
+                    key: "NEW-1",
+                    mode: "autopilot",
+                    running: 1
+                )
+            ])
+        ))
+        await newerTask.value
+        XCTAssertEqual(core.state.rows.map(\.id), ["e-new"])
+        XCTAssertNil(core.state.error)
+        XCTAssertFalse(core.state.isLoading)
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            "["
+                + ListTestFixtures.project(
+                    "p-old",
+                    key: "OLD",
+                    title: "Old",
+                    tracker: "native"
+                )
+                + "]"
+        ))
+        var staleOlderResponded = false
+        for _ in 0..<100 {
+            if transport.requests.count > 3 {
+                staleOlderResponded = transport.respondJSON(
+                    at: 3,
+                    ListTestFixtures.roadmap([
+                        ListTestFixtures.epic(
+                            "e-old",
+                            key: "OLD-1",
+                            mode: "paused",
+                            brief: true
+                        )
+                    ])
+                )
+                break
+            }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await olderTask.value
+
+        XCTAssertFalse(
+            staleOlderResponded,
+            "The older load must stop after the newer load began"
+        )
+        XCTAssertEqual(core.state.rows.map(\.id), ["e-new"])
+        XCTAssertNil(core.state.error)
+        XCTAssertFalse(core.state.isLoading)
+        XCTAssertTrue(core.state.hasLoaded)
+    }
+
+    @MainActor
     func testOverlappingReplyReadsKeepLatestResult() async throws {
         let transport = ControlledTransport()
         let client = try testClient(transport: transport)

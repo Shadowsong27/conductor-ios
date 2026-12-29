@@ -307,12 +307,20 @@ final class EpicChatTextTests: XCTestCase {
         )
 
         XCTAssertEqual(
-            EpicChatText.projectLine(running: 4, done: 2, counted: 10),
+            EpicChatText.projectLine(status: "in_progress", running: 4, done: 0, counted: 0),
             "in_progress · 4 running"
         )
         XCTAssertEqual(
-            EpicChatText.projectLine(running: 0, done: 14, counted: 15),
+            EpicChatText.projectLine(status: "in_progress", running: 0, done: 10, counted: 10),
+            "in_progress · 10/10 features done"
+        )
+        XCTAssertEqual(
+            EpicChatText.projectLine(status: "planned", running: 0, done: 14, counted: 15),
             "planned · 14/15 features done"
+        )
+        XCTAssertEqual(
+            EpicChatText.projectLine(status: "", running: 0, done: 1, counted: 2),
+            "1/2 features done"
         )
 
         XCTAssertEqual(
@@ -336,6 +344,50 @@ final class EpicChatTextTests: XCTestCase {
             EpicChatText.addDraftText("Existing\nUpdate the brief", "Update the brief"),
             "Existing\nUpdate the brief"
         )
+    }
+
+    func testDecisionRowTitleAndSummary() {
+        let keyed = EpicDecisionRow(
+            number: 5,
+            decision: EpicDecision(
+                id: "d5",
+                question: "[HARN-4948] approval: Finish?",
+                decision: "Finish as is",
+                rationale: "PR #2287 100% green and CLEAN after await_pr cap."
+            )
+        )
+        let keyedRow = EpicChatText.decisionRow(keyed)
+        XCTAssertEqual(keyedRow.title, "#D-5 · HARN-4948 Finish as is")
+        XCTAssertEqual(
+            keyedRow.summary,
+            "PR #2287 100% green and CLEAN after await_pr cap."
+        )
+
+        let noKey = EpicDecisionRow(
+            number: 4,
+            decision: EpicDecision(
+                id: "d4",
+                question: "Should the wave skip CI?",
+                decision: "Keep CI",
+                rationale: ""
+            )
+        )
+        let noKeyRow = EpicChatText.decisionRow(noKey)
+        XCTAssertEqual(noKeyRow.title, "#D-4 · Keep CI")
+        XCTAssertEqual(noKeyRow.summary, "Should the wave skip CI?")
+
+        let twoLines = EpicDecisionRow(
+            number: 3,
+            decision: EpicDecision(
+                id: "d3",
+                question: "[HARN-4911] category: Resume?",
+                decision: "Resume after public flip\nDo not wait for the label.",
+                rationale: ""
+            )
+        )
+        let twoLineRow = EpicChatText.decisionRow(twoLines)
+        XCTAssertEqual(twoLineRow.title, "#D-3 · HARN-4911 Resume after public flip")
+        XCTAssertEqual(twoLineRow.summary, "[HARN-4911] category: Resume?")
     }
 
     func testActionPlacementByTurnAndMissingReplyOrTime() throws {

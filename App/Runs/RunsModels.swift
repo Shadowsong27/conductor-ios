@@ -76,6 +76,7 @@ final class RunsModel: ObservableObject {
 final class ProjectsModel: ObservableObject {
     @Published private(set) var projects: [TrackerItem] = []
     @Published private(set) var epics: [String: ProjectsCore.EpicList] = [:]
+    @Published private(set) var epicOverviews: [String: [String: EpicOverview]] = [:]
     @Published private(set) var epicErrors: [String: String] = [:]
     @Published private(set) var error: String? = nil
     @Published private(set) var isLoadingProjects = false
@@ -104,6 +105,10 @@ final class ProjectsModel: ObservableObject {
         await core.loadEpics(projectID: projectID)
     }
 
+    func loadEpicOverviews(projectID: String) async {
+        await core.loadEpicOverviews(projectID: projectID)
+    }
+
     func credentialsChanged() {
         core.credentialsChanged()
     }
@@ -111,6 +116,7 @@ final class ProjectsModel: ObservableObject {
     private func apply(_ state: ProjectsCore.State) {
         projects = state.projects
         epics = state.epics
+        epicOverviews = state.epicOverviews
         epicErrors = state.epicErrors
         error = state.error
         isLoadingProjects = state.isLoadingProjects
