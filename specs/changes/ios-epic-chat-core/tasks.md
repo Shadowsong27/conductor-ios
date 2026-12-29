@@ -48,7 +48,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add the epic chat models in `Models/EpicChatModels.swift` (D2, D6, D8): `EpicMode`,
+- [x] 1.1 Add the epic chat models in `Models/EpicChatModels.swift` (D2, D6, D8): `EpicMode`,
       `EpicChatSnapshot`, `EpicChatSession`, `EpicAction`, `EpicActionList`, `EpicDecision`,
       `EpicPolicy`. Add the optional fields on `ConductorSessionEntry` and `CodingChatOptions`.
 <!-- opsx:tdd:1.1:begin -->
@@ -61,7 +61,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC3: decode an actions body with the four kinds, one unknown kind and one entry with no id -> four actions in the served order, truncated and the session turns kept
     - TC4: decode a decision with a null rationale, and a policy with missing keys -> empty rationale; policy reads required, manual, no brief and no guardrails
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add the roadmap and state models (D9, D10): `RoadmapEpic` and `EpicOverview` in
+- [x] 1.2 Add the roadmap and state models (D9, D10): `RoadmapEpic` and `EpicOverview` in
       `Models/RoadmapModels.swift`, `tracker` and `epicMode` on `TrackerItem`, and `AutopilotBlock` on
       `DaemonStateSummary`.
 <!-- opsx:tdd:1.2:begin -->
@@ -73,7 +73,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC2: decode daemon state with an autopilot block, with autopilot null, and with no autopilot key -> two epics and the gate mode; nil; nil
     - TC3: decode a tracker project and an epic with and without tracker and epic_mode -> the values, or nil
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add the client calls in `Networking/ConductorAPIClient+EpicChat.swift` for every route in the
+- [x] 1.3 Add the client calls in `Networking/ConductorAPIClient+EpicChat.swift` for every route in the
       design table, and share the NDJSON reader (D3).
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'ConductorAPIClientTests'
@@ -97,7 +97,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `Chat/EpicChatText.swift` with the card words, the row lines and the two draft texts
+- [x] 2.1 Add `Chat/EpicChatText.swift` with the card words, the row lines and the two draft texts
       (D6, D9). Take the time as a parameter.
 <!-- opsx:tdd:2.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatTextTests'
@@ -108,7 +108,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC2: a hand-off with each red line, each gate reason, a declined: reason, an unknown reason and settled true -> the web sentence, with It is settled. when settled (table of cases)
     - TC3: row lines for each case in the design D9 table, and one decision -> the exact text, with 1 decision in the singular
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Add `Chat/EpicActionPlacement.swift` (D7).
+- [x] 2.2 Add `Chat/EpicActionPlacement.swift` (D7).
 <!-- opsx:tdd:2.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatTextTests'
   - **Expected Output**: All placement tests pass
@@ -128,7 +128,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add `Chat/EpicChatCore.swift` with activate, send, queue, pick, follow and stop (D4 rules 1 to
+- [x] 3.1 Add `Chat/EpicChatCore.swift` with activate, send, queue, pick, follow and stop (D4 rules 1 to
       4, 6 and 9).
 <!-- opsx:tdd:3.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatCoreTests'
@@ -144,7 +144,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC7: an old chat read that answers after a newer one -> the newer messages stay
     - TC8: removeQueued on an open session -> the message leaves the queue; a 404 also removes it
 <!-- opsx:tdd:3.1:end -->
-- [ ] 3.2 Add the action poll, past sessions, new chat and compact to `EpicChatCore` (D4 rules 5, 7
+- [x] 3.2 Add the action poll, past sessions, new chat and compact to `EpicChatCore` (D4 rules 5, 7
       and 8).
 <!-- opsx:tdd:3.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatCoreTests'
@@ -157,7 +157,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC4: startNewChat on an idle chat, and with 409 turn_in_progress -> an empty thread and a new session; the old thread stays and error is set
     - TC5: compact with no session, with a running turn, and idle with turns -> canCompact false, false and true; the idle one follows the compact turn
 <!-- opsx:tdd:3.2:end -->
-- [ ] 3.3 Add the mode switch and the staged draft to `EpicChatCore` (D5). A staged text goes below any
+- [x] 3.3 Add the mode switch and the staged draft to `EpicChatCore` (D5). A staged text goes below any
       unsent text, once.
 <!-- opsx:tdd:3.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatCoreTests'
@@ -180,7 +180,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Add `Chat/EpicBriefCore.swift` with the policy, the paged decisions, override and promote (D8).
+- [x] 4.1 Add `Chat/EpicBriefCore.swift` with the policy, the paged decisions, override and promote (D8).
 <!-- opsx:tdd:4.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicBriefCoreTests'
   - **Expected Output**: All brief tests pass
@@ -191,7 +191,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC3: promote answered 201, 422 text_required, then 201 with text -> promoted; promoteTextFor names the row; promoted. Text of 501 characters sends no request
     - TC4: the policy read fails and the decisions load -> the decisions show and policyError is set
 <!-- opsx:tdd:4.1:end -->
-- [ ] 4.2 Add `Chat/EpicChatsListCore.swift` with the project and roadmap reads, the order, and the reply
+- [x] 4.2 Add `Chat/EpicChatsListCore.swift` with the project and roadmap reads, the order, and the reply
       time read per row (D9).
 <!-- opsx:tdd:4.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatsListCoreTests'
@@ -202,7 +202,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC2: one of two roadmaps fails -> the other project's epics show and one error line is set
     - TC3: loadReplyTime for an autopilot, a paused and a failing epic -> the last turn time; no request; the row stays with no reply time and no error
 <!-- opsx:tdd:4.2:end -->
-- [ ] 4.3 Add `DeskCore.loadAutopilot()` (D10) and `ProjectsCore.loadEpicOverviews(projectID:)` (D11).
+- [x] 4.3 Add `DeskCore.loadAutopilot()` (D10) and `ProjectsCore.loadEpicOverviews(projectID:)` (D11).
 <!-- opsx:tdd:4.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'DeskCoreTests|ProjectsCoreTests'
   - **Expected Output**: All Desk and Projects tests pass, existing ones unchanged
@@ -223,7 +223,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 Copy the board unchanged from commit `175eb24e32f378dbd07bd0dfd40ed26c76f7e2f8` to
+- [x] 5.1 Copy the board unchanged from commit `175eb24e32f378dbd07bd0dfd40ed26c76f7e2f8` to
       `docs/design/ios-epic-chat.html`, and add it to the approved boards line in `AGENTS.md` (D12).
 <!-- opsx:tdd:5.1:begin -->
   - **Input**: git diff --no-index --exit-code <(git show 175eb24e32f378dbd07bd0dfd40ed26c76f7e2f8:docs/design/ios-epic-chat.html) docs/design/ios-epic-chat.html; grep -c ios-epic-chat.html AGENTS.md
