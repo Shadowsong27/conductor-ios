@@ -1444,6 +1444,60 @@ final class CodingChatThreadCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testQueuingSendAnsweredStartedAfterReloadDoesNotDuplicatePendingBubble() async throws {
+        let doneStream = CodingChatTestFixtures.streamBody([
+            "{\"type\":\"done\",\"sessionId\":\"s1\",\"result\":\"\",\"isError\":false}",
+        ])
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+        let activate = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON(
+                status: "running",
+                activeTurn: true,
+                messages: [CodingChatTestFixtures.userMessage("hello")]
+            )
+        ))
+        await activate.value
+        _ = await transport.waitForRequestCount(2)
+
+        let send = Task { @MainActor in await core.send("next") }
+        _ = await transport.waitForRequestCount(3)
+        // The old turn ends and its reload already holds the message the server started a turn from.
+        _ = transport.respond(at: 1, with: jsonResponse(200, doneStream))
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(transport.respondJSON(
+            at: 3,
+            CodingChatTestFixtures.viewJSON(
+                status: "running",
+                activeTurn: true,
+                messages: [
+                    CodingChatTestFixtures.userMessage("hello"),
+                    CodingChatTestFixtures.userMessage("next"),
+                ]
+            )
+        ))
+        await waitUntil { core.state.messages.count == 2 }
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            status: 202,
+            CodingChatTestFixtures.turnStartedJSON()
+        ))
+        await send.value
+        XCTAssertNil(core.state.pendingText)
+        XCTAssertFalse(core.state.isSending)
+        core.deactivate()
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+    }
+
+    @MainActor
     func testRemoveQueuedDeletesRereadsOn404AndSetsErrorOnFailure() async throws {
         let queuedJSON = CodingChatTestFixtures.queuedMessagesJSON([("q1", "first"), ("q2", "second")])
         let viewWithQueue = CodingChatTestFixtures.viewJSON(queuedMessagesJSON: queuedJSON)
