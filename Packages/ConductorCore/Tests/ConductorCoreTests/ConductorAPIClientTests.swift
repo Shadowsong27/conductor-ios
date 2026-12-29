@@ -1149,4 +1149,262 @@ final class ConductorAPIClientTests: XCTestCase {
         )
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-token-123")
     }
+
+    func testEpicChatClientMethodsSendDocumentedRequests() async throws {
+        let snapshot = "{\"epic_id\": \"epic/1 x\", \"agent_ready\": true, \"session\": null, \"turn_in_progress\": false}"
+        let actions = "{\"session\": null, \"turn_in_progress\": false, \"truncated\": false, \"actions\": []}"
+        let decision = "{\"id\": \"dec/5\", \"question\": \"Q\", \"decision\": \"D\", \"created_at\": \"2026-12-29T09:00:00Z\"}"
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, snapshot),
+            HTTPResponse(statusCode: 200, body: Data()),
+            HTTPResponse(
+                statusCode: 200,
+                body: Data("{\"type\":\"text\",\"text\":\"hi\"}\n".utf8)
+            ),
+            jsonResponse(200, "{\"stopped\": true, \"queued_messages\": []}"),
+            jsonResponse(201, snapshot),
+            HTTPResponse(statusCode: 200, body: Data()),
+            jsonResponse(200, "[]"),
+            jsonResponse(200, actions),
+            jsonResponse(200, actions),
+            jsonResponse(
+                200,
+                "{\"id\": \"sess/3\", \"status\": \"closed\", \"turns\": 4, \"messages\": [], \"queued_messages\": [], \"turn_in_progress\": false}"
+            ),
+            HTTPResponse(statusCode: 204, body: Data()),
+            jsonResponse(
+                200,
+                "{\"harnesses\": [], \"default_harness\": \"claude\", \"default_model\": \"m-claude\", \"default_effort\": \"high\"}"
+            ),
+            jsonResponse(200, "{\"epic_mode\": \"paused\"}"),
+            jsonResponse(200, "{\"epic_mode\": \"standard\"}"),
+            jsonResponse(200, "[\(decision)]"),
+            jsonResponse(
+                200,
+                "{\"id\": \"dec/5\", \"question\": \"Q\", \"decision\": \"Keep it\", \"rationale\": \"R\", \"status\": \"overridden\", \"override_decision\": \"Keep it\", \"created_at\": \"2026-12-29T09:00:00Z\"}"
+            ),
+            jsonResponse(201, "{\"id\": \"order-1\", \"decision_id\": \"dec/5\", \"text\": \"rule\"}"),
+            jsonResponse(201, "{\"id\": \"order-2\", \"decision_id\": \"dec/5\", \"text\": \"Custom rule\"}"),
+            jsonResponse(200, "{\"epics\": []}"),
+        ])
+        let client = try makeClient(transport: transport)
+        let epicID = "epic/1 x"
+
+        let chat = try await client.epicChat(epicId: epicID)
+        XCTAssertNil(chat.session)
+        XCTAssertTrue(chat.agentReady)
+
+        let started = try await client.sendEpicMessage(epicId: epicID, message: "hello")
+        XCTAssertEqual(started, .started)
+
+        let stream = try await client.epicTurnStream(epicId: epicID)
+        var events: [CodingTurnEvent] = []
+        for try await event in stream {
+            events.append(event)
+        }
+        XCTAssertEqual(events, [.text("hi")])
+
+        let stopped = try await client.stopEpicTurn(epicId: epicID)
+        XCTAssertTrue(stopped.isEmpty)
+
+        let fresh = try await client.newEpicChat(epicId: epicID)
+        XCTAssertNil(fresh.session)
+
+        try await client.compactEpicChat(epicId: epicID)
+
+        let sessions = try await client.epicSessions(epicId: epicID)
+        XCTAssertTrue(sessions.isEmpty)
+
+        let openActions = try await client.epicActions(epicId: epicID)
+        XCTAssertTrue(openActions.actions.isEmpty)
+        let pastActions = try await client.epicActions(epicId: epicID, sessionId: "sess-3")
+        XCTAssertTrue(pastActions.actions.isEmpty)
+
+        let session = try await client.epicSession(id: "sess/3")
+        XCTAssertEqual(session.session.id, "sess/3")
+        XCTAssertEqual(session.session.turns, 4)
+        XCTAssertTrue(session.messages.isEmpty)
+
+        try await client.removeQueuedConductorMessage(sessionId: "sess/3", messageId: "msg/4")
+
+        let options = try await client.conductorOptions(role: "autopilot")
+        XCTAssertEqual(options.defaultHarness, "claude")
+        XCTAssertEqual(options.defaultModel, "m-claude")
+        XCTAssertEqual(options.defaultEffort, "high")
+
+        let policy = try await client.epicPolicy(epicId: epicID)
+        XCTAssertEqual(policy.epicMode, .paused)
+        let updated = try await client.setEpicMode(epicId: epicID, mode: .standard)
+        XCTAssertEqual(updated.epicMode, .standard)
+
+        let decisions = try await client.epicDecisions(epicId: epicID, limit: 200, offset: 0)
+        XCTAssertEqual(decisions.map(\.id), ["dec/5"])
+
+        let overridden = try await client.overrideEpicDecision(
+            epicId: epicID,
+            decisionId: "dec/5",
+            decision: "Keep it",
+            reopen: true
+        )
+        XCTAssertTrue(overridden.isOverridden)
+
+        let promoted = try await client.promoteEpicDecision(decisionId: "dec/5")
+        XCTAssertEqual(promoted.id, "order-1")
+        let promotedWithText = try await client.promoteEpicDecision(
+            decisionId: "dec/5",
+            text: "Custom rule"
+        )
+        XCTAssertEqual(promotedWithText.id, "order-2")
+
+        let roadmap = try await client.projectRoadmap(projectID: "proj/2")
+        XCTAssertTrue(roadmap.isEmpty)
+
+        let requests = transport.requests
+        let expected: [(String, String)] = [
+            ("GET", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat"),
+            ("POST", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat"),
+            ("GET", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat/stream"),
+            ("POST", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat/stop"),
+            ("POST", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat/new"),
+            ("POST", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat/compact"),
+            ("GET", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat/sessions"),
+            ("GET", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat/actions"),
+            ("GET", "/api/v1/conductor/epics/epic%2F1%20x/autopilot-chat/actions?session_id=sess-3"),
+            ("GET", "/api/v1/conductor/sessions/sess%2F3"),
+            ("DELETE", "/api/v1/conductor/sessions/sess%2F3/queue/msg%2F4"),
+            ("GET", "/api/v1/conductor/options?role=autopilot"),
+            ("GET", "/api/tracker/v1/items/epic%2F1%20x/auto-drive-policy"),
+            ("PUT", "/api/tracker/v1/items/epic%2F1%20x/mode"),
+            ("GET", "/api/tracker/v1/items/epic%2F1%20x/decisions?limit=200&offset=0"),
+            ("POST", "/api/tracker/v1/items/epic%2F1%20x/decisions/dec%2F5/override"),
+            ("POST", "/api/v1/judgments/orders/promote"),
+            ("POST", "/api/v1/judgments/orders/promote"),
+            ("GET", "/api/tracker/v1/projects/proj%2F2/roadmap?include_closed=false"),
+        ]
+        XCTAssertEqual(requests.count, expected.count)
+        for (index, pair) in expected.enumerated() where index < requests.count {
+            let request = requests[index]
+            XCTAssertEqual(request.httpMethod, pair.0, "request \(index)")
+            XCTAssertEqual(
+                request.url?.absoluteString,
+                "https://conductor.example.test\(pair.1)",
+                "request \(index)"
+            )
+            XCTAssertEqual(
+                request.value(forHTTPHeaderField: "Authorization"),
+                "Bearer test-token-123",
+                "request \(index)"
+            )
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Actor-Kind"), "human")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Actor-Id"), "ios-operator")
+        }
+
+        func object(_ index: Int) throws -> [String: Any] {
+            let body = try XCTUnwrap(requests[index].httpBody)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        }
+        let sendBody = try object(1)
+        XCTAssertEqual(Set(sendBody.keys), ["message"])
+        XCTAssertEqual(sendBody["message"] as? String, "hello")
+
+        let modeBody = try object(13)
+        XCTAssertEqual(Set(modeBody.keys), ["mode"])
+        XCTAssertEqual(modeBody["mode"] as? String, "standard")
+
+        let overrideBody = try object(15)
+        XCTAssertEqual(Set(overrideBody.keys), ["decision", "reopen"])
+        XCTAssertEqual(overrideBody["decision"] as? String, "Keep it")
+        XCTAssertEqual(overrideBody["reopen"] as? Bool, true)
+
+        let promoteBody = try object(16)
+        XCTAssertEqual(Set(promoteBody.keys), ["decision_id"])
+        XCTAssertEqual(promoteBody["decision_id"] as? String, "dec/5")
+
+        let promoteWithTextBody = try object(17)
+        XCTAssertEqual(Set(promoteWithTextBody.keys), ["decision_id", "text"])
+        XCTAssertEqual(promoteWithTextBody["text"] as? String, "Custom rule")
+    }
+
+    func testEpicSendStopAndStreamResponses() async throws {
+        let queuedJSON = """
+        {
+          "queued_message": {"id": "q1", "text": "first"},
+          "queued_messages": [
+            {"id": "q1", "text": "first"},
+            {"id": "q2", "text": "second"}
+          ]
+        }
+        """
+        let ndjson = """
+        {"type":"text","text":"hello"}
+        {"type":"tool","id":"t1","name":"Read","path":"a.swift"}
+        {"type":"done","sessionId":"s1","result":"","isError":false}
+        """
+        let transport = StubTransport(httpResponses: [
+            HTTPResponse(statusCode: 200, body: Data()),
+            jsonResponse(202, queuedJSON),
+            jsonResponse(422, "{\"detail\": {\"code\": \"pick_refused\", \"message\": \"bad pick\"}}"),
+            jsonResponse(
+                200,
+                "{\"stopped\": true, \"queued_messages\": [{\"id\": \"q1\", \"text\": \"first\"}, {\"id\": \"q2\", \"text\": \"second\"}]}"
+            ),
+            jsonResponse(
+                409,
+                "{\"detail\": {\"code\": \"no_turn_in_progress\", \"message\": \"none\"}}"
+            ),
+            HTTPResponse(statusCode: 200, body: Data((ndjson + "\n").utf8)),
+            jsonResponse(
+                409,
+                "{\"detail\": {\"code\": \"no_turn_in_progress\", \"message\": \"none\"}}"
+            ),
+        ])
+        let client = try makeClient(transport: transport)
+
+        let started = try await client.sendEpicMessage(epicId: "e1", message: "hello")
+        XCTAssertEqual(started, .started)
+
+        let queued = try await client.sendEpicMessage(epicId: "e1", message: "again")
+        guard case .queued(let messages) = queued else {
+            return XCTFail("expected queued, got \(queued)")
+        }
+        XCTAssertEqual(messages.map(\.id), ["q1", "q2"])
+        XCTAssertEqual(messages.map(\.text), ["first", "second"])
+
+        do {
+            _ = try await client.sendEpicMessage(epicId: "e1", message: "bad")
+            XCTFail("expected server error")
+        } catch let error as ConductorAPIError {
+            XCTAssertEqual(
+                error,
+                .server(status: 422, code: "pick_refused", message: "bad pick")
+            )
+        }
+
+        let stopped = try await client.stopEpicTurn(epicId: "e1")
+        XCTAssertEqual(stopped.map(\.id), ["q1", "q2"])
+        let none = try await client.stopEpicTurn(epicId: "e1")
+        XCTAssertTrue(none.isEmpty)
+
+        let stream = try await client.epicTurnStream(epicId: "e1")
+        var events: [CodingTurnEvent] = []
+        for try await event in stream {
+            events.append(event)
+        }
+        XCTAssertEqual(events, [
+            .text("hello"),
+            .tool(id: "t1", name: "Read", path: "a.swift"),
+            .done(sessionId: "s1", isError: false, result: ""),
+        ])
+
+        do {
+            let refused = try await client.epicTurnStream(epicId: "e1")
+            for try await _ in refused {}
+            XCTFail("expected server error")
+        } catch let error as ConductorAPIError {
+            XCTAssertEqual(
+                error,
+                .server(status: 409, code: "no_turn_in_progress", message: "none")
+            )
+        }
+    }
 }

@@ -1104,4 +1104,206 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertFalse(second.inHerdr)
         XCTAssertEqual(second.codingChatId, "chat-9")
     }
+
+    func testDecodesEpicChatSnapshotActionsDecisionAndPolicy() throws {
+        let snapshotJSON = """
+        {
+          "epic_id": "e1",
+          "agent_ready": true,
+          "turn_in_progress": true,
+          "session": {
+            "id": "s1",
+            "number": 1,
+            "harness": "claude",
+            "model": "m-claude",
+            "effort": "high",
+            "status": "open",
+            "turns": 2,
+            "usage": {
+              "input_tokens": 100,
+              "output_tokens": 20,
+              "cache_read_tokens": 300,
+              "cache_write_tokens": 10,
+              "cost_usd": 0.12,
+              "context_tokens": 420,
+              "context_window": 1000
+            },
+            "opened_at": "2026-12-29T10:00:00Z",
+            "last_turn_at": "2026-12-29T10:05:00Z",
+            "closed_at": null,
+            "messages": [
+              {
+                "role": "user",
+                "text": "hello",
+                "createdAt": "2026-12-29T10:01:00Z"
+              },
+              {
+                "role": "assistant",
+                "parts": [
+                  {"type": "text", "text": "Working"},
+                  {"type": "tool", "id": "t1", "name": "Read", "path": "a.swift", "isError": false}
+                ],
+                "createdAt": "2026-12-29T10:02:00Z"
+              }
+            ],
+            "queued_messages": [
+              {"id": "q1", "text": "next", "created_at": "2026-12-29T10:03:00Z"}
+            ]
+          }
+        }
+        """
+        let snapshot = try decode(EpicChatSnapshot.self, from: snapshotJSON)
+        XCTAssertTrue(snapshot.agentReady)
+        XCTAssertTrue(snapshot.turnInProgress)
+        XCTAssertEqual(snapshot.session?.id, "s1")
+        XCTAssertEqual(snapshot.session?.usage?.inputTokens, 100)
+        XCTAssertEqual(snapshot.session?.usage?.contextTokens, 420)
+        XCTAssertEqual(snapshot.messages.count, 2)
+        XCTAssertEqual(snapshot.messages[0].text, "hello")
+        XCTAssertEqual(
+            snapshot.messages[0].createdAt,
+            ConductorJSON.parseDate("2026-12-29T10:01:00Z")
+        )
+        XCTAssertEqual(
+            snapshot.messages[1].createdAt,
+            ConductorJSON.parseDate("2026-12-29T10:02:00Z")
+        )
+        XCTAssertEqual(snapshot.messages[1].parts.count, 2)
+        XCTAssertEqual(snapshot.queuedMessages.map(\.id), ["q1"])
+
+        let emptySnapshot = try decode(
+            EpicChatSnapshot.self,
+            from: "{\"epic_id\": \"e1\", \"agent_ready\": false, \"session\": null, \"turn_in_progress\": false}"
+        )
+        XCTAssertFalse(emptySnapshot.agentReady)
+        XCTAssertNil(emptySnapshot.session)
+        XCTAssertTrue(emptySnapshot.messages.isEmpty)
+        XCTAssertTrue(emptySnapshot.queuedMessages.isEmpty)
+
+        let actionsJSON = """
+        {
+          "session": {"id": "s1", "turns": 4},
+          "turn_in_progress": false,
+          "truncated": true,
+          "actions": [
+            {"id": "a1", "kind": "answer", "at": "2026-12-29T10:00:00Z", "item_key": "HARN-1", "decision": {"id": "d1", "question": "Q", "decision": "D", "rationale": null, "status": "active", "created_at": "2026-12-29T09:00:00Z"}},
+            {"id": "a2", "kind": "wave", "at": "2026-12-29T10:01:00Z", "filed": ["A-1", "A-2"]},
+            {"id": "a3", "kind": "decision", "at": "2026-12-29T10:02:00Z", "decision": {"id": "d2", "question": "[operator] next wave", "decision": "D2", "rationale": "R", "status": "active"}},
+            {"id": "a4", "kind": "handoff", "at": "2026-12-29T10:03:00Z", "item_key": "HARN-2", "red_line": "money", "settled": true},
+            {"id": "a5", "kind": "future_kind", "at": "2026-12-29T10:04:00Z"},
+            {"kind": "answer", "at": "2026-12-29T10:05:00Z"}
+          ]
+        }
+        """
+        let list = try decode(EpicActionList.self, from: actionsJSON)
+        XCTAssertEqual(list.actions.map(\.id), ["a1", "a2", "a3", "a4"])
+        XCTAssertEqual(
+            list.actions.map(\.kind),
+            [.answer, .wave, .decision, .handoff]
+        )
+        XCTAssertTrue(list.truncated)
+        XCTAssertEqual(list.session?.id, "s1")
+        XCTAssertEqual(list.session?.turns, 4)
+
+        let decision = try decode(
+            EpicDecision.self,
+            from: "{\"id\": \"d1\", \"question\": \"Q\", \"decision\": \"D\", \"rationale\": null}"
+        )
+        XCTAssertEqual(decision.rationale, "")
+
+        let policy = try decode(
+            EpicPolicy.self,
+            from: "{\"epic_mode\": \"standard\", \"auto_drive_policy\": {}}"
+        )
+        XCTAssertEqual(policy.epicMode, .standard)
+        XCTAssertEqual(policy.uiDesignBoard, "required")
+        XCTAssertEqual(policy.releaseCloseout, "manual")
+        XCTAssertNil(policy.northStarBrief)
+        XCTAssertTrue(policy.guardrails.isEmpty)
+        XCTAssertFalse(policy.hasNorthStarBrief)
+    }
+
+    func testDecodesRoadmapEpicAutopilotBlockAndTrackerExtras() throws {
+        let roadmapEpicJSON = """
+        {
+          "id": "e1",
+          "key": "HARN-1",
+          "title": "Epic one",
+          "status": "running",
+          "epic_mode": "autopilot",
+          "has_north_star_brief": true,
+          "decision_count": 5,
+          "features": [
+            {"id": "f1", "status": "running"},
+            {"id": "f2", "status": "in_progress"},
+            {"id": "f3", "status": "waiting_external"},
+            {"id": "f4", "status": "blocked"},
+            {"id": "f5", "status": "running", "outcome": "done"},
+            {"id": "f6", "status": "running", "outcome": "failed"},
+            {"id": "f7", "status": "running", "outcome": "cancelled"}
+          ]
+        }
+        """
+        let epic = try decode(RoadmapEpic.self, from: roadmapEpicJSON)
+        XCTAssertEqual(epic.epicMode, .autopilot)
+        XCTAssertTrue(epic.hasNorthStarBrief)
+        XCTAssertEqual(epic.decisionCount, 5)
+        XCTAssertEqual(epic.running, 3)
+        XCTAssertEqual(epic.done, 1)
+        XCTAssertEqual(epic.counted, 6)
+        XCTAssertEqual(epic.overview.running, 3)
+
+        let stateWithBlock = """
+        {
+          "paused": false,
+          "autopilot": {
+            "gate_mode": "act",
+            "epics": [
+              {"id": "e1", "key": "HARN-1", "project_key": "HARN", "title": "One", "running": 2, "decisions": 5},
+              {"id": "e2", "key": "HARN-2", "project_key": "HARN", "title": "Two", "running": 0, "decisions": 1}
+            ]
+          }
+        }
+        """
+        let withBlock = try decode(DaemonStateSummary.self, from: stateWithBlock)
+        XCTAssertEqual(withBlock.autopilot?.gateMode, "act")
+        XCTAssertEqual(withBlock.autopilot?.epics.count, 2)
+        XCTAssertEqual(withBlock.autopilot?.epics.first?.projectKey, "HARN")
+        XCTAssertEqual(withBlock.autopilot?.epics.first?.running, 2)
+        XCTAssertEqual(withBlock.autopilot?.stripTitle, "Autopilot: HARN-1, HARN-2")
+        XCTAssertEqual(withBlock.autopilot?.stripMeta, "2 running · 5 decisions · Gate: Act")
+
+        let withNull = try decode(
+            DaemonStateSummary.self,
+            from: "{\"paused\": false, \"autopilot\": null}"
+        )
+        XCTAssertNil(withNull.autopilot)
+        let withoutKey = try decode(DaemonStateSummary.self, from: "{\"paused\": false}")
+        XCTAssertNil(withoutKey.autopilot)
+
+        let trackerJSON = """
+        [
+          {"id": "p1", "level": "project", "key": "HARN", "title": "Project", "tracker": "native"},
+          {"id": "p2", "level": "project", "key": "PL", "title": "Plane"},
+          {"id": "e1", "level": "epic", "key": "HARN-1", "title": "Epic", "epic_mode": "autopilot"},
+          {"id": "e2", "level": "epic", "key": "HARN-2", "title": "Epic two"}
+        ]
+        """
+        let items = try decode([TrackerItem].self, from: trackerJSON)
+        XCTAssertEqual(items[0].tracker, "native")
+        XCTAssertNil(items[0].epicMode)
+        XCTAssertNil(items[1].tracker)
+        XCTAssertEqual(items[2].epicMode, .autopilot)
+        XCTAssertNil(items[2].tracker)
+        XCTAssertNil(items[3].tracker)
+        XCTAssertNil(items[3].epicMode)
+
+        let options = try decode(
+            CodingChatOptions.self,
+            from: "{\"harnesses\": [], \"default_harness\": \"claude\", \"default_model\": \"m\", \"default_effort\": \"high\"}"
+        )
+        XCTAssertEqual(options.defaultHarness, "claude")
+        XCTAssertEqual(options.defaultModel, "m")
+        XCTAssertEqual(options.defaultEffort, "high")
+    }
 }

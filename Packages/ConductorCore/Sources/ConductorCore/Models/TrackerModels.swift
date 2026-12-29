@@ -110,6 +110,8 @@ public struct TrackerItem: Codable, Sendable, Equatable, Identifiable {
     public let rank: Double?
     public let status: TrackerItemStatus
     public let updatedAt: Date?
+    public let tracker: String?
+    public let epicMode: EpicMode?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -119,6 +121,8 @@ public struct TrackerItem: Codable, Sendable, Equatable, Identifiable {
         case rank
         case status
         case updatedAt = "updated_at"
+        case tracker
+        case epicMode = "epic_mode"
     }
 
     public init(
@@ -128,7 +132,9 @@ public struct TrackerItem: Codable, Sendable, Equatable, Identifiable {
         title: String? = nil,
         rank: Double? = nil,
         status: TrackerItemStatus = .unknown("unknown"),
-        updatedAt: Date? = nil
+        updatedAt: Date? = nil,
+        tracker: String? = nil,
+        epicMode: EpicMode? = nil
     ) {
         self.id = id
         self.level = level
@@ -137,6 +143,8 @@ public struct TrackerItem: Codable, Sendable, Equatable, Identifiable {
         self.rank = rank
         self.status = status
         self.updatedAt = updatedAt
+        self.tracker = tracker
+        self.epicMode = epicMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -148,6 +156,9 @@ public struct TrackerItem: Codable, Sendable, Equatable, Identifiable {
         rank = try container.decodeIfPresent(Double.self, forKey: .rank)
         status = try container.decodeIfPresent(TrackerItemStatus.self, forKey: .status) ?? .unknown("unknown")
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt)
+        tracker = trimmedNonEmpty(container.lenientOptionalString(forKey: .tracker))
+        epicMode = trimmedNonEmpty(container.lenientOptionalString(forKey: .epicMode))
+            .flatMap(EpicMode.init(rawValue:))
     }
 }
 
