@@ -48,6 +48,9 @@ struct EpicSessionsSheet: View {
                             Task { @MainActor in
                                 if model.chat.isPast {
                                     await model.openActive()
+                                    guard model.chat.error == nil else {
+                                        return
+                                    }
                                 }
                                 guard !model.chat.turnInProgress else {
                                     return

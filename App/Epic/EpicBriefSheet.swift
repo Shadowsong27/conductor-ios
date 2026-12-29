@@ -24,8 +24,16 @@ struct EpicBriefSheet: View {
     @State private var promoteFormId: String?
     @State private var reasonText = ""
     @State private var ruleText = ""
+    @State private var didScrollToInitialDecision = false
 
     private let initialDecisionId: String?
+
+    private var hasInitialDecisionRow: Bool {
+        guard tab == .decisions, let id = initialDecisionId else {
+            return false
+        }
+        return model.brief.decisions.contains { $0.id == id }
+    }
 
     init(
         model: EpicChatModel,
@@ -67,12 +75,16 @@ struct EpicBriefSheet: View {
                     .padding(.bottom, 20)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .task(id: initialDecisionId) {
-                    guard let id = initialDecisionId else {
+                .task(id: hasInitialDecisionRow) {
+                    guard hasInitialDecisionRow,
+                          let id = initialDecisionId,
+                          !didScrollToInitialDecision
+                    else {
                         return
                     }
                     await Task.yield()
                     proxy.scrollTo(id, anchor: .center)
+                    didScrollToInitialDecision = true
                 }
             }
         }

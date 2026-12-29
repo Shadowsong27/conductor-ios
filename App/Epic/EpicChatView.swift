@@ -750,7 +750,14 @@ struct EpicChatView: View {
             },
             onSelectEffort: { effort in
                 if let harness = fallbackHarness {
+                    let shownModel = model.chat.pick.model
                     model.selectHarness(harness)
+                    if let shownModel,
+                       let option = model.chat.options?.option(for: harness),
+                       option.models.contains(where: { $0.model == shownModel })
+                    {
+                        model.selectModel(shownModel)
+                    }
                 }
                 model.selectEffort(effort)
             },
