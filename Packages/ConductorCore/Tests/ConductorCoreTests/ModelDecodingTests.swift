@@ -106,11 +106,71 @@ final class ModelDecodingTests: XCTestCase {
         let roundTrippedFull = try ConductorJSON.decoder().decode(TerminalRecord.self, from: fullData)
         XCTAssertEqual(roundTrippedFull, full)
 
+        let herdrRow = """
+        {
+          "name": "default",
+          "created_at": "2026-01-02T03:04:05Z",
+          "windows": 2,
+          "attached_clients": 0,
+          "agent_state": null,
+          "pane_command": null,
+          "last_activity_at": "2026-01-02T03:06:07Z",
+          "attention_reason": null,
+          "source": "herdr",
+          "agent_count": 3,
+          "workspaces": [
+            {
+              "workspace_id": "w-1",
+              "number": 1,
+              "label": "agentic-conductor",
+              "focused": true,
+              "tab_count": 5,
+              "pane_count": 6,
+              "agent_count": 2,
+              "agent_status": "done",
+              "agents": [
+                {"pane_id": "p-1", "name": "lead", "agent": "agy", "agent_status": "done"},
+                {"pane_id": "p-2", "name": "review", "agent": "codex", "agent_status": "idle"}
+              ]
+            },
+            {
+              "workspace_id": "w-2",
+              "number": 2,
+              "label": "hexline",
+              "focused": false,
+              "tab_count": 4,
+              "pane_count": 4,
+              "agent_count": 1,
+              "agent_status": "working",
+              "agents": [
+                {"pane_id": "p-3", "name": "tests", "agent": "claude", "agent_status": "working"}
+              ]
+            }
+          ]
+        }
+        """
+        let unknownSourceRow = """
+        {
+          "name": "zellij-one",
+          "created_at": "2026-01-02T03:04:05Z",
+          "windows": 1,
+          "attached_clients": 0,
+          "agent_state": null,
+          "pane_command": null,
+          "last_activity_at": null,
+          "attention_reason": null,
+          "source": "zellij",
+          "workspaces": [
+            {"workspace_id": "bad", "number": 1, "label": "ok", "focused": false, "tab_count": 1, "pane_count": 1, "agent_status": "idle", "agents": []},
+            {"number": 2, "label": "missing id", "tab_count": 1}
+          ]
+        }
+        """
         let externalList = try decode(
             [ExternalTerminal].self,
-            from: "[\(Fixtures.externalTerminalJSON)]"
+            from: "[\(Fixtures.externalTerminalJSON), \(herdrRow), \(unknownSourceRow)]"
         )
-        XCTAssertEqual(externalList.count, 1)
+        XCTAssertEqual(externalList.count, 3)
         let external = externalList[0]
         XCTAssertEqual(external.name, "fixture-external")
         XCTAssertEqual(external.createdAt, ConductorJSON.parseDate("2026-01-02T03:04:05Z"))
@@ -123,6 +183,30 @@ final class ModelDecodingTests: XCTestCase {
             ConductorJSON.parseDate("2026-01-02T03:06:07.5Z")
         )
         XCTAssertEqual(external.attentionReason, .question)
+        XCTAssertEqual(external.source, .tmux)
+        XCTAssertTrue(external.workspaces.isEmpty)
+        XCTAssertNil(external.agentCount)
+
+        let herdr = externalList[1]
+        XCTAssertEqual(herdr.source, .herdr)
+        XCTAssertEqual(herdr.agentCount, 3)
+        XCTAssertEqual(herdr.workspaces.count, 2)
+        let firstWorkspace = herdr.workspaces[0]
+        XCTAssertEqual(firstWorkspace.workspaceId, "w-1")
+        XCTAssertEqual(firstWorkspace.label, "agentic-conductor")
+        XCTAssertEqual(firstWorkspace.tabCount, 5)
+        XCTAssertEqual(firstWorkspace.agentCount, 2)
+        XCTAssertEqual(firstWorkspace.agentStatus, .done)
+        XCTAssertTrue(firstWorkspace.focused)
+        XCTAssertEqual(firstWorkspace.agents.map(\.paneId), ["p-1", "p-2"])
+        XCTAssertEqual(firstWorkspace.agents.first?.agent, "agy")
+        XCTAssertEqual(firstWorkspace.agents.first?.agentStatus, .done)
+        XCTAssertEqual(herdr.workspaces[1].agentStatus, .working)
+
+        let unknown = externalList[2]
+        XCTAssertEqual(unknown.source, .unknown("zellij"))
+        XCTAssertEqual(unknown.workspaces.count, 1)
+        XCTAssertEqual(unknown.workspaces.first?.workspaceId, "bad")
     }
 
     func testDecodesTolerantTimestampsAndRejectsNonDates() throws {
@@ -659,7 +743,8 @@ final class ModelDecodingTests: XCTestCase {
             "/api/v1/coding-chats/11111111-1111-1111-1111-111111111111/chat-turns/chats/11111111-1111-1111-1111-111111111111/turns/turn-1/stream"
         )
 
-        XCTAssertEqual(view.messages.count, 2)
+        XCTAssertEqual(view.messages.count, 3)
+        XCTAssertEqual(view.messages.map(\.imported), [true, true, false])
         let user = view.messages[0]
         XCTAssertTrue(user.isUser)
         XCTAssertEqual(user.text, "hello from operator")
@@ -786,5 +871,60 @@ final class ModelDecodingTests: XCTestCase {
         )
         let withKey = try decode(MobileSummary.self, from: withKeyJSON)
         XCTAssertTrue(withKey.capabilities.codingChats)
+    }
+
+    func testDecodesExternalCodingSessionsAndDropsMalformedUpdatedAt() throws {
+        struct ExternalSessionsBody: Decodable {
+            let sessions: LossyArray<ExternalCodingSession>
+        }
+        let json = """
+        {
+          "sessions": [
+            {
+              "session_id": "11111111-1111-1111-1111-111111111111",
+              "harness": "codex",
+              "title": "Refresh shared HUD chrome",
+              "cwd": "/srv/x",
+              "updated_at": "2026-12-26T03:00:00Z",
+              "in_herdr": true,
+              "coding_chat_id": null
+            },
+            {
+              "session_id": "22222222-2222-2222-2222-222222222222",
+              "harness": "claude",
+              "title": "hl-stacks-rc",
+              "cwd": null,
+              "updated_at": "2026-12-26T02:00:00Z",
+              "in_herdr": false,
+              "coding_chat_id": "chat-9"
+            },
+            {
+              "session_id": "33333333-3333-3333-3333-333333333333",
+              "harness": "agy",
+              "title": "Malformed timestamp",
+              "cwd": "/srv/y",
+              "updated_at": "not-a-date",
+              "in_herdr": false,
+              "coding_chat_id": null
+            }
+          ]
+        }
+        """
+        let body = try decode(ExternalSessionsBody.self, from: json)
+        XCTAssertEqual(body.sessions.values.count, 2)
+        let first = body.sessions.values[0]
+        XCTAssertEqual(first.sessionId, "11111111-1111-1111-1111-111111111111")
+        XCTAssertEqual(first.harness, .codex)
+        XCTAssertEqual(first.title, "Refresh shared HUD chrome")
+        XCTAssertEqual(first.cwd, "/srv/x")
+        XCTAssertEqual(first.updatedAt, ConductorJSON.parseDate("2026-12-26T03:00:00Z"))
+        XCTAssertTrue(first.inHerdr)
+        XCTAssertNil(first.codingChatId)
+
+        let second = body.sessions.values[1]
+        XCTAssertEqual(second.harness, .claude)
+        XCTAssertNil(second.cwd)
+        XCTAssertFalse(second.inHerdr)
+        XCTAssertEqual(second.codingChatId, "chat-9")
     }
 }

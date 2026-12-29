@@ -216,6 +216,14 @@ public struct ConductorAPIClient: Sendable {
         return response.chats
     }
 
+    public func externalCodingSessions(limit: Int = 200) async throws -> [ExternalCodingSession] {
+        let response: ExternalCodingSessionListResponse = try await get(
+            "/api/v1/coding-chats/external",
+            query: [URLQueryItem(name: "limit", value: String(limit))]
+        )
+        return response.sessions
+    }
+
     public func codingChatOptions(chatId: String) async throws -> CodingChatOptions? {
         do {
             return try await codingChat(id: chatId).options
@@ -367,13 +375,17 @@ public struct ConductorAPIClient: Sendable {
         observe: Bool
     ) throws -> URLRequest {
         let path: String
+        var externalSource: ExternalTerminalSource?
+        var workspaceId: String?
         switch target {
         case .conductor(let id):
             let segment = try Self.percentEncodedSegment(id)
             path = "/api/v1/terminals/\(segment)/ws"
-        case .external(let name):
+        case .external(let name, let source, let workspace):
             let segment = try Self.percentEncodedSegment(name)
             path = "/api/v1/terminals/external/\(segment)/ws"
+            externalSource = source
+            workspaceId = workspace
         }
         var request = try makeRequest(method: "GET", path: path)
         guard let currentURL = request.url,
@@ -382,7 +394,19 @@ public struct ConductorAPIClient: Sendable {
             throw ConductorAPIError.transport(.badURL)
         }
         components.scheme = "wss"
-        components.percentEncodedQuery = "cols=\(cols)&rows=\(rows)&observe=\(observe ? 1 : 0)"
+        var query = "cols=\(cols)&rows=\(rows)&observe=\(observe ? 1 : 0)"
+        if externalSource == .herdr {
+            query += "&source=herdr"
+            if let workspaceId, !workspaceId.isEmpty {
+                guard let encoded = workspaceId.addingPercentEncoding(
+                    withAllowedCharacters: Self.queryValueAllowed
+                ) else {
+                    throw ConductorAPIError.transport(.badURL)
+                }
+                query += "&workspace_id=\(encoded)"
+            }
+        }
+        components.percentEncodedQuery = query
         guard let streamURL = components.url else {
             throw ConductorAPIError.transport(.badURL)
         }
@@ -470,6 +494,9 @@ public struct ConductorAPIClient: Sendable {
     }
 
     private static let pathSegmentAllowed = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
+    private static let queryValueAllowed = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
 
@@ -703,6 +730,23 @@ private struct CodingChatListResponse: Decodable, Sendable {
             forKey: .chats
         ) ?? []
         chats = wrappers.compactMap(\.value)
+    }
+}
+
+private struct ExternalCodingSessionListResponse: Decodable, Sendable {
+    let sessions: [ExternalCodingSession]
+
+    enum CodingKeys: String, CodingKey {
+        case sessions
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessions = lenientDecode(
+            LossyArray<ExternalCodingSession>.self,
+            from: container,
+            forKey: .sessions
+        )?.values ?? []
     }
 }
 

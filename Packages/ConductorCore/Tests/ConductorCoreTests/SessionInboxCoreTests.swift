@@ -101,7 +101,7 @@ final class SessionInboxCoreTests: XCTestCase {
         try await loadBoth(core: core, transport: transport, startCount: 0)
         XCTAssertEqual(
             core.state.sessions.map(\.id),
-            ["external:fixture-external", "conductor:a1b2c3d4"]
+            ["external:tmux:fixture-external", "conductor:a1b2c3d4"]
         )
         XCTAssertNil(core.state.error)
         XCTAssertFalse(core.state.isLoading)
@@ -116,7 +116,7 @@ final class SessionInboxCoreTests: XCTestCase {
 
         XCTAssertEqual(
             core.state.sessions.map(\.id),
-            ["external:fixture-external", "conductor:a1b2c3d4"]
+            ["external:tmux:fixture-external", "conductor:a1b2c3d4"]
         )
         XCTAssertEqual(
             core.state.error,
@@ -579,7 +579,7 @@ final class SessionInboxCoreTests: XCTestCase {
         XCTAssertEqual(core.state.error, failureMessage)
         XCTAssertEqual(
             core.state.sessions.map(\.id),
-            ["external:fixture-external", "conductor:a1b2c3d4"]
+            ["external:tmux:fixture-external", "conductor:a1b2c3d4"]
         )
         XCTAssertFalse(core.state.isLoading)
 
@@ -594,7 +594,7 @@ final class SessionInboxCoreTests: XCTestCase {
         XCTAssertEqual(core.state.error, failureMessage)
         XCTAssertEqual(
             core.state.sessions.map(\.id),
-            ["external:fixture-external", "conductor:a1b2c3d4"]
+            ["external:tmux:fixture-external", "conductor:a1b2c3d4"]
         )
         XCTAssertTrue(core.state.hasLoaded)
         XCTAssertFalse(core.state.isLoading)

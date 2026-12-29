@@ -147,6 +147,186 @@ public struct TerminalRecord: Sendable, Equatable, Codable {
     }
 }
 
+public enum ExternalTerminalSource: Sendable, Equatable, Hashable, Codable {
+    case tmux
+    case herdr
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "tmux":
+            self = .tmux
+        case "herdr":
+            self = .herdr
+        default:
+            self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .tmux: return "tmux"
+        case .herdr: return "herdr"
+        case .unknown(let raw): return raw
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self.init(rawValue: raw)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+public enum HerdrAgentStatus: Sendable, Equatable, Hashable, Codable {
+    case idle
+    case working
+    case blocked
+    case done
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "idle":
+            self = .idle
+        case "working":
+            self = .working
+        case "blocked":
+            self = .blocked
+        case "done":
+            self = .done
+        default:
+            self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .idle: return "idle"
+        case .working: return "working"
+        case .blocked: return "blocked"
+        case .done: return "done"
+        case .unknown(let raw): return raw
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self.init(rawValue: raw)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+public struct HerdrAgent: Sendable, Equatable, Codable {
+    public let paneId: String
+    public let name: String?
+    public let agent: String?
+    public let agentStatus: HerdrAgentStatus
+
+    enum CodingKeys: String, CodingKey {
+        case paneId = "pane_id"
+        case name
+        case agent
+        case agentStatus = "agent_status"
+    }
+
+    public init(
+        paneId: String,
+        name: String? = nil,
+        agent: String? = nil,
+        agentStatus: HerdrAgentStatus = .unknown("unknown")
+    ) {
+        self.paneId = paneId
+        self.name = name
+        self.agent = agent
+        self.agentStatus = agentStatus
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        paneId = try container.decode(String.self, forKey: .paneId)
+        name = container.lenientOptionalString(forKey: .name)
+        agent = container.lenientOptionalString(forKey: .agent)
+        let rawStatus = container.lenientOptionalString(forKey: .agentStatus) ?? "unknown"
+        agentStatus = HerdrAgentStatus(rawValue: rawStatus)
+    }
+}
+
+public struct HerdrWorkspace: Sendable, Equatable, Codable {
+    public let workspaceId: String
+    public let number: Int
+    public let label: String
+    public let focused: Bool
+    public let tabCount: Int
+    public let paneCount: Int
+    public let agentCount: Int?
+    public let agentStatus: HerdrAgentStatus
+    public let agents: [HerdrAgent]
+
+    enum CodingKeys: String, CodingKey {
+        case workspaceId = "workspace_id"
+        case number
+        case label
+        case focused
+        case tabCount = "tab_count"
+        case paneCount = "pane_count"
+        case agentCount = "agent_count"
+        case agentStatus = "agent_status"
+        case agents
+    }
+
+    public init(
+        workspaceId: String,
+        number: Int = 0,
+        label: String = "",
+        focused: Bool = false,
+        tabCount: Int = 0,
+        paneCount: Int = 0,
+        agentCount: Int? = nil,
+        agentStatus: HerdrAgentStatus = .unknown("unknown"),
+        agents: [HerdrAgent] = []
+    ) {
+        self.workspaceId = workspaceId
+        self.number = number
+        self.label = label
+        self.focused = focused
+        self.tabCount = tabCount
+        self.paneCount = paneCount
+        self.agentCount = agentCount
+        self.agentStatus = agentStatus
+        self.agents = agents
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        workspaceId = try container.decode(String.self, forKey: .workspaceId)
+        number = container.lenientInt(forKey: .number)
+        label = container.lenientString(forKey: .label)
+        focused = container.lenientBool(forKey: .focused)
+        tabCount = container.lenientInt(forKey: .tabCount)
+        paneCount = container.lenientInt(forKey: .paneCount)
+        agentCount = lenientDecode(Int.self, from: container, forKey: .agentCount)
+        let rawStatus = container.lenientOptionalString(forKey: .agentStatus) ?? "unknown"
+        agentStatus = HerdrAgentStatus(rawValue: rawStatus)
+        let wrappers = lenientDecode(
+            [FailableDecodable<HerdrAgent>].self,
+            from: container,
+            forKey: .agents
+        ) ?? []
+        agents = wrappers.compactMap(\.value)
+    }
+}
+
 public struct ExternalTerminal: Sendable, Equatable, Codable {
     public let name: String
     public let createdAt: Date
@@ -156,6 +336,9 @@ public struct ExternalTerminal: Sendable, Equatable, Codable {
     public let paneCommand: String?
     public let lastActivityAt: Date?
     public let attentionReason: AttentionReason?
+    public let source: ExternalTerminalSource
+    public let workspaces: [HerdrWorkspace]
+    public let agentCount: Int?
 
     enum CodingKeys: String, CodingKey {
         case name
@@ -166,6 +349,9 @@ public struct ExternalTerminal: Sendable, Equatable, Codable {
         case paneCommand = "pane_command"
         case lastActivityAt = "last_activity_at"
         case attentionReason = "attention_reason"
+        case source
+        case workspaces
+        case agentCount = "agent_count"
     }
 
     public init(
@@ -176,7 +362,10 @@ public struct ExternalTerminal: Sendable, Equatable, Codable {
         agentState: AgentState,
         paneCommand: String?,
         lastActivityAt: Date?,
-        attentionReason: AttentionReason?
+        attentionReason: AttentionReason?,
+        source: ExternalTerminalSource = .tmux,
+        workspaces: [HerdrWorkspace] = [],
+        agentCount: Int? = nil
     ) {
         self.name = name
         self.createdAt = createdAt
@@ -186,6 +375,9 @@ public struct ExternalTerminal: Sendable, Equatable, Codable {
         self.paneCommand = paneCommand
         self.lastActivityAt = lastActivityAt
         self.attentionReason = attentionReason
+        self.source = source
+        self.workspaces = workspaces
+        self.agentCount = agentCount
     }
 
     public init(from decoder: Decoder) throws {
@@ -198,6 +390,17 @@ public struct ExternalTerminal: Sendable, Equatable, Codable {
         paneCommand = try container.decodeIfPresent(String.self, forKey: .paneCommand)
         lastActivityAt = try container.decodeIfPresent(Date.self, forKey: .lastActivityAt)
         attentionReason = try container.decodeIfPresent(AttentionReason.self, forKey: .attentionReason)
+        if let rawSource = container.lenientOptionalString(forKey: .source) {
+            source = ExternalTerminalSource(rawValue: rawSource)
+        } else {
+            source = .tmux
+        }
+        workspaces = lenientDecode(
+            LossyArray<HerdrWorkspace>.self,
+            from: container,
+            forKey: .workspaces
+        )?.values ?? []
+        agentCount = lenientDecode(Int.self, from: container, forKey: .agentCount)
     }
 }
 

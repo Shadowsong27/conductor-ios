@@ -37,7 +37,8 @@ final class SessionInboxSorterTests: XCTestCase {
         name: String,
         agentState: AgentState,
         createdAt: String = "2026-01-01T00:00:00Z",
-        lastActivity: String? = nil
+        lastActivity: String? = nil,
+        source: ExternalTerminalSource = .tmux
     ) -> ExternalTerminal {
         ExternalTerminal(
             name: name,
@@ -47,7 +48,8 @@ final class SessionInboxSorterTests: XCTestCase {
             agentState: agentState,
             paneCommand: nil,
             lastActivityAt: lastActivity.map(date),
-            attentionReason: nil
+            attentionReason: nil,
+            source: source
         )
     }
 
@@ -67,8 +69,8 @@ final class SessionInboxSorterTests: XCTestCase {
         XCTAssertEqual(
             sessions.map(\.id),
             [
-                "external:needs-you-external",
-                "external:working-external",
+                "external:tmux:needs-you-external",
+                "external:tmux:working-external",
                 "conductor:44444444",
                 "conductor:33333333",
                 "conductor:11111111",
@@ -114,7 +116,7 @@ final class SessionInboxSorterTests: XCTestCase {
                 "conductor:cccccccc",
                 "conductor:aaaaaaaa",
                 "conductor:bbbbbbbb",
-                "external:dddddddd",
+                "external:tmux:dddddddd",
             ]
         )
 
@@ -149,5 +151,20 @@ final class SessionInboxSorterTests: XCTestCase {
             ]
         )
         XCTAssertEqual(reversed.map(\.id), sessions.map(\.id))
+    }
+
+    func testHerdrAndTmuxSessionsWithTheSameNameHaveDistinctIDsAndTargets() {
+        let herdr = InboxSession(
+            external: external(name: "main", agentState: .working, source: .herdr)
+        )
+        let tmux = InboxSession(
+            external: external(name: "main", agentState: .working, source: .tmux)
+        )
+
+        XCTAssertEqual(herdr.id, "external:herdr:main")
+        XCTAssertEqual(tmux.id, "external:tmux:main")
+        XCTAssertNotEqual(herdr.id, tmux.id)
+        XCTAssertEqual(herdr.target, .external(name: "main", source: .herdr))
+        XCTAssertEqual(tmux.target, .external(name: "main", source: .tmux))
     }
 }

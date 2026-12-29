@@ -2,7 +2,11 @@ import Foundation
 
 public enum TerminalTarget: Sendable, Equatable, Hashable {
     case conductor(id: String)
-    case external(name: String)
+    case external(
+        name: String,
+        source: ExternalTerminalSource = .tmux,
+        workspaceId: String? = nil
+    )
 }
 
 public enum TerminalMode: Sendable, Equatable, Hashable {

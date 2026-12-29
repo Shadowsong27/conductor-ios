@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 public final class CodingChatsCore {
     public static let seenKey = "codingChat.seen"
+    public static let resumedKey = "codingChat.resumed"
 
     public struct State: Equatable, Sendable {
         public var chats: [CodingChatSummary]
@@ -13,6 +14,7 @@ public final class CodingChatsCore {
         public var isCreating: Bool
         public var error: String?
         public var unseenIDs: Set<String>
+        public var resumedIDs: Set<String>
         public var repos: [RepoRef]
         public var reposError: String?
 
@@ -27,6 +29,7 @@ public final class CodingChatsCore {
             isCreating: Bool = false,
             error: String? = nil,
             unseenIDs: Set<String> = [],
+            resumedIDs: Set<String> = [],
             repos: [RepoRef] = [],
             reposError: String? = nil
         ) {
@@ -38,6 +41,7 @@ public final class CodingChatsCore {
             self.isCreating = isCreating
             self.error = error
             self.unseenIDs = unseenIDs
+            self.resumedIDs = resumedIDs
             self.repos = repos
             self.reposError = reposError
         }
@@ -58,6 +62,7 @@ public final class CodingChatsCore {
     private var loadGeneration = 0
     private var optionsGeneration = 0
     private var seenMarks: [String: String]
+    private var resumedIDs: Set<String>
     private var hasRequestedOptions = false
     private var isDetached = false
 
@@ -72,7 +77,9 @@ public final class CodingChatsCore {
         } else {
             self.seenMarks = [:]
         }
-        self.state = State()
+        let storedResumed = preferences.object(forKey: Self.resumedKey) as? [String] ?? []
+        self.resumedIDs = Set(storedResumed)
+        self.state = State(resumedIDs: Set(storedResumed))
     }
 
     public func detach() {
@@ -174,6 +181,9 @@ public final class CodingChatsCore {
         defer { state.isCreating = false }
         do {
             let created = try await client.createCodingChat(request)
+            if let resumeSessionId = request.resumeSessionId, !resumeSessionId.isEmpty {
+                recordResumed(id: created.id)
+            }
             await load()
             return created
         } catch is CancellationError {
@@ -237,8 +247,23 @@ public final class CodingChatsCore {
         if changed {
             preferences.set(marks, forKey: Self.seenKey)
         }
+        let prunedResumed = resumedIDs.filter { listedIDs.contains($0) }
+        if prunedResumed != resumedIDs {
+            resumedIDs = prunedResumed
+            preferences.set(Array(resumedIDs).sorted(), forKey: Self.resumedKey)
+        }
         state.chats = chats
         state.unseenIDs = Self.unseenIDs(chats: chats, marks: marks)
+        state.resumedIDs = resumedIDs
+    }
+
+    private func recordResumed(id: String) {
+        guard !resumedIDs.contains(id) else {
+            return
+        }
+        resumedIDs.insert(id)
+        preferences.set(Array(resumedIDs).sorted(), forKey: Self.resumedKey)
+        state.resumedIDs = resumedIDs
     }
 
     private static func markString(for chat: CodingChatSummary) -> String {
