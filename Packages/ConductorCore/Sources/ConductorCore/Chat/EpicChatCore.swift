@@ -207,12 +207,19 @@ public final class EpicChatCore {
     // MARK: - Chat read and follow
 
     public func load() async {
+        guard state.pastSession == nil else {
+            return
+        }
         readGeneration &+= 1
         let generation = readGeneration
         state.isLoading = true
         do {
             let snapshot = try await client.epicChat(epicId: epicId)
-            guard generation == readGeneration, state.pastSession == nil else {
+            guard generation == readGeneration else {
+                return
+            }
+            guard state.pastSession == nil else {
+                state.isLoading = false
                 return
             }
             applyLoadedSnapshot(snapshot)
@@ -427,7 +434,6 @@ public final class EpicChatCore {
             return
         }
         state.error = nil
-        readGeneration &+= 1
         actionReadGeneration &+= 1
         let generation = actionReadGeneration
         do {
