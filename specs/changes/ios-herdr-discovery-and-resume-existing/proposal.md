@@ -30,7 +30,7 @@ conversation that was started at a desk. The operator approved a board for both 
 - **Code switcher counts.** The `Chats | Terminals` switcher shows a count on each segment, as the
   board does.
 - **Evidence.** New ConductorCore model, parsing and logic tests. Two new Simulator screenshots per
-  theme (`code-sheet-existing` and `coding-thread-resumed`), for 21 in total. The updated
+  theme (`code-sheet-existing` and `coding-thread-resumed`), for 23 in total. The updated
   `code-terminals` screenshot shows the discovered list. The approved board is copied byte for byte
   into `docs/design/`.
 
