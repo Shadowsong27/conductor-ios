@@ -389,7 +389,8 @@ final class EpicChatCoreTests: XCTestCase {
         let sendTask = Task { @MainActor in await core.send() }
         await sendTask.value
 
-        XCTAssertTrue(await transport.waitForStream())
+        let streamStarted = await transport.waitForStream()
+        XCTAssertTrue(streamStarted)
         XCTAssertTrue(core.state.turnInProgress)
         XCTAssertNotNil(core.state.liveTurn)
         transport.yieldLine("{\"type\":\"text\",\"text\":\"Working\"}")
@@ -502,7 +503,8 @@ final class EpicChatCoreTests: XCTestCase {
         XCTAssertEqual(secondObject["model"] as? String, "m-claude-high")
         XCTAssertEqual(secondObject["effort"] as? String, "high")
 
-        XCTAssertTrue(await transport.waitForStream())
+        let streamStarted = await transport.waitForStream()
+        XCTAssertTrue(streamStarted)
         transport.finishStream()
         await waitUntil { !core.state.turnInProgress }
         core.deactivate()
@@ -694,7 +696,8 @@ final class EpicChatCoreTests: XCTestCase {
         XCTAssertEqual(core.state.sessions.map(\.id), ["s2"])
 
         await core.pollActions()
-        XCTAssertTrue(await transport.waitForStream())
+        let streamStarted = await transport.waitForStream()
+        XCTAssertTrue(streamStarted)
         XCTAssertTrue(core.state.turnInProgress)
         transport.yieldLine("{\"type\":\"text\",\"text\":\"Replying\"}")
         await waitUntil { core.state.liveTurn?.message.text == "Replying" }
@@ -869,7 +872,8 @@ final class EpicChatCoreTests: XCTestCase {
         XCTAssertTrue(core.state.canCompact)
         await core.compact()
 
-        XCTAssertTrue(await transport.waitForStream())
+        let streamStarted = await transport.waitForStream()
+        XCTAssertTrue(streamStarted)
         XCTAssertTrue(core.state.turnInProgress)
         transport.yieldLine("{\"type\":\"text\",\"text\":\"Compacting\"}")
         await waitUntil { core.state.liveTurn?.message.text == "Compacting" }
