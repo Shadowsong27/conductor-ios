@@ -1,0 +1,1019 @@
+import XCTest
+import ConductorCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+private enum EpicTestFixtures {
+    static let epicID = "epic-1"
+
+    static func success(_ json: String, status: Int = 200) -> Result<HTTPResponse, any Error> {
+        .success(jsonResponse(status, json))
+    }
+
+    static func serverError(_ status: Int, code: String, message: String) -> HTTPResponse {
+        jsonResponse(status, "{\"detail\": {\"code\": \"\(code)\", \"message\": \"\(message)\"}}")
+    }
+
+    static func failure(_ status: Int, code: String, message: String) -> Result<HTTPResponse, any Error> {
+        .success(serverError(status, code: code, message: message))
+    }
+
+    static func user(_ text: String) -> String {
+        "{\"role\": \"user\", \"text\": \"\(text)\"}"
+    }
+
+    static func assistant(_ text: String) -> String {
+        "{\"role\": \"assistant\", \"parts\": [{\"type\": \"text\", \"text\": \"\(text)\"}]}"
+    }
+
+    static func queuedMessage(_ id: String, _ text: String) -> String {
+        "{\"id\": \"\(id)\", \"text\": \"\(text)\"}"
+    }
+
+    static func snapshot(
+        agentReady: Bool = true,
+        sessionId: String? = nil,
+        status: String = "open",
+        turns: Int = 0,
+        turnInProgress: Bool = false,
+        messages: [String] = [],
+        queued: [String] = []
+    ) -> String {
+        let session: String
+        if let sessionId {
+            session = """
+            {
+              "id": "\(sessionId)",
+              "number": 1,
+              "harness": "claude",
+              "model": "m-claude",
+              "effort": "medium",
+              "status": "\(status)",
+              "turns": \(turns),
+              "usage": null,
+              "opened_at": "2026-12-29T10:00:00Z",
+              "messages": [\(messages.joined(separator: ","))],
+              "queued_messages": [\(queued.joined(separator: ","))]
+            }
+            """
+        } else {
+            session = "null"
+        }
+        return """
+        {
+          "epic_id": "\(epicID)",
+          "agent_ready": \(agentReady),
+          "session": \(session),
+          "turn_in_progress": \(turnInProgress)
+        }
+        """
+    }
+
+    static func policy(epicMode: String = "paused", brief: String? = nil) -> String {
+        let briefJSON = brief.map { "\"\($0)\"" } ?? "null"
+        return """
+        {
+          "epic_id": "\(epicID)",
+          "epic_mode": "\(epicMode)",
+          "revision": 1,
+          "delivery_mode": "standard",
+          "auto_drive_policy": {
+            "north_star_brief": \(briefJSON),
+            "guardrails": ["Never waive boards."],
+            "ui_design_board": "required",
+            "release_closeout": "manual",
+            "low_stakes_defaults": "ask"
+          }
+        }
+        """
+    }
+
+    static let options = """
+    {
+      "harnesses": [
+        {
+          "harness": "claude",
+          "chat_ready": true,
+          "models": [
+            {"model": "m-claude", "efforts": ["low", "medium", "high"]},
+            {"model": "m-claude-high", "efforts": ["high"]}
+          ]
+        }
+      ],
+      "default_harness": "claude",
+      "default_model": "m-claude",
+      "default_effort": "medium"
+    }
+    """
+
+    static func sessionEntry(
+        id: String,
+        status: String = "open",
+        turns: Int = 0,
+        title: String? = nil
+    ) -> String {
+        let titleJSON = title.map { "\"\($0)\"" } ?? "null"
+        return """
+        {"id": "\(id)", "status": "\(status)", "turns": \(turns), "title": \(titleJSON), "opened_at": "2026-12-29T10:00:00Z"}
+        """
+    }
+
+    static func pastSession(
+        id: String,
+        status: String = "closed",
+        messages: [String] = [],
+        turnInProgress: Bool = false
+    ) -> String {
+        """
+        {
+          "id": "\(id)",
+          "status": "\(status)",
+          "turns": \(messages.count),
+          "harness": "claude",
+          "model": "m-claude",
+          "effort": "medium",
+          "opened_at": "2026-12-29T09:00:00Z",
+          "closed_at": "2026-12-29T09:30:00Z",
+          "messages": [\(messages.joined(separator: ","))],
+          "queued_messages": [],
+          "turn_in_progress": \(turnInProgress)
+        }
+        """
+    }
+
+    static func action(
+        id: String,
+        kind: String = "answer",
+        at: String = "2026-12-29T10:00:00Z"
+    ) -> String {
+        """
+        {"id": "\(id)", "kind": "\(kind)", "at": "\(at)", "item_key": "HARN-1", "decision": {"id": "d-\(id)", "question": "Q", "decision": "D", "rationale": "R", "status": "active"}}
+        """
+    }
+
+    static func actions(
+        sessionId: String? = nil,
+        turns: Int = 0,
+        turnInProgress: Bool = false,
+        actionJSON: [String] = []
+    ) -> String {
+        let sessionJSON = sessionId.map { "{\"id\": \"\($0)\", \"turns\": \(turns)}" } ?? "null"
+        return """
+        {"session": \(sessionJSON), "turn_in_progress": \(turnInProgress), "truncated": false, "actions": [\(actionJSON.joined(separator: ","))]}
+        """
+    }
+
+    static func activateResponses(
+        snapshot: String = EpicTestFixtures.snapshot(sessionId: "s1", turns: 1),
+        mode: String = "paused",
+        brief: String? = nil,
+        sessions: String = "[]",
+        options: String = EpicTestFixtures.options,
+        actions: String = EpicTestFixtures.actions(sessionId: "s1", turns: 1)
+    ) -> [Result<HTTPResponse, any Error>] {
+        [
+            success(snapshot),
+            success(policy(epicMode: mode, brief: brief)),
+            success(sessions),
+            success(options),
+            success(actions),
+        ]
+    }
+}
+
+private final class EpicStreamStubTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var responses: [Result<HTTPResponse, any Error>]
+    private var recorded: [URLRequest] = []
+    private let streamStatus: Int
+    private let streamBody: String
+    private var continuation: AsyncThrowingStream<String, any Error>.Continuation?
+    private var streamFinished = false
+
+    init(
+        responses: [Result<HTTPResponse, any Error>],
+        streamStatus: Int = 200,
+        streamBody: String = ""
+    ) {
+        self.responses = responses
+        self.streamStatus = streamStatus
+        self.streamBody = streamBody
+    }
+
+    var requests: [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func send(_ request: URLRequest) async throws -> HTTPResponse {
+        let next: Result<HTTPResponse, any Error>? = {
+            lock.lock()
+            defer { lock.unlock() }
+            recorded.append(request)
+            guard !responses.isEmpty else {
+                return nil
+            }
+            return responses.removeFirst()
+        }()
+        guard let next else {
+            throw StubError.exhausted
+        }
+        switch next {
+        case .success(let response):
+            return response
+        case .failure(let error):
+            throw error
+        }
+    }
+
+    func lines(_ request: URLRequest) async throws -> HTTPLineStream {
+        let (stream, continuation) = AsyncThrowingStream<String, any Error>.makeStream()
+        lock.lock()
+        recorded.append(request)
+        let status = streamStatus
+        let body = streamBody
+        let finished = streamFinished
+        let previous = self.continuation
+        if status == 200, !finished {
+            self.continuation = continuation
+        } else {
+            self.continuation = nil
+        }
+        lock.unlock()
+        previous?.finish()
+        if status != 200 {
+            if !body.isEmpty {
+                continuation.yield(body)
+            }
+            continuation.finish()
+        } else if finished {
+            continuation.finish()
+        }
+        return HTTPLineStream(statusCode: status, headers: [:], lines: stream)
+    }
+
+    func waitForStream(timeout: Int = 4000) async -> Bool {
+        for _ in 0..<timeout {
+            lock.lock()
+            let ready = continuation != nil
+            lock.unlock()
+            if ready {
+                return true
+            }
+            await Task.yield()
+        }
+        return false
+    }
+
+    func yieldLine(_ line: String) {
+        lock.lock()
+        let current = continuation
+        lock.unlock()
+        current?.yield(line)
+    }
+
+    func finishStream() {
+        lock.lock()
+        streamFinished = true
+        let current = continuation
+        continuation = nil
+        lock.unlock()
+        current?.finish()
+    }
+}
+
+final class EpicChatCoreTests: XCTestCase {
+    @MainActor
+    private func waitUntil(
+        timeout: Int = 4000,
+        _ condition: @MainActor () -> Bool
+    ) async {
+        for _ in 0..<timeout {
+            if condition() {
+                return
+            }
+            await Task.yield()
+        }
+        XCTFail("condition not met before timeout")
+    }
+
+    @MainActor
+    private func makeCore(
+        _ responses: [Result<HTTPResponse, any Error>],
+        now: @escaping @MainActor () -> Date = { Date() },
+        sleep: @escaping @MainActor (TimeInterval) async -> Void = { _ in
+            await Task.yield()
+        }
+    ) throws -> (EpicChatCore, StubTransport) {
+        let transport = StubTransport(responses: responses)
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(
+            epicId: EpicTestFixtures.epicID,
+            client: client,
+            now: now,
+            sleep: sleep
+        )
+        return (core, transport)
+    }
+
+    @MainActor
+    private func makeStreamCore(
+        responses: [Result<HTTPResponse, any Error>],
+        streamStatus: Int = 200,
+        streamBody: String = ""
+    ) throws -> (EpicChatCore, EpicStreamStubTransport) {
+        let transport = EpicStreamStubTransport(
+            responses: responses,
+            streamStatus: streamStatus,
+            streamBody: streamBody
+        )
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(
+            epicId: EpicTestFixtures.epicID,
+            client: client,
+            sleep: { _ in await Task.yield() }
+        )
+        return (core, transport)
+    }
+
+    @MainActor
+    private func activateControlled(
+        _ core: EpicChatCore,
+        _ transport: ControlledTransport,
+        mode: String,
+        brief: String? = nil
+    ) async {
+        let task = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            EpicTestFixtures.snapshot(sessionId: "s1", turns: 1)
+        ))
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertTrue(transport.respondJSON(at: 1, EpicTestFixtures.policy(epicMode: mode, brief: brief)))
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(transport.respondJSON(at: 2, "[]"))
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(transport.respondJSON(at: 3, EpicTestFixtures.options))
+        _ = await transport.waitForRequestCount(5)
+        XCTAssertTrue(transport.respondJSON(at: 4, EpicTestFixtures.actions()))
+        await task.value
+    }
+
+    // MARK: - 3.1
+
+    @MainActor
+    func testTC1SendWithNoSessionStreamsLiveTextThenStoredReply() async throws {
+        let storedSnapshot = EpicTestFixtures.snapshot(
+            sessionId: "s1",
+            turns: 1,
+            turnInProgress: false,
+            messages: [EpicTestFixtures.user("hello"), EpicTestFixtures.assistant("Done.")]
+        )
+        let responses = EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(),
+            mode: "paused"
+        ) + [
+            .success(HTTPResponse(statusCode: 200, body: Data())),
+            EpicTestFixtures.success(storedSnapshot),
+        ]
+        let (core, transport) = try makeStreamCore(responses: responses)
+
+        await core.activate()
+        XCTAssertEqual(core.state.mode, .paused)
+        XCTAssertNil(core.state.session)
+
+        core.setComposerText("hello")
+        let sendTask = Task { @MainActor in await core.send() }
+        await sendTask.value
+
+        XCTAssertTrue(await transport.waitForStream())
+        XCTAssertTrue(core.state.turnInProgress)
+        XCTAssertNotNil(core.state.liveTurn)
+        transport.yieldLine("{\"type\":\"text\",\"text\":\"Working\"}")
+        await waitUntil { core.state.liveTurn?.message.text == "Working" }
+
+        transport.finishStream()
+        await waitUntil {
+            !core.state.turnInProgress && core.state.messages.count == 2
+        }
+        XCTAssertNil(core.state.liveTurn)
+        XCTAssertNil(core.state.pendingText)
+        XCTAssertEqual(core.state.messages.map(\.text), ["hello", "Done."])
+        XCTAssertTrue(core.state.queuedMessages.isEmpty)
+        XCTAssertNil(core.state.error)
+        core.deactivate()
+    }
+
+    @MainActor
+    func testTC2SendWhileTurnRunsQueuesAndShowsNoPendingBubble() async throws {
+        let (core, transport) = try makeCore(responses: [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 2, turnInProgress: true)
+            ),
+            EpicTestFixtures.success(
+                """
+                {
+                  "queued_message": {"id": "q1", "text": "follow-up"},
+                  "queued_messages": [
+                    {"id": "q0", "text": "first"},
+                    {"id": "q1", "text": "follow-up"}
+                  ]
+                }
+                """,
+                status: 202
+            ),
+        ])
+
+        await core.load()
+        XCTAssertTrue(core.state.turnInProgress)
+        core.setComposerText("follow-up")
+        await core.send()
+
+        XCTAssertEqual(core.state.queuedMessages.map(\.id), ["q0", "q1"])
+        XCTAssertNil(core.state.pendingText)
+        XCTAssertNil(core.state.liveTurn)
+        XCTAssertFalse(core.state.isSending)
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
+    @MainActor
+    func testTC3SendFailureRestoresComposerTextAndSetsError() async throws {
+        let (core, _) = try makeCore(responses: [
+            EpicTestFixtures.failure(503, code: "hostd_unavailable", message: "host down"),
+        ])
+
+        core.setComposerText("hello")
+        await core.send()
+
+        XCTAssertEqual(core.state.composerText, "hello")
+        XCTAssertEqual(
+            core.state.error,
+            AppSessionCore.message(
+                for: ConductorAPIError.server(
+                    status: 503,
+                    code: "hostd_unavailable",
+                    message: "host down"
+                )
+            )
+        )
+        XCTAssertFalse(core.state.isSending)
+        XCTAssertNil(core.state.pendingText)
+        XCTAssertTrue(core.state.messages.isEmpty)
+    }
+
+    @MainActor
+    func testTC4SendPickIsSentOnlyAfterChange() async throws {
+        let responses = EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(),
+            mode: "paused"
+        ) + [
+            .success(HTTPResponse(statusCode: 200, body: Data())),
+            .success(HTTPResponse(statusCode: 200, body: Data())),
+            EpicTestFixtures.success(EpicTestFixtures.snapshot(sessionId: "s1", turns: 1)),
+        ]
+        let (core, transport) = try makeStreamCore(responses: responses)
+
+        await core.activate()
+        await core.send("first")
+        core.selectModel("m-claude-high")
+        await core.send("second")
+
+        let posts = transport.requests.filter { request in
+            request.httpMethod == "POST"
+                && request.url?.path.hasSuffix("/autopilot-chat") == true
+        }
+        XCTAssertEqual(posts.count, 2)
+
+        let firstBody = try XCTUnwrap(posts[0].httpBody)
+        let firstObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: firstBody) as? [String: Any]
+        )
+        XCTAssertEqual(Set(firstObject.keys), ["message"])
+
+        let secondBody = try XCTUnwrap(posts[1].httpBody)
+        let secondObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: secondBody) as? [String: Any]
+        )
+        XCTAssertEqual(Set(secondObject.keys), ["message", "harness", "model", "effort"])
+        XCTAssertEqual(secondObject["harness"] as? String, "claude")
+        XCTAssertEqual(secondObject["model"] as? String, "m-claude-high")
+        XCTAssertEqual(secondObject["effort"] as? String, "high")
+
+        XCTAssertTrue(await transport.waitForStream())
+        transport.finishStream()
+        await waitUntil { !core.state.turnInProgress }
+        core.deactivate()
+    }
+
+    @MainActor
+    func testTC5Stream409ReadsChatAgainWithoutError() async throws {
+        let storedSnapshot = EpicTestFixtures.snapshot(
+            sessionId: "s1",
+            turns: 1,
+            turnInProgress: false,
+            messages: [EpicTestFixtures.user("hello"), EpicTestFixtures.assistant("Done.")]
+        )
+        let responses: [Result<HTTPResponse, any Error>] = [
+            EpicTestFixtures.success(EpicTestFixtures.snapshot()),
+            .success(HTTPResponse(statusCode: 200, body: Data())),
+            EpicTestFixtures.success(storedSnapshot),
+        ]
+        let (core, transport) = try makeStreamCore(
+            responses: responses,
+            streamStatus: 409,
+            streamBody: "{\"detail\":{\"code\":\"no_turn_in_progress\",\"message\":\"none\"}}"
+        )
+
+        await core.load()
+        core.setComposerText("hello")
+        await core.send()
+
+        await waitUntil { core.state.messages.count == 2 }
+        XCTAssertNil(core.state.error)
+        XCTAssertFalse(core.state.turnInProgress)
+        XCTAssertNil(core.state.liveTurn)
+
+        let streamRequests = transport.requests.filter { request in
+            request.url?.path.hasSuffix("/autopilot-chat/stream") == true
+        }
+        XCTAssertEqual(streamRequests.count, 1)
+        let chatReads = transport.requests.filter { request in
+            request.httpMethod == "GET"
+                && request.url?.path.hasSuffix("/autopilot-chat") == true
+        }
+        XCTAssertEqual(chatReads.count, 2)
+    }
+
+    @MainActor
+    func testTC6StopMergesQueueAboveComposerText() async throws {
+        let queued = [
+            EpicTestFixtures.queuedMessage("q1", "first"),
+            EpicTestFixtures.queuedMessage("q2", "second"),
+        ]
+        let (core, _) = try makeCore(responses: [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(
+                    sessionId: "s1",
+                    turns: 1,
+                    turnInProgress: true,
+                    queued: queued
+                )
+            ),
+            EpicTestFixtures.success(
+                """
+                {
+                  "stopped": true,
+                  "queued_messages": [
+                    {"id": "q1", "text": "first"},
+                    {"id": "q2", "text": "second"}
+                  ]
+                }
+                """
+            ),
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, turnInProgress: false)
+            ),
+        ])
+
+        await core.load()
+        core.setComposerText("follow up")
+        await core.stop()
+
+        XCTAssertEqual(core.state.composerText, "first\nsecond\nfollow up")
+        XCTAssertTrue(core.state.queuedMessages.isEmpty)
+        XCTAssertFalse(core.state.isStopping)
+    }
+
+    @MainActor
+    func testTC7OldChatReadArrivingLateIsDropped() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        let olderSnapshot = EpicTestFixtures.snapshot(
+            sessionId: "s1",
+            turns: 1,
+            messages: [EpicTestFixtures.user("old"), EpicTestFixtures.assistant("old reply")]
+        )
+        let newerSnapshot = EpicTestFixtures.snapshot(
+            sessionId: "s1",
+            turns: 2,
+            messages: [EpicTestFixtures.user("new"), EpicTestFixtures.assistant("new reply")]
+        )
+
+        let firstTask = Task { @MainActor in await core.load() }
+        _ = await transport.waitForRequestCount(1)
+        let secondTask = Task { @MainActor in await core.load() }
+        _ = await transport.waitForRequestCount(2)
+
+        XCTAssertTrue(transport.respondJSON(at: 1, newerSnapshot))
+        await secondTask.value
+        XCTAssertEqual(core.state.messages.map(\.text), ["new", "new reply"])
+
+        XCTAssertTrue(transport.respondJSON(at: 0, olderSnapshot))
+        await firstTask.value
+        XCTAssertEqual(core.state.messages.map(\.text), ["new", "new reply"])
+        XCTAssertEqual(core.state.session?.turns, 2)
+    }
+
+    @MainActor
+    func testTC8RemoveQueuedRemovesLocalRowAndTreats404AsRemoved() async throws {
+        let queued = [
+            EpicTestFixtures.queuedMessage("q1", "first"),
+            EpicTestFixtures.queuedMessage("q2", "second"),
+        ]
+        let (core, transport) = try makeCore(responses: [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, queued: queued)
+            ),
+            .success(HTTPResponse(statusCode: 204, body: Data())),
+            EpicTestFixtures.failure(404, code: "queued_message_not_found", message: "gone"),
+        ])
+
+        await core.load()
+        await core.removeQueued(id: "q1")
+        XCTAssertEqual(core.state.queuedMessages.map(\.id), ["q2"])
+
+        await core.removeQueued(id: "q2")
+        XCTAssertTrue(core.state.queuedMessages.isEmpty)
+        XCTAssertNil(core.state.error)
+
+        let deletes = transport.requests.filter { $0.httpMethod == "DELETE" }
+        XCTAssertEqual(deletes.count, 2)
+        XCTAssertEqual(
+            deletes[0].url?.path,
+            "/api/v1/conductor/sessions/s1/queue/q1"
+        )
+        XCTAssertEqual(
+            deletes[1].url?.path,
+            "/api/v1/conductor/sessions/s1/queue/q2"
+        )
+    }
+
+    // MARK: - 3.2
+
+    @MainActor
+    func testTC1PollNewSessionAndRunningTurnFollowsStream() async throws {
+        let storedSnapshot = EpicTestFixtures.snapshot(
+            sessionId: "s2",
+            turns: 1,
+            turnInProgress: false,
+            messages: [EpicTestFixtures.user("wake"), EpicTestFixtures.assistant("Done.")]
+        )
+        let responses = EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(sessionId: "s1", turns: 1),
+            mode: "standard",
+            sessions: "[\(EpicTestFixtures.sessionEntry(id: "s1", turns: 1))]",
+            actions: EpicTestFixtures.actions(sessionId: "s1", turns: 1)
+        ) + [
+            EpicTestFixtures.success(EpicTestFixtures.actions(sessionId: "s2", turns: 0)),
+            EpicTestFixtures.success("[\(EpicTestFixtures.sessionEntry(id: "s2"))]"),
+            EpicTestFixtures.success(EpicTestFixtures.snapshot(sessionId: "s2", turns: 0)),
+            EpicTestFixtures.success(
+                EpicTestFixtures.actions(sessionId: "s2", turns: 0, turnInProgress: true)
+            ),
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(
+                    sessionId: "s2",
+                    turns: 0,
+                    turnInProgress: true,
+                    messages: [EpicTestFixtures.user("wake")]
+                )
+            ),
+            EpicTestFixtures.success(storedSnapshot),
+        ]
+        let (core, transport) = try makeStreamCore(responses: responses)
+
+        await core.activate()
+        XCTAssertEqual(core.state.session?.id, "s1")
+
+        await core.pollActions()
+        XCTAssertEqual(core.state.session?.id, "s2")
+        XCTAssertEqual(core.state.sessions.map(\.id), ["s2"])
+
+        await core.pollActions()
+        XCTAssertTrue(await transport.waitForStream())
+        XCTAssertTrue(core.state.turnInProgress)
+        transport.yieldLine("{\"type\":\"text\",\"text\":\"Replying\"}")
+        await waitUntil { core.state.liveTurn?.message.text == "Replying" }
+
+        transport.finishStream()
+        await waitUntil {
+            !core.state.turnInProgress && core.state.messages.count == 2
+        }
+        XCTAssertEqual(core.state.session?.id, "s2")
+        XCTAssertEqual(core.state.messages.map(\.text), ["wake", "Done."])
+        core.deactivate()
+    }
+
+    @MainActor
+    func testTC2PollFailureKeepsActionsAndSetsActionsError() async throws {
+        let (core, _) = try makeCore(responses: EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(sessionId: "s1", turns: 1),
+            mode: "autopilot",
+            brief: "Brief",
+            actions: EpicTestFixtures.actions(
+                sessionId: "s1",
+                turns: 1,
+                actionJSON: [EpicTestFixtures.action(id: "a1")]
+            )
+        ) + [
+            EpicTestFixtures.failure(500, code: "boom", message: "bad"),
+        ])
+
+        await core.activate()
+        XCTAssertEqual(core.state.actions.map(\.id), ["a1"])
+
+        await core.pollActions()
+        XCTAssertEqual(core.state.actions.map(\.id), ["a1"])
+        XCTAssertEqual(
+            core.state.actionsError,
+            AppSessionCore.message(
+                for: ConductorAPIError.server(status: 500, code: "boom", message: "bad")
+            )
+        )
+        XCTAssertNil(core.state.error)
+    }
+
+    @MainActor
+    func testTC3OpenPastSessionThenOpenActive() async throws {
+        let responses = EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(sessionId: "open-1", turns: 1),
+            mode: "standard",
+            sessions: "[\(EpicTestFixtures.sessionEntry(id: "open-1", turns: 1))]",
+            actions: EpicTestFixtures.actions(
+                sessionId: "open-1",
+                turns: 1,
+                actionJSON: [EpicTestFixtures.action(id: "live")]
+            )
+        ) + [
+            EpicTestFixtures.success(
+                EpicTestFixtures.pastSession(
+                    id: "past-1",
+                    messages: [EpicTestFixtures.user("old"), EpicTestFixtures.assistant("old reply")]
+                )
+            ),
+            EpicTestFixtures.success(
+                EpicTestFixtures.actions(
+                    sessionId: "past-1",
+                    turns: 2,
+                    actionJSON: [EpicTestFixtures.action(id: "past", kind: "handoff")]
+                )
+            ),
+            EpicTestFixtures.success(EpicTestFixtures.snapshot(sessionId: "open-1", turns: 1)),
+            EpicTestFixtures.success(
+                EpicTestFixtures.actions(
+                    sessionId: "open-1",
+                    turns: 1,
+                    actionJSON: [EpicTestFixtures.action(id: "live")]
+                )
+            ),
+        ]
+        let (core, transport) = try makeCore(responses: responses)
+
+        await core.activate()
+        await core.openSession(id: "past-1")
+
+        XCTAssertTrue(core.state.isPast)
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+        XCTAssertEqual(core.state.pastSession?.messages.map(\.text), ["old", "old reply"])
+        XCTAssertEqual(core.state.actions.map(\.id), ["past"])
+        XCTAssertFalse(core.state.turnInProgress)
+
+        core.setComposerText("hello")
+        XCTAssertFalse(core.state.canSend)
+        XCTAssertFalse(core.state.canCompact)
+
+        await core.openActive()
+        XCTAssertFalse(core.state.isPast)
+        XCTAssertNil(core.state.pastSession)
+        XCTAssertEqual(core.state.session?.id, "open-1")
+        XCTAssertEqual(core.state.actions.map(\.id), ["live"])
+        XCTAssertTrue(core.state.canSend)
+
+        let pastActionsRequest = transport.requests.first { request in
+            request.url?.absoluteString.contains("actions?session_id=past-1") == true
+        }
+        XCTAssertNotNil(pastActionsRequest)
+    }
+
+    @MainActor
+    func testTC4StartNewChatSuccessAndConflict() async throws {
+        let (core, _) = try makeCore(responses: EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(
+                sessionId: "s1",
+                turns: 1,
+                messages: [EpicTestFixtures.user("old"), EpicTestFixtures.assistant("old reply")]
+            ),
+            mode: "standard",
+            sessions: "[\(EpicTestFixtures.sessionEntry(id: "s1", turns: 1))]",
+            actions: EpicTestFixtures.actions(sessionId: "s1", turns: 1)
+        ) + [
+            EpicTestFixtures.failure(409, code: "turn_in_progress", message: "still running"),
+            EpicTestFixtures.success(EpicTestFixtures.snapshot(sessionId: "s2", turns: 0), status: 201),
+            EpicTestFixtures.success("[\(EpicTestFixtures.sessionEntry(id: "s2"))]"),
+        ])
+
+        await core.activate()
+        XCTAssertEqual(core.state.messages.count, 2)
+
+        await core.startNewChat()
+        XCTAssertEqual(core.state.session?.id, "s1")
+        XCTAssertEqual(core.state.messages.count, 2)
+        XCTAssertEqual(
+            core.state.error,
+            "Conductor is still answering. Try again when it finishes."
+        )
+
+        await core.startNewChat()
+        XCTAssertEqual(core.state.session?.id, "s2")
+        XCTAssertTrue(core.state.messages.isEmpty)
+        XCTAssertNil(core.state.error)
+        XCTAssertEqual(core.state.sessions.map(\.id), ["s2"])
+    }
+
+    @MainActor
+    func testTC5CompactGuardsAndFollowsTurn() async throws {
+        let idlePair = try makeCore(responses: [
+            EpicTestFixtures.success(EpicTestFixtures.snapshot()),
+        ])
+        await idlePair.0.load()
+        XCTAssertFalse(idlePair.0.state.canCompact)
+
+        let runningPair = try makeCore(responses: [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 2, turnInProgress: true)
+            ),
+        ])
+        await runningPair.0.load()
+        XCTAssertFalse(runningPair.0.state.canCompact)
+
+        let storedSnapshot = EpicTestFixtures.snapshot(
+            sessionId: "s1",
+            turns: 3,
+            turnInProgress: false,
+            messages: [EpicTestFixtures.user("c"), EpicTestFixtures.assistant("compacted")]
+        )
+        let responses: [Result<HTTPResponse, any Error>] = [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 2, turnInProgress: false)
+            ),
+            .success(HTTPResponse(statusCode: 200, body: Data())),
+            EpicTestFixtures.success(storedSnapshot),
+        ]
+        let (core, transport) = try makeStreamCore(responses: responses)
+
+        await core.load()
+        XCTAssertTrue(core.state.canCompact)
+        await core.compact()
+
+        XCTAssertTrue(await transport.waitForStream())
+        XCTAssertTrue(core.state.turnInProgress)
+        transport.yieldLine("{\"type\":\"text\",\"text\":\"Compacting\"}")
+        await waitUntil { core.state.liveTurn?.message.text == "Compacting" }
+
+        transport.finishStream()
+        await waitUntil {
+            !core.state.turnInProgress && core.state.messages.count == 2
+        }
+        XCTAssertEqual(core.state.messages.map(\.text), ["c", "compacted"])
+        let compactRequest = transport.requests.first { request in
+            request.httpMethod == "POST"
+                && request.url?.path.hasSuffix("/autopilot-chat/compact") == true
+        }
+        XCTAssertNotNil(compactRequest)
+        core.deactivate()
+    }
+
+    // MARK: - 3.3
+
+    @MainActor
+    func testTC1RequestModeOptimisticThenFailedSaveRestoresOldMode() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        await activateControlled(core, transport, mode: "autopilot", brief: "Brief")
+        XCTAssertEqual(core.state.mode, .autopilot)
+
+        let saveTask = Task { @MainActor in await core.requestMode(.standard) }
+        let requests = await transport.waitForRequestCount(6)
+        XCTAssertEqual(requests[5].httpMethod, "PUT")
+        XCTAssertEqual(
+            requests[5].url?.absoluteString,
+            "https://conductor.example.test/api/tracker/v1/items/epic-1/mode"
+        )
+        let body = try XCTUnwrap(requests[5].httpBody)
+        let bodyObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: body) as? [String: Any]
+        )
+        XCTAssertEqual(bodyObject["mode"] as? String, "standard")
+        XCTAssertEqual(core.state.mode, .standard)
+
+        XCTAssertTrue(
+            transport.respond(
+                at: 5,
+                with: EpicTestFixtures.serverError(500, code: "boom", message: "bad")
+            )
+        )
+        await saveTask.value
+
+        XCTAssertEqual(core.state.mode, .autopilot)
+        XCTAssertEqual(
+            core.state.modeError,
+            AppSessionCore.message(
+                for: ConductorAPIError.server(status: 500, code: "boom", message: "bad")
+            )
+        )
+        XCTAssertFalse(core.state.needsBrief)
+    }
+
+    @MainActor
+    func testTC2LeavingPausedWaitsForConfirmMode() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        await activateControlled(core, transport, mode: "paused")
+        XCTAssertEqual(core.state.mode, .paused)
+
+        await core.requestMode(.standard)
+        XCTAssertEqual(core.state.pendingMode, .standard)
+        XCTAssertEqual(core.state.mode, .paused)
+        XCTAssertEqual(transport.requests.count, 5)
+
+        core.cancelMode()
+        XCTAssertNil(core.state.pendingMode)
+        XCTAssertEqual(core.state.mode, .paused)
+
+        await core.requestMode(.standard)
+        XCTAssertEqual(core.state.pendingMode, .standard)
+        XCTAssertEqual(transport.requests.count, 5)
+
+        let confirmTask = Task { @MainActor in await core.confirmMode() }
+        _ = await transport.waitForRequestCount(6)
+        XCTAssertEqual(core.state.mode, .standard)
+        XCTAssertTrue(transport.respondJSON(at: 5, EpicTestFixtures.policy(epicMode: "standard")))
+        await confirmTask.value
+
+        XCTAssertEqual(core.state.mode, .standard)
+        XCTAssertNil(core.state.pendingMode)
+        XCTAssertEqual(transport.requests[5].httpMethod, "PUT")
+        XCTAssertEqual(transport.requests[5].url?.path, "/api/tracker/v1/items/epic-1/mode")
+    }
+
+    @MainActor
+    func testTC3RequestAutopilotWithoutBriefAndServerRefusalSetNeedsBrief() async throws {
+        let pausedTransport = ControlledTransport()
+        let pausedClient = try testClient(transport: pausedTransport)
+        let pausedCore = EpicChatCore(epicId: EpicTestFixtures.epicID, client: pausedClient)
+        await activateControlled(pausedCore, pausedTransport, mode: "paused", brief: nil)
+
+        await pausedCore.requestMode(.autopilot)
+        XCTAssertTrue(pausedCore.state.needsBrief)
+        XCTAssertEqual(pausedCore.state.mode, .paused)
+        XCTAssertNil(pausedCore.state.pendingMode)
+        XCTAssertNil(pausedCore.state.modeError)
+        XCTAssertEqual(pausedTransport.requests.count, 5)
+
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        await activateControlled(core, transport, mode: "standard", brief: "Brief")
+
+        let saveTask = Task { @MainActor in await core.requestMode(.autopilot) }
+        _ = await transport.waitForRequestCount(6)
+        XCTAssertEqual(core.state.mode, .autopilot)
+        XCTAssertTrue(
+            transport.respond(
+                at: 5,
+                with: EpicTestFixtures.serverError(
+                    409,
+                    code: "north_star_brief_required",
+                    message: "a brief is required"
+                )
+            )
+        )
+        await saveTask.value
+
+        XCTAssertTrue(core.state.needsBrief)
+        XCTAssertEqual(core.state.mode, .standard)
+        XCTAssertNil(core.state.modeError)
+    }
+
+    @MainActor
+    func testTC4StageDraftAppendsBelowUnsentTextOnce() async throws {
+        let transport = StubTransport(responses: [])
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+
+        core.stageDraft("First text")
+        XCTAssertEqual(core.state.composerText, "First text")
+
+        core.stageDraft("Second text")
+        XCTAssertEqual(core.state.composerText, "First text\nSecond text")
+
+        core.stageDraft("Second text")
+        XCTAssertEqual(core.state.composerText, "First text\nSecond text")
+    }
+}

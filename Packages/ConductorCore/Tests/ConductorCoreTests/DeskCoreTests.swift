@@ -263,4 +263,42 @@ final class DeskCoreTests: XCTestCase {
         await firstAnswer.value
         XCTAssertTrue(core.state.decisions.isEmpty)
     }
+
+    @MainActor
+    func testLoadAutopilotStoresBlockAndIgnoresEmptyOrFailedRead() async throws {
+        let blockJSON = """
+        {
+          "paused": false,
+          "autopilot": {
+            "gate_mode": "act",
+            "epics": [
+              {"id": "e1", "key": "HARN-1", "project_key": "HARN", "title": "One", "running": 2, "decisions": 5},
+              {"id": "e2", "key": "HARN-2", "project_key": "HARN", "title": "Two", "running": 0, "decisions": 1}
+            ]
+          }
+        }
+        """
+        let (core, _) = try makeCore(responses: [
+            .success(jsonResponse(200, blockJSON)),
+            .success(jsonResponse(200, "{\"paused\": false, \"autopilot\": {\"gate_mode\": \"act\", \"epics\": []}}")),
+            .success(serverError(500, code: "boom", message: "bad")),
+        ])
+
+        await core.loadAutopilot()
+        let block = try XCTUnwrap(core.state.autopilot)
+        XCTAssertEqual(block.gateMode, "act")
+        XCTAssertEqual(block.epics.map(\.id), ["e1", "e2"])
+        XCTAssertEqual(block.stripTitle, "Autopilot: HARN-1, HARN-2")
+        XCTAssertEqual(block.stripMeta, "2 running · 5 decisions · Gate: Act")
+        XCTAssertNil(core.state.error)
+
+        await core.loadAutopilot()
+        XCTAssertNil(core.state.autopilot)
+        XCTAssertNil(core.state.error)
+
+        await core.loadAutopilot()
+        XCTAssertNil(core.state.autopilot)
+        XCTAssertNil(core.state.error)
+        XCTAssertFalse(core.state.hasLoaded)
+    }
 }
