@@ -98,7 +98,7 @@ public struct ServiceHealthEntry: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-public struct AutopilotEpic: Decodable, Equatable, Sendable, Identifiable {
+public struct AutopilotEpic: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let key: String?
     public let projectKey: String
@@ -142,7 +142,7 @@ public struct AutopilotEpic: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-public struct AutopilotBlock: Decodable, Equatable, Sendable {
+public struct AutopilotBlock: Codable, Equatable, Sendable {
     public let gateMode: String
     public let epics: [AutopilotEpic]
 
