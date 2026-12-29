@@ -100,6 +100,7 @@ public final class EpicChatCore {
     private var hasActionBaseline = false
     private var actionReadGeneration = 0
     private var actionReadSequence = 0
+    private var sessionsReadSequence = 0
     private var loadedSessionId: String?
     private var loadedSessionTurns = 0
     private var loadedTurnInProgress = false
@@ -695,8 +696,14 @@ public final class EpicChatCore {
     }
 
     private func loadSessions() async {
+        sessionsReadSequence &+= 1
+        let sequence = sessionsReadSequence
         do {
-            state.sessions = try await client.epicSessions(epicId: epicId)
+            let sessions = try await client.epicSessions(epicId: epicId)
+            guard sequence == sessionsReadSequence else {
+                return
+            }
+            state.sessions = sessions
         } catch is CancellationError {
             return
         } catch {

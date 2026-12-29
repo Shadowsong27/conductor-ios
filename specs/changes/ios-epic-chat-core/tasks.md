@@ -277,6 +277,15 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC2: after a superseded follow read fails, one fresh failed read leaves no error and the next read still runs; three fresh consecutive failures set the error
     - TC3: concurrent actions and stream requests are matched by URL path, so either arrival order passes
 <!-- opsx:tdd:5.4:end -->
+- [x] 5.5 Fix the sessions-read race: give `loadSessions()` a request sequence so a superseded
+      response does not overwrite a newer list after `startNewChat` (D4.9).
+<!-- opsx:tdd:5.5:begin -->
+  - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatCoreTests'
+  - **Expected Output**: All EpicChatCore tests pass
+  - **Validation**: Zero failures. Each new assertion fails without the fix. With no Swift toolchain on the build host, quote the macos CI job's test step on the final head.
+  - **Test Cases (behaviours to cover):**
+    - TC1: after the first action poll fails, the next poll reports s2 and its sessions read is held while `startNewChat()` finishes for s3 -> the held older list does not overwrite the sessions
+<!-- opsx:tdd:5.5:end -->
 
 ## 6. Board and checks
 

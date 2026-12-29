@@ -834,6 +834,109 @@ final class EpicChatCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testOlderSessionsReadDoesNotOverwriteNewChatSessions() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        let sessionsPath = "/api/v1/conductor/epics/epic-1/autopilot-chat/sessions"
+
+        let loadTask = Task { @MainActor in await core.load() }
+        var requests = await transport.waitForRequestCount(1)
+        XCTAssertEqual(
+            requests[0].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 0,
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 1)
+            )
+        )
+        await loadTask.value
+        XCTAssertEqual(core.state.session?.id, "s1")
+
+        let firstPoll = Task { @MainActor in await core.pollActions() }
+        requests = await transport.waitForRequestCount(2)
+        let firstActions = try XCTUnwrap(
+            requests.lastIndex { $0.url?.path.hasSuffix("/autopilot-chat/actions") == true }
+        )
+        XCTAssertTrue(
+            transport.respond(
+                at: firstActions,
+                with: EpicTestFixtures.serverError(500, code: "boom", message: "bad")
+            )
+        )
+        await firstPoll.value
+        XCTAssertNotNil(core.state.actionsError)
+
+        let secondPoll = Task { @MainActor in await core.pollActions() }
+        requests = await transport.waitForRequestCount(3)
+        let secondActions = try XCTUnwrap(
+            requests.lastIndex { $0.url?.path.hasSuffix("/autopilot-chat/actions") == true }
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: secondActions,
+                EpicTestFixtures.actions(sessionId: "s2", turns: 0)
+            )
+        )
+        requests = await transport.waitForRequestCount(4)
+        let heldSessions = try XCTUnwrap(
+            requests.lastIndex { $0.url?.path == sessionsPath }
+        )
+        XCTAssertEqual(requests[heldSessions].httpMethod, "GET")
+
+        let newChat = Task { @MainActor in await core.startNewChat() }
+        requests = await transport.waitForRequestCount(5)
+        let newChatRequest = try XCTUnwrap(
+            requests.lastIndex { $0.url?.path.hasSuffix("/autopilot-chat/new") == true }
+        )
+        XCTAssertEqual(requests[newChatRequest].httpMethod, "POST")
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: newChatRequest,
+                status: 201,
+                EpicTestFixtures.snapshot(sessionId: "s3", turns: 0)
+            )
+        )
+        requests = await transport.waitForRequestCount(6)
+        let newChatSessions = try XCTUnwrap(
+            requests.lastIndex { $0.url?.path == sessionsPath }
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: newChatSessions,
+                "[\(EpicTestFixtures.sessionEntry(id: "s3"))]"
+            )
+        )
+        await newChat.value
+        XCTAssertEqual(core.state.session?.id, "s3")
+        XCTAssertEqual(core.state.sessions.map(\.id), ["s3"])
+
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: heldSessions,
+                "[\(EpicTestFixtures.sessionEntry(id: "s1")),\(EpicTestFixtures.sessionEntry(id: "s2"))]"
+            )
+        )
+        requests = await transport.waitForRequestCount(7)
+        let reload = try XCTUnwrap(
+            requests.lastIndex {
+                $0.url?.path == "/api/v1/conductor/epics/epic-1/autopilot-chat"
+            }
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: reload,
+                EpicTestFixtures.snapshot(sessionId: "s3", turns: 0)
+            )
+        )
+        await secondPoll.value
+        XCTAssertEqual(core.state.sessions.map(\.id), ["s3"])
+        XCTAssertEqual(core.state.session?.id, "s3")
+    }
+
+    @MainActor
     func testTC3OpenPastSessionThenOpenActive() async throws {
         let responses = EpicTestFixtures.activateResponses(
             snapshot: EpicTestFixtures.snapshot(sessionId: "open-1", turns: 1),
