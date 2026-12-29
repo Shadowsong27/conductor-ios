@@ -21,7 +21,7 @@ public struct ConductorAPIClient: Sendable {
     public init(
         baseURL: ServerURL,
         token: String,
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         self.baseURL = baseURL
         self.token = token

@@ -7,10 +7,31 @@ import Glibc
 #elseif canImport(Darwin)
 import Darwin
 #endif
-import ConductorCore
+@testable import ConductorCore
 
 private enum LoopbackServerError: Error {
     case posix(operation: String, code: Int32)
+}
+
+private final class WeakDelegateBox {
+    weak var sessionDelegate: NoRedirectDelegate?
+    weak var lineDelegate: NoRedirectDelegate?
+}
+
+private func sendOneRequestReleasingTransport(
+    to server: LoopbackRedirectServer,
+    box: WeakDelegateBox
+) async throws -> Int {
+    let transport = URLSessionTransport(timeout: 5)
+    box.sessionDelegate = transport.redirectDelegate
+    box.lineDelegate = transport.lineRedirectDelegate
+
+    var request = URLRequest(url: try XCTUnwrap(URL(string: "\(server.origin)/start")))
+    request.httpMethod = "GET"
+    request.timeoutInterval = 5
+
+    let response = try await transport.send(request)
+    return response.statusCode
 }
 
 enum LoopbackReply {
@@ -255,6 +276,24 @@ final class URLSessionTransportTests: XCTestCase {
         XCTAssertEqual(requestCount, 1)
     }
 
+    func testReleasedTransportReleasesBothSessionDelegates() async throws {
+        let server = try LoopbackRedirectServer()
+        let countTask = Task { await server.run(maxRequests: 1) }
+        let box = WeakDelegateBox()
+
+        let status = try await sendOneRequestReleasingTransport(to: server, box: box)
+        XCTAssertEqual(status, 302)
+        let requestCount = await countTask.value
+        XCTAssertEqual(requestCount, 1)
+
+        let deadline = Date().addingTimeInterval(2)
+        while (box.sessionDelegate != nil || box.lineDelegate != nil), Date() < deadline {
+            try await Task<Never, Never>.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(box.sessionDelegate, "the request session did not release its delegate")
+        XCTAssertNil(box.lineDelegate, "the line session did not release its delegate")
+    }
+
 #if os(macOS)
     func testSendUntilStreamReturnsWhenReplyTurnsIntoNDJSONStream() async throws {
         let server = try LoopbackRedirectServer(script: [.ndjsonStream])
@@ -329,20 +368,32 @@ final class URLSessionTransportTests: XCTestCase {
     func testLinesDeliversFirstNDJSONLineBeforeStreamEnds() async throws {
         let server = try LoopbackRedirectServer(script: [.ndjsonStream])
         let countTask = Task { await server.run(maxRequests: 1) }
-        let transport = URLSessionTransport(timeout: 5)
 
         var request = URLRequest(url: try XCTUnwrap(URL(string: "\(server.origin)/stream")))
         request.httpMethod = "POST"
         request.timeoutInterval = 5
 
+        // The transport is released when this helper returns, after the first line.
+        // Finishing its tasks must let the in-flight stream deliver every remaining line.
+        func openStreamAndReadFirstLine() async throws -> (
+            first: String?,
+            iterator: AsyncThrowingStream<String, any Error>.AsyncIterator
+        ) {
+            let transport = URLSessionTransport(timeout: 5)
+            let stream = try await transport.lines(request)
+            var iterator = stream.lines.makeAsyncIterator()
+            let first = try await iterator.next()
+            return (first, iterator)
+        }
+
         let started = Date()
-        let stream = try await transport.lines(request)
-        var iterator = stream.lines.makeAsyncIterator()
-        let first = try await iterator.next()
+        let opened = try await openStreamAndReadFirstLine()
         let firstElapsed = Date().timeIntervalSince(started)
+        let first = opened.first
         XCTAssertEqual(first, "{\"type\":\"ping\"}")
         XCTAssertLessThan(firstElapsed, 3, "waited for the stream to end before the first line")
 
+        var iterator = opened.iterator
         var lineCount = first == nil ? 0 : 1
         while let _ = try await iterator.next() {
             lineCount += 1

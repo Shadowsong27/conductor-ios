@@ -11,7 +11,7 @@ struct ChatThreadView: View {
     init(
         source: ChatThreadCore.Source,
         credentials: ServerCredentials,
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         title: String = "Chat"
     ) {
         _model = StateObject(

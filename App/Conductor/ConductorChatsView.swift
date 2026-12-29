@@ -18,7 +18,7 @@ struct ConductorChatsView: View {
 
     init(
         credentials: ServerCredentials,
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         self.credentials = credentials
         self.transport = transport

@@ -12,7 +12,7 @@ struct DeskListView: View {
 
     init(
         credentials: ServerCredentials,
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         onSummaryRefresh: @escaping () -> Void
     ) {
         self.credentials = credentials

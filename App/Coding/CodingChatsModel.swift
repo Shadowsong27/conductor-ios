@@ -16,7 +16,7 @@ final class CodingChatsModel: ObservableObject {
     private var poller: ForegroundPoller?
 
     init(
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         interval: @escaping @MainActor () -> TimeInterval = { 30 }
     ) {
         self.transport = transport

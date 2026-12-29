@@ -47,12 +47,12 @@ struct RootTabView: View {
         }
         .onChange(of: session.codingUnseenCount) { _, _ in
             Task { @MainActor in
-                ThemeStore.shared.applyBarAppearance()
+                ThemeStore.shared.refreshBadgeAppearance()
             }
         }
         .onChange(of: deskWaitingCount) { _, _ in
             Task { @MainActor in
-                ThemeStore.shared.applyBarAppearance()
+                ThemeStore.shared.refreshBadgeAppearance()
             }
         }
     }

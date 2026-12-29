@@ -84,7 +84,7 @@ final class TerminalHostController: NSObject, @preconcurrency TerminalViewDelega
         }
         view.allowMouseReporting = false
         view.inputAccessoryView = nil
-        view.changeScrollback(5000)
+        view.changeScrollback(2000)
         apply(palette: palette)
     }
 
@@ -150,7 +150,7 @@ final class TerminalHostController: NSObject, @preconcurrency TerminalViewDelega
 
     func hydrate(data: Data, paneSize: TerminalSize, mode: TerminalMode) {
         self.mode = mode
-        self.paneSize = paneSize
+        self.paneSize = paneSize.clampedForPeek
         let terminal = view.getTerminal()
         terminal.resetToInitialState()
         layoutContents()

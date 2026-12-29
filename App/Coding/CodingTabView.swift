@@ -35,7 +35,7 @@ struct CodingTabView: View {
     init(
         credentials: ServerCredentials,
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         self.credentials = credentials
         self.store = store
@@ -78,9 +78,9 @@ struct CodingTabView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .task(id: PollKey(side: side, active: scenePhase == .active, interval: session.refreshInterval)) {
-            // Terminals polls itself. On Chats, keep the switcher count alive,
-            // only while the app is active; a return to active refreshes at once.
-            guard side == .chats, scenePhase == .active else {
+            // The loop serves both Chats and Terminals (and keeps the switcher counts
+            // fresh), only while the app is active; a return to active refreshes at once.
+            guard scenePhase == .active else {
                 return
             }
             await inboxModel.poll()

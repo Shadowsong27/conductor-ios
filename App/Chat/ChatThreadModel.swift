@@ -11,7 +11,7 @@ final class ChatThreadModel: ObservableObject {
     init(
         source: ChatThreadCore.Source,
         credentials: ServerCredentials,
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         let client = ConductorAPIClient(
             baseURL: credentials.serverURL,
