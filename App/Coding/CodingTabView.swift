@@ -14,11 +14,17 @@ enum CodingSide: Hashable, CaseIterable {
     }
 }
 
+private struct PollKey: Hashable {
+    let side: CodingSide
+    let active: Bool
+}
+
 /// Code holds Chats and Terminals behind a switcher. Terminals works on every server,
 /// so only the Chats side waits for the server to report Coding Chat.
 @MainActor
 struct CodingTabView: View {
     @EnvironmentObject private var session: AppSession
+    @Environment(\.scenePhase) private var scenePhase
     @State private var side: CodingSide = .chats
     @StateObject private var inboxModel: SessionInboxModel
     private let credentials: ServerCredentials
@@ -70,14 +76,17 @@ struct CodingTabView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
-        .task(id: side) {
-            // Terminals polls itself. On Chats, keep the switcher count alive.
-            guard side == .chats else {
+        .task(id: PollKey(side: side, active: scenePhase == .active)) {
+            // Terminals polls itself. On Chats, keep the switcher count alive,
+            // only while the app is active; a return to active refreshes at once.
+            guard side == .chats, scenePhase == .active else {
                 return
             }
             await inboxModel.poll()
             while !Task.isCancelled {
-                try? await Task<Never, Never>.sleep(nanoseconds: 15_000_000_000)
+                // Low Power Mode polls half as often.
+                let seconds: UInt64 = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 15
+                try? await Task<Never, Never>.sleep(nanoseconds: seconds * 1_000_000_000)
                 guard !Task.isCancelled else {
                     return
                 }
