@@ -9,6 +9,7 @@ The repository contains:
 - `project.yml` — the XcodeGen source of truth for `ConductorMobile.xcodeproj`. Never commit the generated `.xcodeproj`.
 - `Config/Base.xcconfig` — neutral bundle identifier; `Config/LocalSigning.xcconfig` (gitignored) holds personal signing values; `Config/Sideload.xcconfig` is the `Sideload` configuration the sideload script uses when a bundle identifier is given.
 - `.github/workflows/ci.yml` — macOS CI for package tests, the unsigned simulator build and the sideload build.
+- `docs/ci-runner-capacity.md` — what to do when a macOS CI job is cancelled before any step runs.
 
 ## Requirements
 

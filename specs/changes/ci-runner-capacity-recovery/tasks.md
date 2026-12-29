@@ -31,7 +31,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Create `docs/ci-runner-capacity.md` with these sections (design.md Context, D3, D4):
+- [x] 1.1 Create `docs/ci-runner-capacity.md` with these sections (design.md Context, D3, D4):
       `Diagnosis (HARN-5056, 2026-12-29)` with the queue-evidence table from design.md;
       `How to classify a cancelled or failed job` with the three cases of D4 and the read commands
       `gh api repos/Shadowsong27/conductor-ios/actions/runs/<run>/jobs --jq '.jobs[]|{id,name,conclusion,runner_name,steps:(.steps|length)}'`
@@ -43,10 +43,10 @@ The `testing` context has the full rules. It wins over any other test instructio
       no paid capacity, no disabling `cancel-in-progress`.
       State that `ci.yml` was left unchanged and why (design.md D1). Use only run ids, PR numbers and public URLs (R2).
       Validation: `git diff --name-only origin/main -- . ":!specs"` prints only `README.md` and `docs/ci-runner-capacity.md`.
-- [ ] 1.2 In `README.md`, after the `.github/workflows/ci.yml` bullet (line 11), add one bullet:
+- [x] 1.2 In `README.md`, after the `.github/workflows/ci.yml` bullet (line 11), add one bullet:
       `docs/ci-runner-capacity.md` — what to do when a macOS CI job is cancelled before any step runs.
       Validation: `grep -n 'ci-runner-capacity' README.md` prints one line.
-- [ ] 1.3 Run the hygiene patterns over the new doc before pushing (R2).
+- [x] 1.3 Run the hygiene patterns over the new doc before pushing (R2).
       Validation: `grep -nEi 'homelab|dev-devmachine|devmachine|prod-core|macbookpro|yingchi|192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.' docs/ci-runner-capacity.md README.md` prints nothing.
 
 ## 2. Show ui-evidence completes on the PR
