@@ -57,12 +57,25 @@ public enum CodingToolGroups {
     private static func finishedSummary(_ tools: [CodingToolCall]) -> String {
         var order: [VerbClass] = []
         var counts: [VerbClass: Int] = [:]
+        var seenPaths: [VerbClass: Set<String>] = [:]
         for tool in tools {
             let cls = verbClass(tool.name)
             if counts[cls] == nil {
                 order.append(cls)
             }
-            counts[cls, default: 0] += 1
+            switch cls {
+            case .read, .edit:
+                // Repeated reads or edits of one file count as one file.
+                if let path = tool.path, !path.isEmpty {
+                    if seenPaths[cls, default: []].insert(path).inserted {
+                        counts[cls, default: 0] += 1
+                    }
+                } else {
+                    counts[cls, default: 0] += 1
+                }
+            default:
+                counts[cls, default: 0] += 1
+            }
         }
         let phrases = order.map { cls -> String in
             phrase(for: cls, count: counts[cls] ?? 0)

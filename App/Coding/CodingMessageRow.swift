@@ -7,6 +7,7 @@ struct CodingMessageRow: View {
     let rowIndex: Int
     let expandedTools: Set<String>
     let groupOverrides: [String: Bool]
+    var isLive: Bool = false
     let onToggleTool: (String) -> Void
     let onToggleGroup: (String, Bool) -> Void
 
@@ -22,24 +23,27 @@ struct CodingMessageRow: View {
         let groups = CodingToolGroups.group(message.parts)
         VStack(alignment: .leading, spacing: 8) {
             ForEach(groups.indices, id: \.self) { index in
-                groupView(groups[index])
+                groupView(groups[index], isLastGroup: index == groups.count - 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
-    private func groupView(_ group: CodingPartGroup) -> some View {
+    private func groupView(_ group: CodingPartGroup, isLastGroup: Bool) -> some View {
         switch group {
         case .text(let text, _):
             textBlocks(text)
         case .tools(let tools, let firstPartIndex):
             let key = Self.groupKey(rowIndex: rowIndex, firstPartIndex: firstPartIndex)
-            let isRunning = CodingToolGroups.isRunning(tools)
+            // The last group of a live turn stays running until text follows it
+            // or the turn ends, so it does not close between two tool calls.
+            let isRunning = CodingToolGroups.isRunning(tools) || (isLive && isLastGroup)
             let isExpanded = groupOverrides[key] ?? isRunning
             ToolGroupCard(
                 tools: tools,
                 isExpanded: isExpanded,
+                isRunning: isRunning,
                 expandedTools: expandedTools,
                 rowIndex: rowIndex,
                 firstPartIndex: firstPartIndex,

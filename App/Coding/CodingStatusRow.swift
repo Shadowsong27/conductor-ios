@@ -8,11 +8,7 @@ struct CodingStatusRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "circle.fill")
-                .font(.system(size: 8))
-                .foregroundStyle(Theme.primary)
-                .symbolEffect(.pulse)
-                .accessibilityLabel("Running")
+            PulseDot()
             Text(CodingTurnStatus.label(for: live))
                 .font(.footnote)
                 .foregroundStyle(Theme.mutedForeground)

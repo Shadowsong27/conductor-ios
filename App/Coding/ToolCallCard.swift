@@ -66,23 +66,8 @@ struct ToolCallCard: View {
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder
     private var statusMark: some View {
-        if !tool.isFinished {
-            ProgressView()
-                .controlSize(.mini)
-                .accessibilityLabel("Running")
-        } else if tool.isError {
-            Image(systemName: "xmark.circle")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.destructive)
-                .accessibilityLabel("Failed")
-        } else {
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.mutedForeground)
-                .accessibilityLabel("Done")
-        }
+        ToolStatusMark(isRunning: !tool.isFinished, isError: tool.isError)
     }
 
     private var summaryText: String {
@@ -136,6 +121,7 @@ struct ToolCallCard: View {
 struct ToolGroupCard: View {
     let tools: [CodingToolCall]
     let isExpanded: Bool
+    let isRunning: Bool
     let expandedTools: Set<String>
     let rowIndex: Int
     let firstPartIndex: Int
@@ -202,25 +188,11 @@ struct ToolGroupCard: View {
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder
     private var statusMark: some View {
-        if CodingToolGroups.isRunning(tools) {
-            Image(systemName: "circle.fill")
-                .font(.system(size: 8))
-                .foregroundStyle(Theme.primary)
-                .symbolEffect(.pulse)
-                .accessibilityLabel("Running")
-        } else if tools.contains(where: { $0.isError }) {
-            Image(systemName: "xmark.circle")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.destructive)
-                .accessibilityLabel("Failed")
-        } else {
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.success)
-                .accessibilityLabel("Done")
-        }
+        ToolStatusMark(
+            isRunning: isRunning,
+            isError: tools.contains(where: { $0.isError })
+        )
     }
 }
 
@@ -315,5 +287,40 @@ private struct ToolCallRowLayout: Layout {
             )
             x += size.width + spacing
         }
+    }
+}
+
+/// Pulse dot while running, red cross on failure, green check when done.
+/// One mapping shared by group headers, tool rows and the live status row.
+@MainActor
+struct ToolStatusMark: View {
+    let isRunning: Bool
+    let isError: Bool
+
+    var body: some View {
+        if isRunning {
+            PulseDot()
+        } else if isError {
+            Image(systemName: "xmark.circle")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.destructive)
+                .accessibilityLabel("Failed")
+        } else {
+            Image(systemName: "checkmark")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.success)
+                .accessibilityLabel("Done")
+        }
+    }
+}
+
+@MainActor
+struct PulseDot: View {
+    var body: some View {
+        Image(systemName: "circle.fill")
+            .font(.system(size: 8))
+            .foregroundStyle(Theme.primary)
+            .symbolEffect(.pulse)
+            .accessibilityLabel("Running")
     }
 }

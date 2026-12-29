@@ -45,6 +45,14 @@ final class CodingToolGroupsTests: XCTestCase {
         )
         XCTAssertEqual(CodingToolGroups.summary([tool("Edit")]), "Edited 1 file")
         XCTAssertEqual(
+            CodingToolGroups.summary([
+                tool("Edit", path: "a.swift"), tool("Edit", path: "a.swift"),
+                tool("Edit", path: "b.swift"), tool("Edit", path: "a.swift"),
+                tool("Read", path: "a.swift"), tool("Read", path: "a.swift"),
+            ]),
+            "Edited 2 files, read 1 file"
+        )
+        XCTAssertEqual(
             CodingToolGroups.summary([tool("Grep"), tool("Glob"), tool("WebFetch")]),
             "Searched 2 times, fetched 1 page"
         )
