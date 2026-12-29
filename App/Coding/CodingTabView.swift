@@ -20,6 +20,7 @@ enum CodingSide: Hashable, CaseIterable {
 struct CodingTabView: View {
     @EnvironmentObject private var session: AppSession
     @State private var side: CodingSide = .chats
+    @StateObject private var inboxModel: SessionInboxModel
     private let credentials: ServerCredentials
     private let store: CredentialStore
     private let transport: HTTPTransport
@@ -32,6 +33,9 @@ struct CodingTabView: View {
         self.credentials = credentials
         self.store = store
         self.transport = transport
+        _inboxModel = StateObject(
+            wrappedValue: SessionInboxModel(store: store, transport: transport)
+        )
     }
 
     var body: some View {
@@ -48,7 +52,7 @@ struct CodingTabView: View {
             case .chats:
                 chatsContent
             case .terminals:
-                SessionInboxView(store: store, transport: transport)
+                SessionInboxView(model: inboxModel, store: store, transport: transport)
             }
         }
         .background(Theme.background.ignoresSafeArea())

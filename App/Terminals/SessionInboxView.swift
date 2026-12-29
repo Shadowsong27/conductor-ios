@@ -5,7 +5,7 @@ import ConductorCore
 
 @MainActor
 struct SessionInboxView: View {
-    @StateObject private var model: SessionInboxModel
+    @ObservedObject private var model: SessionInboxModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingNewSession = false
     @State private var pendingStop: InboxSession?
@@ -14,14 +14,13 @@ struct SessionInboxView: View {
     private let transport: HTTPTransport
 
     init(
+        model: SessionInboxModel,
         store: CredentialStore = KeychainCredentialStore(),
         transport: HTTPTransport = URLSessionTransport()
     ) {
+        self.model = model
         self.store = store
         self.transport = transport
-        _model = StateObject(
-            wrappedValue: SessionInboxModel(store: store, transport: transport)
-        )
     }
 
     var body: some View {

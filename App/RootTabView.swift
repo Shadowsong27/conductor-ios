@@ -167,9 +167,6 @@ private struct SystemAppearanceReader<Content: View>: View {
 
     var body: some View {
         content()
-            .onAppear {
-                ThemeStore.shared.setSystemIsDark(colorScheme == .dark)
-            }
             .onChange(of: colorScheme, initial: true) { _, newScheme in
                 ThemeStore.shared.setSystemIsDark(newScheme == .dark)
             }

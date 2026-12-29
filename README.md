@@ -76,12 +76,12 @@ The **Runs** tab has a segmented switch between **Runs** and **Projects**.
 
 ## Settings
 
-The **Settings** tab holds **Appearance** (Light, Dark or System, and one of 17 themes), then the server connection. While paired it also shows:
+The **Settings** tab has four sections:
 
-- **Connection:** server version, chat engine and **Forget server**.
-- **Capabilities:** whether auth is required and whether the server supports terminal observe, the ready frame and agent state.
-- **Notifications:** **Test Push Alert** calls `POST /api/v1/notifications/test` and shows the result. The server needs a push webhook configured (ntfy or Discord) for the alert to arrive; otherwise it reports that no push webhook is set.
-- **Preferences:** **Auto-refresh** (`Off`, `15 s`, `30 s`, `60 s`) and **Runs window** (`24 hours`, `7 days`), stored in `UserDefaults`. Polling pauses in the background and slows in Low Power Mode.
+- **Appearance:** the Light, Dark or System mode switch, and the 17-theme picker with four-colour swatches.
+- **Server Connection:** connection status and host, server version, chat engine, **Change server** and **Forget server**. While unpaired it shows **Not connected** and **Connect server**.
+- **Capabilities:** whether auth is required and whether the server supports terminal observe, the ready frame and agent state (shown while paired).
+- **Notifications & Refresh:** **Test Push Alert** calls `POST /api/v1/notifications/test` and shows the result. The server needs a push webhook configured (ntfy or Discord) for the alert to arrive; otherwise it reports that no push webhook is set. **Auto-refresh** (`Off`, `15 s`, `30 s`, `60 s`) and **Runs window** (`24 hours`, `7 days`) are stored in `UserDefaults`; polling pauses in the background and slows in Low Power Mode.
 
 ## Signing
 
