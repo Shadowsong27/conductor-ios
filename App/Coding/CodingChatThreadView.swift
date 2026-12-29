@@ -193,7 +193,7 @@ struct CodingChatThreadView: View {
                             rowIndex: model.state.messages.count + 1,
                             expandedTools: expandedTools,
                             groupOverrides: groupOverrides,
-                            isLive: true,
+                            isLive: !live.isEnded,
                             onToggleTool: { key in
                                 toggleTool(key)
                             },
