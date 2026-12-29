@@ -319,10 +319,16 @@ final class ScreenshotTests: XCTestCase {
             app.staticTexts["Autopilot Sessions"].firstMatch.waitForExistence(timeout: 10),
             "Sessions sheet is missing"
         )
-        XCTAssertTrue(app.staticTexts["Session #2"].firstMatch.exists, "Open session card is missing")
-        XCTAssertTrue(app.staticTexts["Session #1"].firstMatch.exists, "Closed session card is missing")
+        XCTAssertTrue(
+            app.staticTexts["Session #2 · Wave 4 iOS push"].firstMatch.exists,
+            "Open session card is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts["Session #1 · Theme parity & policy guards"].firstMatch.exists,
+            "Closed session card is missing"
+        )
         capture("epic-sessions", theme: theme, into: directory)
-        app.staticTexts["Session #1"].firstMatch.tap()
+        app.staticTexts["Session #1 · Theme parity & policy guards"].firstMatch.tap()
         XCTAssertTrue(
             app.staticTexts["Past session #1 · closed · 22 turns"].firstMatch
                 .waitForExistence(timeout: 20),

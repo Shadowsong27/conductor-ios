@@ -29,6 +29,7 @@ public final class EpicBriefCore {
         public var decisionsError: String?
         public var promoteTextFor: String?
         public var promotedIds: Set<String> = []
+        public var promotingIds: Set<String> = []
         public var overridingIds: Set<String> = []
         public var actionError: String?
         public var isLoading: Bool = false
@@ -49,6 +50,8 @@ public final class EpicBriefCore {
     public let epicId: String
 
     private let client: ConductorAPIClient
+    private var decisionsLoadSequence = 0
+    private var decisionsRevision = 0
 
     public init(epicId: String, client: ConductorAPIClient) {
         self.epicId = epicId
@@ -77,6 +80,9 @@ public final class EpicBriefCore {
     }
 
     public func loadDecisions() async {
+        decisionsLoadSequence += 1
+        let sequence = decisionsLoadSequence
+        let revision = decisionsRevision
         var collected: [EpicDecision] = []
         var offset = 0
         do {
@@ -86,12 +92,22 @@ public final class EpicBriefCore {
                     limit: Self.pageSize,
                     offset: offset
                 )
+                guard sequence == decisionsLoadSequence else {
+                    return
+                }
                 let seen = Set(collected.map(\.id))
                 collected.append(contentsOf: page.decisions.filter { !seen.contains($0.id) })
                 if page.rawCount < Self.pageSize {
                     break
                 }
                 offset += Self.pageSize
+            }
+            guard sequence == decisionsLoadSequence else {
+                return
+            }
+            guard revision == decisionsRevision else {
+                await loadDecisions()
+                return
             }
             let total = collected.count
             state.decisions = collected.enumerated().map { index, decision in
@@ -101,6 +117,13 @@ public final class EpicBriefCore {
         } catch is CancellationError {
             return
         } catch {
+            guard sequence == decisionsLoadSequence else {
+                return
+            }
+            guard revision == decisionsRevision else {
+                await loadDecisions()
+                return
+            }
             state.decisionsError = conductorErrorMessage(for: error)
         }
     }
@@ -122,6 +145,7 @@ public final class EpicBriefCore {
                 decision: text,
                 reopen: true
             )
+            decisionsRevision += 1
             replaceDecision(updated)
             onActionsChanged?()
         } catch is CancellationError {
@@ -136,11 +160,16 @@ public final class EpicBriefCore {
     }
 
     public func promote(id: String, text: String? = nil) async {
+        guard !state.promotingIds.contains(id) else {
+            return
+        }
         if let text {
             guard text.count <= 500, trimmedNonEmpty(text) != nil else {
                 return
             }
         }
+        state.promotingIds.insert(id)
+        defer { state.promotingIds.remove(id) }
         do {
             _ = try await client.promoteEpicDecision(
                 decisionId: id,

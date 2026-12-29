@@ -163,46 +163,15 @@ struct ProjectDetailView: View {
                 mode: mode ?? .paused
             )
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center, spacing: 8) {
-                    if !key.isEmpty {
-                        Text(key)
-                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(
-                                mode == .autopilot ? Theme.primary : Theme.mutedForeground
-                            )
-                            .lineLimit(1)
-                    }
-                    Text(title)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(Theme.foreground)
-                        .lineLimit(1)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 8)
-                    if let mode {
-                        SourceBadge.epicMode(mode)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.mutedForeground)
-                }
-                Text(secondLine)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.mutedForeground)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                    .fill(Theme.card)
+            EpicCardRow(
+                key: key,
+                title: title,
+                mode: mode,
+                secondLine: secondLine,
+                keyColor: mode == .autopilot ? Theme.primary : Theme.mutedForeground,
+                dotColor: nil,
+                showsChevron: true
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                    .strokeBorder(Theme.border, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))

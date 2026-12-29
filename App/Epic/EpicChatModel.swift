@@ -19,7 +19,6 @@ final class EpicChatModel: ObservableObject {
     @Published private(set) var chat: EpicChatCore.State
     @Published private(set) var brief: EpicBriefCore.State
     @Published private(set) var isModeRequesting = false
-    @Published private(set) var promotingIds: Set<String> = []
 
     let route: EpicChatRoute
 
@@ -214,22 +213,12 @@ final class EpicChatModel: ObservableObject {
     }
 
     func promote(id: String) async {
-        guard !promotingIds.contains(id) else {
-            return
-        }
-        promotingIds.insert(id)
-        defer { promotingIds.remove(id) }
         briefCore.clearActionError()
         await briefCore.promote(id: id)
         brief = briefCore.state
     }
 
     func promote(id: String, text: String) async {
-        guard !promotingIds.contains(id) else {
-            return
-        }
-        promotingIds.insert(id)
-        defer { promotingIds.remove(id) }
         briefCore.clearActionError()
         await briefCore.promote(id: id, text: text)
         brief = briefCore.state

@@ -49,6 +49,9 @@ struct EpicSessionsSheet: View {
                                 if model.chat.isPast {
                                     await model.openActive()
                                 }
+                                guard !model.chat.turnInProgress else {
+                                    return
+                                }
                                 await model.startNewChat()
                             }
                         }
@@ -116,7 +119,7 @@ struct EpicSessionsSheet: View {
                     .fill(session.isOpen ? Theme.primary : Theme.mutedForeground.opacity(0.45))
                     .frame(width: 7, height: 7)
                     .accessibilityHidden(true)
-                Text("Session #\(number)")
+                Text(cardTitle(session, number: number))
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Theme.foreground)
                     .lineLimit(1)
@@ -143,6 +146,17 @@ struct EpicSessionsSheet: View {
                 .strokeBorder(Theme.border, lineWidth: 1)
         )
         .contentShape(Rectangle())
+    }
+
+    private func cardTitle(_ session: ConductorSessionEntry, number: Int) -> String {
+        let base = "Session #\(number)"
+        guard let title = session.title?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !title.isEmpty
+        else {
+            return base
+        }
+        return "\(base) · \(title)"
     }
 
     private func metaText(_ session: ConductorSessionEntry, now: Date) -> String {

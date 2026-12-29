@@ -82,6 +82,7 @@ struct EpicBriefSheet: View {
         .presentationDragIndicator(.visible)
         .task {
             await model.loadPolicyForBrief()
+            await model.loadDecisions()
         }
     }
 
@@ -132,28 +133,34 @@ struct EpicBriefSheet: View {
         if let error = model.brief.policyError {
             InlineErrorLine(text: error)
         }
-        let policy = model.brief.policy
-        HStack(alignment: .top, spacing: 8) {
-            valueTile(
-                title: "UI Design Board",
-                value: policy?.uiDesignBoard ?? "—",
-                valueColor: Theme.primary
-            )
-            valueTile(
-                title: "Release Closeout",
-                value: policy?.releaseCloseout ?? "—",
-                valueColor: Theme.foreground
-            )
-        }
-        briefCard(policy)
-        guardrailsCard(policy)
-        let hasBrief = policy?.hasNorthStarBrief ?? false
-        CompactButton(
-            title: hasBrief ? "Ask Autopilot to update brief" : "Draft a brief with Autopilot",
-            height: .large,
-            style: .primary
-        ) {
-            onStageBrief(hasBrief)
+        let policy = model.brief.policy ?? model.chat.policy
+        if let policy {
+            HStack(alignment: .top, spacing: 8) {
+                valueTile(
+                    title: "UI Design Board",
+                    value: policy.uiDesignBoard,
+                    valueColor: Theme.primary
+                )
+                valueTile(
+                    title: "Release Closeout",
+                    value: policy.releaseCloseout,
+                    valueColor: Theme.foreground
+                )
+            }
+            briefCard(policy)
+            guardrailsCard(policy)
+            let hasBrief = policy.hasNorthStarBrief
+            CompactButton(
+                title: hasBrief ? "Ask Autopilot to update brief" : "Draft a brief with Autopilot",
+                height: .large,
+                style: .primary
+            ) {
+                onStageBrief(hasBrief)
+            }
+        } else if model.brief.policyError == nil {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 20)
         }
     }
 
@@ -393,7 +400,7 @@ struct EpicBriefSheet: View {
                     CompactButton(title: "Promote to Rule", height: .small, style: .plain) {
                         startPromote(decision.id)
                     }
-                    .disabled(model.promotingIds.contains(decision.id))
+                    .disabled(model.brief.promotingIds.contains(decision.id))
                 }
             }
         }
@@ -432,7 +439,7 @@ struct EpicBriefSheet: View {
         let trimmed = ruleText.trimmingCharacters(in: .whitespacesAndNewlines)
         let disabled = trimmed.isEmpty
             || ruleText.count > 500
-            || model.promotingIds.contains(id)
+            || model.brief.promotingIds.contains(id)
         return VStack(alignment: .leading, spacing: 6) {
             field(
                 placeholder: "Rule text",

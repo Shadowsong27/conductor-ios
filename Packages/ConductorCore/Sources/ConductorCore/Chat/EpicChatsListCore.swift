@@ -92,6 +92,7 @@ public final class EpicChatsListCore {
 
     private let client: ConductorAPIClient
     private var replyReadSequence: [String: Int] = [:]
+    private var loadSequence = 0
 
     public init(client: ConductorAPIClient) {
         self.client = client
@@ -99,18 +100,29 @@ public final class EpicChatsListCore {
     }
 
     public func load() async {
+        loadSequence += 1
+        let sequence = loadSequence
         state.isLoading = true
         state.error = nil
         let projects: [TrackerItem]
         do {
             projects = try await client.projects()
         } catch is CancellationError {
+            guard sequence == loadSequence else {
+                return
+            }
             state.isLoading = false
             return
         } catch {
+            guard sequence == loadSequence else {
+                return
+            }
             state.error = conductorErrorMessage(for: error)
             state.isLoading = false
             state.hasLoaded = true
+            return
+        }
+        guard sequence == loadSequence else {
             return
         }
 
@@ -149,6 +161,9 @@ public final class EpicChatsListCore {
                     collected.append(result)
                 }
                 return collected
+            }
+            guard sequence == loadSequence else {
+                return
             }
             for result in results {
                 switch result.fetch {
@@ -198,6 +213,9 @@ public final class EpicChatsListCore {
             return updated
         }
 
+        guard sequence == loadSequence else {
+            return
+        }
         state.rows = rows
         state.error = firstFailure
         state.isLoading = false

@@ -216,54 +216,25 @@ struct ConductorChatsView: View {
     }
 
     private func epicRow(_ row: EpicChatRow, now: Date) -> some View {
-        let meta = EpicChatText.listLine(
+        EpicCardRow(
+            key: row.key,
+            title: row.title,
             mode: row.mode,
-            running: row.running,
-            done: row.done,
-            counted: row.counted,
-            decisions: row.decisions,
-            hasBrief: row.hasBrief,
-            hasOpenSession: row.hasOpenSession,
-            repliedAt: row.repliedAt,
-            now: now
+            secondLine: EpicChatText.listLine(
+                mode: row.mode,
+                running: row.running,
+                done: row.done,
+                counted: row.counted,
+                decisions: row.decisions,
+                hasBrief: row.hasBrief,
+                hasOpenSession: row.hasOpenSession,
+                repliedAt: row.repliedAt,
+                now: now
+            ),
+            keyColor: modeKeyColor(row.mode),
+            dotColor: modeDotColor(row.mode),
+            showsChevron: false
         )
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(modeDotColor(row.mode))
-                    .frame(width: 7, height: 7)
-                    .accessibilityHidden(true)
-                if let key = row.key, !key.isEmpty {
-                    Text(key)
-                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(modeKeyColor(row.mode))
-                        .lineLimit(1)
-                }
-                Text(row.title)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(Theme.foreground)
-                    .lineLimit(1)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
-                SourceBadge.epicMode(row.mode)
-            }
-            Text(meta)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(Theme.mutedForeground)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                .fill(Theme.card)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                .strokeBorder(Theme.border, lineWidth: 1)
-        )
-        .contentShape(Rectangle())
     }
 
     private func modeDotColor(_ mode: EpicMode) -> Color {

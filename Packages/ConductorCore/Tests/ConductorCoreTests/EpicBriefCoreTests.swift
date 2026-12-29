@@ -241,6 +241,132 @@ final class EpicBriefCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testStaleDecisionsLoadReadsAgainAfterOverride() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicBriefCore(epicId: BriefTestFixtures.epicID, client: client)
+
+        let firstLoad = Task { @MainActor in await core.loadDecisions() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            "[" + BriefTestFixtures.decision("d1") + "]"
+        ))
+        await firstLoad.value
+        XCTAssertEqual(core.state.decisions.map(\.id), ["d1"])
+
+        let staleLoad = Task { @MainActor in await core.loadDecisions() }
+        let staleRequests = await transport.waitForRequestCount(2)
+        XCTAssertEqual(
+            staleRequests[1].url?.path,
+            "/api/tracker/v1/items/epic-1/decisions"
+        )
+
+        let overrideTask = Task { @MainActor in
+            await core.override(id: "d1", reason: "Use O2")
+        }
+        let overrideRequests = await transport.waitForRequestCount(3)
+        XCTAssertEqual(
+            overrideRequests[2].url?.path,
+            "/api/tracker/v1/items/epic-1/decisions/d1/override"
+        )
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            BriefTestFixtures.decision(
+                "d1",
+                status: "overridden",
+                overrideDecision: "Use O2"
+            )
+        ))
+        await overrideTask.value
+        XCTAssertEqual(core.state.decisions.first?.decision.status, "overridden")
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            "[" + BriefTestFixtures.decision("d1") + ","
+                + BriefTestFixtures.decision("d2") + "]"
+        ))
+
+        var rereadResponded = false
+        for _ in 0..<100 {
+            if transport.requests.count > 3 {
+                rereadResponded = transport.respondJSON(
+                    at: 3,
+                    "[" + BriefTestFixtures.decision(
+                        "d1",
+                        status: "overridden",
+                        overrideDecision: "Use O2"
+                    ) + "," + BriefTestFixtures.decision("d2") + "]"
+                )
+                break
+            }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await staleLoad.value
+
+        XCTAssertTrue(
+            rereadResponded,
+            "A decisions load that overlapped an override must read again"
+        )
+        XCTAssertEqual(core.state.decisions.map(\.id), ["d1", "d2"])
+        XCTAssertEqual(core.state.decisions.first?.decision.status, "overridden")
+        XCTAssertEqual(core.state.decisions.first?.decision.overrideDecision, "Use O2")
+        XCTAssertNil(core.state.decisionsError)
+    }
+
+    @MainActor
+    func testSecondPromoteWhileFirstInFlightSendsNoRequest() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicBriefCore(epicId: BriefTestFixtures.epicID, client: client)
+
+        let firstPromote = Task { @MainActor in
+            await core.promote(id: "d1")
+        }
+        let requests = await transport.waitForRequestCount(1)
+        XCTAssertEqual(
+            requests[0].url?.path,
+            "/api/v1/judgments/orders/promote"
+        )
+        XCTAssertEqual(core.state.promotingIds, ["d1"])
+
+        let secondPromote = Task { @MainActor in
+            await core.promote(id: "d1")
+        }
+        var secondSent = false
+        for _ in 0..<50 {
+            if transport.requests.count > 1 {
+                secondSent = true
+                _ = transport.respondJSON(
+                    at: 1,
+                    status: 201,
+                    "{\"id\": \"order-2\", \"decision_id\": \"d1\", \"text\": \"rule\"}"
+                )
+                break
+            }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        if secondSent {
+            await secondPromote.value
+        }
+        XCTAssertFalse(secondSent, "A second promote for the same id must send no request")
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(core.state.promotingIds, ["d1"])
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            status: 201,
+            "{\"id\": \"order-1\", \"decision_id\": \"d1\", \"text\": \"rule\"}"
+        ))
+        await firstPromote.value
+
+        XCTAssertTrue(core.state.promotedIds.contains("d1"))
+        XCTAssertTrue(core.state.promotingIds.isEmpty)
+        XCTAssertNil(core.state.actionError)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    @MainActor
     func testLoadAdvancePastFullDecisionPageWithMalformedRow() async throws {
         let malformed = """
         {"question": "No id", "decision": "D", "status": "active"}

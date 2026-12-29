@@ -571,7 +571,7 @@ struct EpicChatView: View {
                 || model.brief.promotedIds.contains(decision.id)
         }()
         let isPromoting = decisionId
-            .map { model.promotingIds.contains($0) } ?? false
+            .map { model.brief.promotingIds.contains($0) } ?? false
         return EpicActionCard(
             action: action,
             now: now,
@@ -714,16 +714,27 @@ struct EpicChatView: View {
         return CodingHarness(rawValue: raw)
     }
 
-    private var selectedHarnessModels: [CodingModelOption] {
+    private var readyHarnessOption: CodingHarnessOption? {
         if let harness = selectedHarness,
-           let option = model.chat.options?.option(for: harness)
+           let option = model.chat.options?.option(for: harness),
+           option.chatReady
         {
-            return option.models
+            return option
         }
-        guard let first = model.chat.options?.harnesses.first(where: { $0.chatReady }) else {
-            return []
+        return model.chat.options?.harnesses.first(where: { $0.chatReady })
+    }
+
+    private var selectedHarnessModels: [CodingModelOption] {
+        readyHarnessOption?.models ?? []
+    }
+
+    private var fallbackHarness: CodingHarness? {
+        guard let option = readyHarnessOption,
+              option.harness != selectedHarness
+        else {
+            return nil
         }
-        return first.models
+        return option.harness
     }
 
     private var modelSheet: some View {
@@ -731,10 +742,20 @@ struct EpicChatView: View {
             models: selectedHarnessModels,
             selectedModel: model.chat.pick.model ?? "",
             selectedEffort: model.chat.pick.effort ?? "",
-            onSelectModel: { model.selectModel($0) },
-            onSelectEffort: { model.selectEffort($0) },
+            onSelectModel: { choice in
+                if let harness = fallbackHarness {
+                    model.selectHarness(harness)
+                }
+                model.selectModel(choice)
+            },
+            onSelectEffort: { effort in
+                if let harness = fallbackHarness {
+                    model.selectHarness(harness)
+                }
+                model.selectEffort(effort)
+            },
             harnesses: model.chat.options?.harnesses ?? [],
-            selectedHarness: selectedHarness,
+            selectedHarness: readyHarnessOption?.harness,
             onSelectHarness: { model.selectHarness($0) }
         )
     }
