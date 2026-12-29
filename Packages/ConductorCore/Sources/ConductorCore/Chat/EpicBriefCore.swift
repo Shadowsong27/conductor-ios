@@ -81,14 +81,14 @@ public final class EpicBriefCore {
         var offset = 0
         do {
             while true {
-                let page = try await client.epicDecisions(
+                let page = try await client.epicDecisionPage(
                     epicId: epicId,
                     limit: Self.pageSize,
                     offset: offset
                 )
                 let seen = Set(collected.map(\.id))
-                collected.append(contentsOf: page.filter { !seen.contains($0.id) })
-                if page.count < Self.pageSize {
+                collected.append(contentsOf: page.decisions.filter { !seen.contains($0.id) })
+                if page.rawCount < Self.pageSize {
                     break
                 }
                 offset += Self.pageSize

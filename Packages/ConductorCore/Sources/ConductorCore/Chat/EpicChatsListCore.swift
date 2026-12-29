@@ -91,6 +91,7 @@ public final class EpicChatsListCore {
     public var onChange: ((State) -> Void)?
 
     private let client: ConductorAPIClient
+    private var replyReadSequence: [String: Int] = [:]
 
     public init(client: ConductorAPIClient) {
         self.client = client
@@ -196,8 +197,13 @@ public final class EpicChatsListCore {
         guard state.rows[index].mode != .paused else {
             return
         }
+        replyReadSequence[epicId, default: 0] += 1
+        let sequence = replyReadSequence[epicId]
         do {
             let sessions = try await client.epicSessions(epicId: epicId)
+            guard replyReadSequence[epicId] == sequence else {
+                return
+            }
             guard let current = state.rows.firstIndex(where: { $0.id == epicId }) else {
                 return
             }
@@ -209,6 +215,9 @@ public final class EpicChatsListCore {
         } catch is CancellationError {
             return
         } catch {
+            guard replyReadSequence[epicId] == sequence else {
+                return
+            }
             guard let current = state.rows.firstIndex(where: { $0.id == epicId }) else {
                 return
             }

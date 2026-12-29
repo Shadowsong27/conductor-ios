@@ -272,4 +272,101 @@ final class EpicChatsListCoreTests: XCTestCase {
         XCTAssertNil(core.state.rows.first(where: { $0.id == "e1" })?.repliedAt)
         XCTAssertNil(core.state.error)
     }
+
+    @MainActor
+    func testOverlappingReplyReadsKeepLatestResult() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatsListCore(client: client)
+
+        let loadTask = Task { @MainActor in await core.load() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            "[" + ListTestFixtures.project("p1", key: "ONE", title: "One", tracker: "native") + "]"
+        ))
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertTrue(transport.respondJSON(
+            at: 1,
+            ListTestFixtures.roadmap([
+                ListTestFixtures.epic("e1", key: "ONE-1", mode: "autopilot", running: 1)
+            ])
+        ))
+        await loadTask.value
+
+        let olderTask = Task { @MainActor in await core.loadReplyTime(for: "e1") }
+        let olderRequests = await transport.waitForRequestCount(3)
+        XCTAssertEqual(
+            olderRequests[2].url?.path,
+            "/api/v1/conductor/epics/e1/autopilot-chat/sessions"
+        )
+
+        let newerTask = Task { @MainActor in await core.loadReplyTime(for: "e1") }
+        let newerRequests = await transport.waitForRequestCount(4)
+        XCTAssertEqual(
+            newerRequests[3].url?.path,
+            "/api/v1/conductor/epics/e1/autopilot-chat/sessions"
+        )
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 3,
+            """
+            [
+              {"id": "s2", "status": "closed", "turns": 2, "last_turn_at": "2026-12-29T12:00:00Z"}
+            ]
+            """
+        ))
+        await newerTask.value
+        let expected = try XCTUnwrap(ConductorJSON.parseDate("2026-12-29T12:00:00Z"))
+        XCTAssertEqual(
+            core.state.rows.first(where: { $0.id == "e1" })?.repliedAt,
+            expected
+        )
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 2,
+            status: 500,
+            "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+        ))
+        await olderTask.value
+        XCTAssertEqual(
+            core.state.rows.first(where: { $0.id == "e1" })?.repliedAt,
+            expected
+        )
+        XCTAssertNil(core.state.error)
+
+        let olderSuccessTask = Task { @MainActor in await core.loadReplyTime(for: "e1") }
+        let thirdRequests = await transport.waitForRequestCount(5)
+        XCTAssertEqual(
+            thirdRequests[4].url?.path,
+            "/api/v1/conductor/epics/e1/autopilot-chat/sessions"
+        )
+
+        let newerFailureTask = Task { @MainActor in await core.loadReplyTime(for: "e1") }
+        let fourthRequests = await transport.waitForRequestCount(6)
+        XCTAssertEqual(
+            fourthRequests[5].url?.path,
+            "/api/v1/conductor/epics/e1/autopilot-chat/sessions"
+        )
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 5,
+            status: 500,
+            "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+        ))
+        await newerFailureTask.value
+        XCTAssertNil(core.state.rows.first(where: { $0.id == "e1" })?.repliedAt)
+
+        XCTAssertTrue(transport.respondJSON(
+            at: 4,
+            """
+            [
+              {"id": "s1", "status": "closed", "turns": 1, "last_turn_at": "2026-12-29T11:00:00Z"}
+            ]
+            """
+        ))
+        await olderSuccessTask.value
+        XCTAssertNil(core.state.rows.first(where: { $0.id == "e1" })?.repliedAt)
+        XCTAssertNil(core.state.error)
+    }
 }

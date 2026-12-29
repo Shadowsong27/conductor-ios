@@ -252,6 +252,19 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
   - **Test Cases (behaviours to cover):**
     - TC1: loadReplyTime(for: e1) succeeds with last_turn_at 11:58, then a second loadReplyTime(for: e1) answers 500 -> e1.repliedAt is nil and state.error stays nil
 <!-- opsx:tdd:5.2:end -->
+- [x] 5.3 Fix four review findings: compare the first successful action poll with the loaded chat
+      when there is no action baseline, treat a superseded follow failure as stale, apply only the
+      latest reply read per epic, and page decisions by the raw server array length (D4, D8, D9).
+<!-- opsx:tdd:5.3:begin -->
+  - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatCoreTests|EpicChatsListCoreTests|EpicBriefCoreTests'
+  - **Expected Output**: All epic chat, list and brief tests pass
+  - **Validation**: Zero failures. Each new assertion fails without its fix. With no Swift toolchain on the build host, quote the macos CI job's test step on the final head.
+  - **Test Cases (behaviours to cover):**
+    - TC1: a failed first action poll followed by a running poll reloads the idle chat
+    - TC2: a follow read held while wake() loads a newer idle snapshot and then failing with 500 leaves no error and keeps the newer snapshot
+    - TC3: two overlapping reply reads for one epic keep the latest result, both on success and on failure
+    - TC4: a 200-row decision page with one row lacking an id still advances to the next page and numbers every valid decision
+<!-- opsx:tdd:5.3:end -->
 
 ## 6. Board and checks
 

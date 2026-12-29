@@ -236,4 +236,44 @@ final class EpicBriefCoreTests: XCTestCase {
         XCTAssertEqual(core.state.decisions.map(\.id), ["d1"])
         XCTAssertNil(core.state.decisionsError)
     }
+
+    @MainActor
+    func testLoadAdvancePastFullDecisionPageWithMalformedRow() async throws {
+        let malformed = """
+        {"question": "No id", "decision": "D", "status": "active"}
+        """
+        let firstPage = "[" + (0..<199).map {
+            BriefTestFixtures.decision("a\($0)")
+        }.joined(separator: ",") + "," + malformed + "]"
+        let secondPage = "[" + [
+            BriefTestFixtures.decision("b0"),
+            BriefTestFixtures.decision("b1"),
+            BriefTestFixtures.decision("b2"),
+        ].joined(separator: ",") + "]"
+        let (core, transport) = try makeCore([
+            BriefTestFixtures.success(BriefTestFixtures.policy()),
+            BriefTestFixtures.success(firstPage),
+            BriefTestFixtures.success(secondPage),
+        ])
+
+        await core.load()
+
+        XCTAssertEqual(core.state.decisions.count, 202)
+        XCTAssertEqual(core.state.decisions.first?.decision.id, "a0")
+        XCTAssertEqual(core.state.decisions.first?.number, 202)
+        XCTAssertEqual(core.state.decisions.last?.decision.id, "b2")
+        XCTAssertEqual(core.state.decisions.last?.number, 1)
+        XCTAssertNil(core.state.decisionsError)
+
+        let requests = transport.requests
+        XCTAssertEqual(requests.count, 3)
+        XCTAssertEqual(
+            requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/tracker/v1/items/epic-1/decisions?limit=200&offset=0"
+        )
+        XCTAssertEqual(
+            requests[2].url?.absoluteString,
+            "https://conductor.example.test/api/tracker/v1/items/epic-1/decisions?limit=200&offset=200"
+        )
+    }
 }

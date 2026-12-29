@@ -567,6 +567,23 @@ public final class EpicChatCore {
             }
             applyActionList(list)
             guard hadBaseline else {
+                guard hasLoadedChatSnapshot, !isFollowing else {
+                    return
+                }
+                let sessionChanged = list.session?.id != loadedSessionId
+                let turnsChanged = (list.session?.turns ?? 0) != loadedSessionTurns
+                let turnStateChanged = list.turnInProgress != loadedTurnInProgress
+                if sessionChanged || turnsChanged || turnStateChanged {
+                    let loadedId = loadedSessionId
+                    let loadedTurns = loadedSessionTurns
+                    let loadedRunning = loadedTurnInProgress
+                    await load()
+                    restoreActionBaselineIfReadFailed(
+                        id: loadedId,
+                        turns: loadedTurns,
+                        running: loadedRunning
+                    )
+                }
                 return
             }
             let sessionChanged = list.session?.id != previousId
@@ -900,9 +917,9 @@ public final class EpicChatCore {
                     return
                 }
             }
+            readGeneration &+= 1
+            let read = readGeneration
             do {
-                readGeneration &+= 1
-                let read = readGeneration
                 let snapshot = try await client.epicChat(epicId: epicId)
                 guard isCurrent(generation) else {
                     return
@@ -934,6 +951,14 @@ public final class EpicChatCore {
             } catch {
                 guard isCurrent(generation) else {
                     return
+                }
+                guard read == readGeneration else {
+                    await sleep(retryDelay)
+                    guard isCurrent(generation) else {
+                        return
+                    }
+                    needStream = false
+                    continue
                 }
                 failedReads += 1
                 if failedReads >= Self.maxFailedReloads {

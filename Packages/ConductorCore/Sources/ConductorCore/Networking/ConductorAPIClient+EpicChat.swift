@@ -3,6 +3,16 @@ import Foundation
 import FoundationNetworking
 #endif
 
+public struct EpicDecisionPage: Equatable, Sendable {
+    public let decisions: [EpicDecision]
+    public let rawCount: Int
+
+    public init(decisions: [EpicDecision], rawCount: Int) {
+        self.decisions = decisions
+        self.rawCount = rawCount
+    }
+}
+
 extension ConductorAPIClient {
     // MARK: - Epic chat
 
@@ -170,11 +180,11 @@ extension ConductorAPIClient {
         return try await perform(request, as: EpicPolicy.self)
     }
 
-    public func epicDecisions(
+    public func epicDecisionPage(
         epicId: String,
         limit: Int = 200,
         offset: Int = 0
-    ) async throws -> [EpicDecision] {
+    ) async throws -> EpicDecisionPage {
         let segment = try Self.percentEncodedSegment(epicId)
         let list: LossyArray<EpicDecision> = try await get(
             "/api/tracker/v1/items/\(segment)/decisions",
@@ -183,7 +193,15 @@ extension ConductorAPIClient {
                 URLQueryItem(name: "offset", value: String(offset)),
             ]
         )
-        return list.values
+        return EpicDecisionPage(decisions: list.values, rawCount: list.rawCount)
+    }
+
+    public func epicDecisions(
+        epicId: String,
+        limit: Int = 200,
+        offset: Int = 0
+    ) async throws -> [EpicDecision] {
+        try await epicDecisionPage(epicId: epicId, limit: limit, offset: offset).decisions
     }
 
     public func overrideEpicDecision(
