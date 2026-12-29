@@ -1,22 +1,33 @@
 import SwiftUI
 
 struct UserMessageBubble: View {
+    enum Style {
+        case tinted
+        case filled
+    }
+
     let text: String
     var isPending: Bool = false
+    var style: Style = .tinted
 
     var body: some View {
         HStack(spacing: 0) {
             Spacer(minLength: 48)
             Text(text)
                 .font(.body)
-                .foregroundStyle(Theme.foreground)
+                .foregroundStyle(style == .filled ? Theme.primaryForeground : Theme.foreground)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
                 .background(
-                    bubbleShape.fill(Theme.userBubbleBackground)
+                    bubbleShape.fill(
+                        style == .filled ? Theme.primary : Theme.userBubbleBackground
+                    )
                 )
                 .overlay(
-                    bubbleShape.strokeBorder(Theme.userBubbleBorder, lineWidth: 1)
+                    bubbleShape.strokeBorder(
+                        style == .filled ? Theme.primary : Theme.userBubbleBorder,
+                        lineWidth: 1
+                    )
                 )
                 .opacity(isPending ? 0.6 : 1)
         }
@@ -37,6 +48,7 @@ struct ComposerTextField: View {
     let placeholder: String
     @Binding var text: String
     var isDisabled: Bool = false
+    var cornerRadius: CGFloat = 14
 
     var body: some View {
         TextField(placeholder, text: $text, axis: .vertical)
@@ -46,14 +58,39 @@ struct ComposerTextField: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(Theme.card)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(Theme.border, lineWidth: 1)
             )
             .disabled(isDisabled)
+    }
+}
+
+@MainActor
+struct ContextRing: View {
+    let fraction: Double
+    var size: CGFloat = 15
+
+    private var lineWidth: CGFloat {
+        max(1.5, size * 0.16)
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Theme.border, lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: min(max(fraction, 0), 1))
+                .stroke(
+                    Theme.primary,
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: size, height: size)
     }
 }
 

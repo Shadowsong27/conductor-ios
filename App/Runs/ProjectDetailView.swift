@@ -4,9 +4,11 @@ import ConductorCore
 @MainActor
 struct ProjectDetailView: View {
     @ObservedObject var model: ProjectsModel
+    @EnvironmentObject private var session: AppSession
     let project: TrackerItem
 
     @State private var closedExpanded = false
+    @State private var openedEpicRoute: EpicChatRoute?
 
     private var epicList: ProjectsCore.EpicList? {
         model.epics[project.id]
@@ -14,6 +16,14 @@ struct ProjectDetailView: View {
 
     private var epicError: String? {
         model.epicErrors[project.id]
+    }
+
+    private var supportsEpicChat: Bool {
+        project.tracker != "plane"
+    }
+
+    private var epicOverviews: [String: EpicOverview] {
+        model.epicOverviews[project.id] ?? [:]
     }
 
     var body: some View {
@@ -31,10 +41,18 @@ struct ProjectDetailView: View {
                 if !list.open.isEmpty {
                     Section {
                         ForEach(list.open) { epic in
-                            epicRow(epic)
+                            if supportsEpicChat {
+                                openEpicRow(epic)
+                            } else {
+                                epicRow(epic)
+                            }
                         }
                     } header: {
-                        sectionHeader("Epics")
+                        if supportsEpicChat {
+                            SectionHeaderLabel(title: "Epics · tap to open Autopilot Chat")
+                        } else {
+                            sectionHeader("Epics")
+                        }
                     }
                 }
                 if !list.closed.isEmpty {
@@ -62,10 +80,25 @@ struct ProjectDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
             await model.loadEpics(projectID: project.id)
+            if supportsEpicChat {
+                await model.loadEpicOverviews(projectID: project.id)
+            }
         }
         .task(id: project.id) {
             if model.epics[project.id] == nil {
                 await model.loadEpics(projectID: project.id)
+                if supportsEpicChat {
+                    await model.loadEpicOverviews(projectID: project.id)
+                }
+            }
+        }
+        .navigationDestination(item: $openedEpicRoute) { route in
+            if let credentials = session.credentials {
+                EpicChatView(
+                    route: route,
+                    credentials: credentials,
+                    transport: session.transport
+                )
             }
         }
     }
@@ -104,6 +137,46 @@ struct ProjectDetailView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private func openEpicRow(_ epic: TrackerItem) -> some View {
+        let overview = epicOverviews[epic.id]
+        let mode = overview?.epicMode ?? epic.epicMode
+        let secondLine: String
+        if let overview {
+            secondLine = EpicChatText.projectLine(
+                status: overview.status,
+                running: overview.running,
+                done: overview.done,
+                counted: overview.counted
+            )
+        } else {
+            secondLine = epic.status.rawValue
+        }
+        let key = epic.key ?? overview?.key ?? ""
+        let title = epic.title ?? overview?.title ?? ""
+        return Button {
+            openedEpicRoute = EpicChatRoute(
+                id: epic.id,
+                key: key,
+                title: title,
+                mode: mode ?? .paused
+            )
+        } label: {
+            EpicCardRow(
+                key: key,
+                title: title,
+                mode: mode,
+                secondLine: secondLine,
+                keyColor: mode == .autopilot ? Theme.primary : Theme.mutedForeground,
+                dotColor: nil,
+                showsChevron: true
+            )
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private func epicRow(_ epic: TrackerItem) -> some View {

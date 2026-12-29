@@ -73,6 +73,7 @@ enum UIFixtures {
 
     static func streams() -> [String: [String]] {
         [
+            "/api/v1/conductor/epics/epic-2/autopilot-chat/stream": [],
             "/api/v1/coding-chats/chat-2/turns/turn-1/stream": [
                 "{\"type\":\"tool\",\"id\":\"live-read\",\"name\":\"Read\",\"path\":\".github/workflows/ci.yml\"}",
                 "{\"type\":\"tool_result\",\"id\":\"live-read\",\"isError\":false}",
@@ -521,6 +522,378 @@ enum UIFixtures {
             "oldest_filed_at": iso(minutesAgo: 75),
         ]
 
+        let epicUsage: [String: Any] = [
+            "input_tokens": 4200,
+            "output_tokens": 900,
+            "cache_read_tokens": 12000,
+            "cache_write_tokens": 800,
+            "cost_usd": 0.42,
+            "context_tokens": 76000,
+            "context_window": 200000,
+        ]
+        let epicTwoUsage: [String: Any] = [
+            "input_tokens": 1800,
+            "output_tokens": 200,
+            "cache_read_tokens": 5000,
+            "cache_write_tokens": 300,
+            "cost_usd": 0.12,
+            "context_tokens": 62000,
+            "context_window": 200000,
+        ]
+        let epicReplyText = """
+        All 4 iOS overhaul waves and your `herdr`/resume PRs are merged on `main`:
+
+        - **PR #14** — Model/Effort sheet, context ring + `/compact`, message queueing.
+        - **PR #13** — unified `herdr` + `tmux` discovery and `New | Existing` resume.
+        """
+        let epicOneUserMessage: [String: Any] = [
+            "role": "user",
+            "text": "Keep going on the remaining iOS PRs and let me know when it's ready to run in Xcode.",
+            "createdAt": iso(minutesAgo: 125),
+        ]
+        let epicOneReplyMessage: [String: Any] = [
+            "role": "assistant",
+            "text": epicReplyText,
+            "parts": [["type": "text", "text": epicReplyText]],
+            "createdAt": iso(minutesAgo: 2),
+        ]
+        let epicOneUsage = epicUsage
+        let epicOneSession: [String: Any] = [
+            "id": "sess-open-1",
+            "status": "open",
+            "turns": 14,
+            "harness": "claude",
+            "model": "sonnet",
+            "effort": "high",
+            "usage": epicOneUsage,
+            "opened_at": iso(minutesAgo: 300),
+            "last_turn_at": iso(minutesAgo: 2),
+            "title": "Wave 4 iOS push",
+            "messages": [epicOneUserMessage, epicOneReplyMessage],
+            "queued_messages": [],
+        ]
+        let epicOneSnapshot: [String: Any] = [
+            "epic_id": "epic-1",
+            "agent_ready": true,
+            "session": epicOneSession,
+            "turn_in_progress": false,
+        ]
+        let epicOneOpenEntry: [String: Any] = [
+            "id": "sess-open-1",
+            "status": "open",
+            "turns": 14,
+            "harness": "claude",
+            "model": "sonnet",
+            "effort": "high",
+            "title": "Wave 4 iOS push",
+            "opened_at": iso(minutesAgo: 300),
+            "last_turn_at": iso(minutesAgo: 2),
+        ]
+        let epicOneClosedEntry: [String: Any] = [
+            "id": "sess-closed-1",
+            "status": "closed",
+            "turns": 22,
+            "harness": "claude",
+            "model": "sonnet",
+            "effort": "high",
+            "title": "Theme parity & policy guards",
+            "opened_at": iso(minutesAgo: 2100),
+            "closed_at": iso(minutesAgo: 1560),
+            "last_turn_at": iso(minutesAgo: 1560),
+        ]
+        let epicOneAnswerDecision: [String: Any] = [
+            "id": "dec-1",
+            "question": "[CND-4948] approval: Finish?",
+            "decision": "Finish as is",
+            "rationale": "PR #2287 passed all unit tests and conductor-review on a CLEAN head; answered prose O1 so the daemon finishes the merge without restarting the build and re-queues nothing. CND-4948 then records the policy note and CND-4950 confirms the follow-up is stable.",
+            "status": "active",
+            "promoted_rule_id": NSNull(),
+            "override_decision": NSNull(),
+            "created_at": iso(minutesAgo: 120),
+        ]
+        let epicOneDecisionTwo: [String: Any] = [
+            "id": "dec-2",
+            "question": "[CND-4946] approval: Continue build",
+            "decision": "Continue build",
+            "rationale": "Converging cleanly on 5/5 commits; approved up to 10.",
+            "status": "active",
+            "promoted_rule_id": NSNull(),
+            "override_decision": NSNull(),
+            "created_at": iso(minutesAgo: 200),
+        ]
+        let epicOneDecisionThree: [String: Any] = [
+            "id": "dec-3",
+            "question": "[CND-4911] approval: Resume after public flip",
+            "decision": "Resume after public flip",
+            "rationale": "Operator authorized switching conductor-ios to public.",
+            "status": "active",
+            "promoted_rule_id": NSNull(),
+            "override_decision": NSNull(),
+            "created_at": iso(minutesAgo: 260),
+        ]
+        let epicOneDecisionFour: [String: Any] = [
+            "id": "dec-4",
+            "question": "[CND-4890] choice: Pick a layout",
+            "decision": "Stacked",
+            "rationale": "Easier to scan on a phone.",
+            "status": "active",
+            "promoted_rule_id": NSNull(),
+            "override_decision": NSNull(),
+            "created_at": iso(minutesAgo: 320),
+        ]
+        let epicOneDecisionFive: [String: Any] = [
+            "id": "dec-5",
+            "question": "Scope the first wave",
+            "decision": "Ship the chat",
+            "rationale": "Smallest visible step.",
+            "status": "active",
+            "promoted_rule_id": NSNull(),
+            "override_decision": NSNull(),
+            "created_at": iso(minutesAgo: 380),
+        ]
+        let epicOneAnswerAction: [String: Any] = [
+            "id": "action-answer-1",
+            "kind": "answer",
+            "at": iso(minutesAgo: 12),
+            "item_key": "CND-4948",
+            "decision": epicOneAnswerDecision,
+        ]
+        let epicOneHandoffAction: [String: Any] = [
+            "id": "action-handoff-1",
+            "kind": "handoff",
+            "at": iso(minutesAgo: 120),
+            "item_key": "CND-4911",
+            "item_title": "Quota exhausted",
+            "red_line": "money",
+            "settled": true,
+        ]
+        let epicOneActions: [String: Any] = [
+            "session": ["id": "sess-open-1", "turns": 14],
+            "turn_in_progress": false,
+            "truncated": false,
+            "actions": [epicOneAnswerAction, epicOneHandoffAction],
+        ]
+        let epicOnePolicy: [String: Any] = [
+            "epic_id": "epic-1",
+            "epic_mode": "autopilot",
+            "revision": 5,
+            "auto_drive_policy": [
+                "ui_design_board": "required",
+                "release_closeout": "manual",
+                "north_star_brief": "Deliver visual and UX parity between Conductor iOS and Conductor Web (17 themes, 5-tab nav, Settings), upgrade Coding Chat, and add deterministic UI evidence guards.",
+                "guardrails": [
+                    "Never waive UI design boards.",
+                    "Port exact Web theme tokens.",
+                    "Never commit .xcodeproj or signing secrets.",
+                    "Keep pull requests small and focused.",
+                    "No backend change without a ticket.",
+                ],
+            ],
+        ]
+        let epicOneDecisions: [[String: Any]] = [
+            epicOneAnswerDecision,
+            epicOneDecisionTwo,
+            epicOneDecisionThree,
+            epicOneDecisionFour,
+            epicOneDecisionFive,
+        ]
+        let epicPastSession: [String: Any] = [
+            "id": "sess-closed-1",
+            "status": "closed",
+            "turns": 22,
+            "harness": "claude",
+            "model": "sonnet",
+            "effort": "high",
+            "opened_at": iso(minutesAgo: 2100),
+            "closed_at": iso(minutesAgo: 1560),
+            "messages": [
+                [
+                    "role": "user",
+                    "text": "Refine the theme tokens for Settings.",
+                    "createdAt": iso(minutesAgo: 1800),
+                ],
+                [
+                    "role": "assistant",
+                    "text": "Ported the Notion Light and Catppuccin Frappé tokens.",
+                    "parts": [[
+                        "type": "text",
+                        "text": "Ported the Notion Light and Catppuccin Frappé tokens.",
+                    ]],
+                    "createdAt": iso(minutesAgo: 1780),
+                ],
+            ],
+            "queued_messages": [],
+            "turn_in_progress": false,
+        ]
+
+        let epicTwoUserMessage: [String: Any] = [
+            "role": "user",
+            "text": "Review the release notes and draft a summary.",
+            "createdAt": iso(minutesAgo: 2),
+        ]
+        let epicTwoQueuedMessage: [String: Any] = [
+            "id": "queued-epic-1",
+            "text": "Also capture the Settings theme picker in both Light and Dark.",
+            "created_at": iso(minutesAgo: 0),
+        ]
+        let epicTwoSession: [String: Any] = [
+            "id": "sess-open-2",
+            "status": "open",
+            "turns": 3,
+            "harness": "claude",
+            "model": "sonnet",
+            "effort": "high",
+            "usage": epicTwoUsage,
+            "opened_at": iso(minutesAgo: 60),
+            "last_turn_at": iso(minutesAgo: 1),
+            "title": "Wave 5 release notes",
+            "messages": [epicTwoUserMessage],
+            "queued_messages": [epicTwoQueuedMessage],
+        ]
+        let epicTwoSnapshot: [String: Any] = [
+            "epic_id": "epic-2",
+            "agent_ready": true,
+            "session": epicTwoSession,
+            "turn_in_progress": true,
+        ]
+        let epicTwoSessions: [[String: Any]] = [
+            [
+                "id": "sess-open-2",
+                "status": "open",
+                "turns": 3,
+                "harness": "claude",
+                "model": "sonnet",
+                "effort": "high",
+                "title": "Wave 5 release notes",
+                "opened_at": iso(minutesAgo: 60),
+                "last_turn_at": iso(minutesAgo: 1),
+            ],
+        ]
+        let epicTwoActions: [String: Any] = [
+            "session": ["id": "sess-open-2", "turns": 3],
+            "turn_in_progress": true,
+            "truncated": false,
+            "actions": [],
+        ]
+        let epicTwoPolicy: [String: Any] = [
+            "epic_id": "epic-2",
+            "epic_mode": "standard",
+            "revision": 2,
+            "auto_drive_policy": [
+                "ui_design_board": "required",
+                "release_closeout": "manual",
+                "north_star_brief": "Harden the core seams and keep the chat screens within the existing view budgets.",
+                "guardrails": [
+                    "Never waive UI design boards.",
+                    "Keep pull requests small and focused.",
+                ],
+            ],
+        ]
+        let epicTwoDecisionOne: [String: Any] = [
+            "id": "dec-2-1",
+            "question": "[CND-4970] approval: Continue wave",
+            "decision": "Continue wave",
+            "rationale": "The remaining seams are covered by tests.",
+            "status": "active",
+            "promoted_rule_id": NSNull(),
+            "override_decision": NSNull(),
+            "created_at": iso(minutesAgo: 90),
+        ]
+        let epicTwoDecisionTwo: [String: Any] = [
+            "id": "dec-2-2",
+            "question": "[CND-4969] choice: Keep polling interval",
+            "decision": "Ten seconds",
+            "rationale": "Matches the action poll interval.",
+            "status": "active",
+            "promoted_rule_id": NSNull(),
+            "override_decision": NSNull(),
+            "created_at": iso(minutesAgo: 140),
+        ]
+        let epicTwoDecisions: [[String: Any]] = [epicTwoDecisionOne, epicTwoDecisionTwo]
+
+        let autopilotOptions: [String: Any] = [
+            "harnesses": [
+                [
+                    "harness": "claude",
+                    "chat_ready": true,
+                    "models": [
+                        ["model": "sonnet", "efforts": ["low", "medium", "high", "max"]],
+                        ["model": "opus", "efforts": ["high"]],
+                    ],
+                ],
+                [
+                    "harness": "codex",
+                    "chat_ready": true,
+                    "models": [
+                        ["model": "gpt-fixture", "efforts": ["low", "medium", "high"]],
+                    ],
+                ],
+                [
+                    "harness": "agy",
+                    "chat_ready": false,
+                    "models": [],
+                ],
+            ],
+            "default_harness": "claude",
+            "default_model": "sonnet",
+            "default_effort": "high",
+        ]
+
+        func roadmapFeature(
+            _ id: String,
+            status: String = "running",
+            outcome: String? = nil
+        ) -> [String: Any] {
+            var feature: [String: Any] = ["id": id, "status": status]
+            feature["outcome"] = outcome ?? NSNull()
+            return feature
+        }
+        let epicOneFeatures: [[String: Any]] =
+            (0..<2).map { roadmapFeature("epic-1-run-\($0)") }
+            + (0..<8).map { roadmapFeature("epic-1-done-\($0)", outcome: "done") }
+        let epicTwoFeatures: [[String: Any]] =
+            (0..<4).map { roadmapFeature("epic-2-run-\($0)") }
+        let epicOneRoadmap: [String: Any] = [
+            "id": "epic-1",
+            "key": "CND-4897",
+            "title": "Conductor iOS UX Overhaul",
+            "status": "in_progress",
+            "epic_mode": "autopilot",
+            "has_north_star_brief": true,
+            "decision_count": 5,
+            "features": epicOneFeatures,
+        ]
+        let epicTwoRoadmap: [String: Any] = [
+            "id": "epic-2",
+            "key": "CND-4970",
+            "title": "Core Seam Hardening & RSI v2",
+            "status": "in_progress",
+            "epic_mode": "standard",
+            "has_north_star_brief": true,
+            "decision_count": 2,
+            "features": epicTwoFeatures,
+        ]
+        let epicOneItem: [String: Any] = [
+            "id": "epic-1",
+            "level": "epic",
+            "key": "CND-4897",
+            "title": "Conductor iOS UX Overhaul",
+            "rank": 1,
+            "status": "in_progress",
+            "tracker": "native",
+            "epic_mode": "autopilot",
+        ]
+        let epicTwoItem: [String: Any] = [
+            "id": "epic-2",
+            "level": "epic",
+            "key": "CND-4970",
+            "title": "Core Seam Hardening & RSI v2",
+            "rank": 2,
+            "status": "in_progress",
+            "tracker": "native",
+            "epic_mode": "standard",
+        ]
+
         let run: [String: Any] = [
             "issue_identifier": "CND-101",
             "title": "Add the settings tab",
@@ -581,7 +954,31 @@ enum UIFixtures {
 
         return [
             "/api/v1/mobile/summary": json(summary),
-            "/api/v1/state": json(["paused": false, "service_health": []]),
+            "/api/v1/state": json([
+                "paused": false,
+                "service_health": [],
+                "autopilot": [
+                    "gate_mode": "act",
+                    "epics": [
+                        [
+                            "id": "epic-1",
+                            "key": "CND-4897",
+                            "project_key": "CND",
+                            "title": "Conductor iOS UX Overhaul",
+                            "running": 2,
+                            "decisions": 5,
+                        ],
+                        [
+                            "id": "epic-2",
+                            "key": "CND-4970",
+                            "project_key": "CND",
+                            "title": "Core Seam Hardening & RSI v2",
+                            "running": 4,
+                            "decisions": 2,
+                        ],
+                    ],
+                ],
+            ]),
             "/api/v1/coding-chats": json(["chats": [chat, chatResumed, chatTwo]]),
             "/api/v1/coding-chats/options": json(codingOptions),
             "/api/v1/coding-chats/chat-1": json(thread),
@@ -601,20 +998,65 @@ enum UIFixtures {
                 "decisions": [decision, decisionTwo],
             ]),
             "/api/v1/conductor/chats": json([
-                "chats": [[
-                    "session_id": "session-1",
-                    "kind": "project",
-                    "label": "Conductor review",
-                    "url": "/conductor/session-1",
-                    "open": true,
-                ]],
+                "chats": [
+                    [
+                        "session_id": "chat-main",
+                        "kind": "main",
+                        "label": "main Conductor chat",
+                        "url": "/conductor/chat-main",
+                        "open": true,
+                    ],
+                    [
+                        "session_id": "session-1",
+                        "kind": "project",
+                        "label": "CND Conductor chat",
+                        "url": "/conductor/session-1",
+                        "open": true,
+                    ],
+                    [
+                        "session_id": "chat-decision",
+                        "kind": "decision",
+                        "label": "decision chat · PR #2246",
+                        "url": "/conductor/chat-decision",
+                        "open": true,
+                    ],
+                ],
             ]),
+            "/api/v1/conductor/options": json(autopilotOptions),
+            "/api/v1/conductor/epics/epic-1/autopilot-chat": json(epicOneSnapshot),
+            "/api/v1/conductor/epics/epic-1/autopilot-chat/sessions": json([
+                epicOneOpenEntry,
+                epicOneClosedEntry,
+            ]),
+            "/api/v1/conductor/epics/epic-1/autopilot-chat/actions": json(epicOneActions),
+            "/api/v1/conductor/epics/epic-2/autopilot-chat": json(epicTwoSnapshot),
+            "/api/v1/conductor/epics/epic-2/autopilot-chat/sessions": json(epicTwoSessions),
+            "/api/v1/conductor/epics/epic-2/autopilot-chat/actions": json(epicTwoActions),
+            "/api/v1/conductor/sessions/sess-closed-1": json(epicPastSession),
+            "/api/tracker/v1/items/epic-1/auto-drive-policy": json(epicOnePolicy),
+            "/api/tracker/v1/items/epic-1/decisions": json(epicOneDecisions),
+            "/api/tracker/v1/items/epic-2/auto-drive-policy": json(epicTwoPolicy),
+            "/api/tracker/v1/items/epic-2/decisions": json(epicTwoDecisions),
             "/api/v1/runs": json([
                 "window": "24h",
                 "runs": [run, runTwo],
             ]),
             "/api/tracker/v1/projects": json([
-                ["id": "project-1", "level": "project", "key": "CND", "title": "Conductor", "status": "in_progress"],
+                [
+                    "id": "project-1",
+                    "level": "project",
+                    "key": "CND",
+                    "title": "Conductor",
+                    "status": "in_progress",
+                    "tracker": "native",
+                ],
+            ]),
+            "/api/tracker/v1/projects/project-1/roadmap": json([
+                "epics": [epicOneRoadmap, epicTwoRoadmap],
+            ]),
+            "/api/tracker/v1/projects/project-1/items": json([
+                "items": [epicOneItem, epicTwoItem],
+                "total": 2,
             ]),
         ]
     }

@@ -92,6 +92,7 @@ public final class EpicChatsListCore {
 
     private let client: ConductorAPIClient
     private var replyReadSequence: [String: Int] = [:]
+    private var loadSequence = 0
 
     public init(client: ConductorAPIClient) {
         self.client = client
@@ -99,18 +100,29 @@ public final class EpicChatsListCore {
     }
 
     public func load() async {
+        loadSequence += 1
+        let sequence = loadSequence
         state.isLoading = true
         state.error = nil
         let projects: [TrackerItem]
         do {
             projects = try await client.projects()
         } catch is CancellationError {
+            guard sequence == loadSequence else {
+                return
+            }
             state.isLoading = false
             return
         } catch {
+            guard sequence == loadSequence else {
+                return
+            }
             state.error = conductorErrorMessage(for: error)
             state.isLoading = false
             state.hasLoaded = true
+            return
+        }
+        guard sequence == loadSequence else {
             return
         }
 
@@ -150,6 +162,9 @@ public final class EpicChatsListCore {
                 }
                 return collected
             }
+            guard sequence == loadSequence else {
+                return
+            }
             for result in results {
                 switch result.fetch {
                 case .success(let epics):
@@ -184,6 +199,23 @@ public final class EpicChatsListCore {
             return lhs.id < rhs.id
         }
 
+        let previous = Dictionary(
+            state.rows.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        rows = rows.map { row in
+            guard row.mode != .paused, let old = previous[row.id] else {
+                return row
+            }
+            var updated = row
+            updated.hasOpenSession = old.hasOpenSession
+            updated.repliedAt = old.repliedAt
+            return updated
+        }
+
+        guard sequence == loadSequence else {
+            return
+        }
         state.rows = rows
         state.error = firstFailure
         state.isLoading = false
