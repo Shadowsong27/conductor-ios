@@ -47,7 +47,7 @@ The `testing` context has the full rules. It wins over any other test instructio
       `docs/ci-runner-capacity.md` — what to do when a macOS CI job is cancelled before any step runs.
       Validation: `grep -n 'ci-runner-capacity' README.md` prints one line.
 - [x] 1.3 Run the hygiene patterns over the new doc before pushing (R2).
-      Validation: `grep -nEi 'homelab|dev-devmachine|devmachine|prod-core|macbookpro|yingchi|192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.' docs/ci-runner-capacity.md README.md` prints nothing.
+      Validation: the `repo-guards` check (public-repo-hygiene, patterns in `.github/workflows/repo-guards.yml`) passes on the PR; the doc names no internal host, private IP or Tailscale address.
 
 ## 2. Show ui-evidence completes on the PR
 
