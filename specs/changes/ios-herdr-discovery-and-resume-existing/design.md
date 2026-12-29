@@ -204,7 +204,7 @@ server's reason through `conductorErrorMessage`, which covers `session_not_found
 The fixture transport matches on the path only. Query strings do not matter, and no POST is
 needed, because the resumed screenshot opens the fixture chat from the list. The new captures are
 `code-sheet-existing` (Chats → `Resume Existing`) and `coding-thread-resumed`. The `code-terminals`
-capture now shows the discovered list. `ci.yml`'s screen list and the `of 17` text become 23.
+capture now shows the discovered list. `ci.yml`'s screen list and the `of 17` text become 29.
 AGENTS.md's "17 named PNG files" becomes 23, and the new board is listed.
 
 ## Visual Delta

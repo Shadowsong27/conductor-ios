@@ -170,7 +170,7 @@ and UI test, CI, AGENTS.md and board 4. It fits in one part.
       build and 29 screenshots. Fix compile errors that show only in CI (R1)
 <!-- opsx:tdd:5.3:begin -->
   - **Input**: gh run list --branch <feature branch> --limit 1, then gh run view <run-id> --log-failed
-  - **Expected Output**: Run conclusion success: Run ConductorCore tests, Build iOS simulator app and Run Simulator screenshot tests all green; the log says Screenshots written: 23 of 29
+  - **Expected Output**: Run conclusion success: Run ConductorCore tests, Build iOS simulator app and Run Simulator screenshot tests all green; the log says Screenshots written: 29 of 29
   - **Validation**: gh run view <run-id> --json conclusion reports success, and the ios-simulator-screenshots artifact has 29 PNG files
 <!-- opsx:tdd:5.3:end -->
 - [ ] 5.4 Download `ios-simulator-screenshots` for the green head. Render the board at 390x844 in
