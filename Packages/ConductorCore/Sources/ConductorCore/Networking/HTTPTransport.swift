@@ -84,8 +84,8 @@ public extension HTTPTransport {
 public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
     private let session: URLSession
     private let lineSession: URLSession
-    private let redirectDelegate: NoRedirectDelegate
-    private let lineRedirectDelegate: NoRedirectDelegate
+    let redirectDelegate: NoRedirectDelegate
+    let lineRedirectDelegate: NoRedirectDelegate
 
     public init(timeout: TimeInterval = 15) {
         let configuration = URLSessionConfiguration.ephemeral
@@ -115,6 +115,12 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
             delegate: lineDelegate,
             delegateQueue: nil
         )
+    }
+
+    deinit {
+        // Finish in-flight streams before invalidating, so a `lines(_:)` consumer can drain.
+        session.finishTasksAndInvalidate()
+        lineSession.finishTasksAndInvalidate()
     }
 
     public func send(_ request: URLRequest) async throws -> HTTPResponse {

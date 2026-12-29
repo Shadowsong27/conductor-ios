@@ -57,7 +57,7 @@ final class TerminalScreenModel: ObservableObject {
     init(
         route: TerminalRoute,
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         defaults: UserDefaults = .standard
     ) {
         self.route = route
@@ -85,7 +85,8 @@ final class TerminalScreenModel: ObservableObject {
                 }
                 let api = ConductorAPIClient(
                     baseURL: credentials.serverURL,
-                    token: credentials.token
+                    token: credentials.token,
+                    transport: transport
                 )
                 return try api.terminalStreamRequest(
                     target: target,

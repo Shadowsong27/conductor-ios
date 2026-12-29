@@ -37,6 +37,24 @@ final class TerminalInputTests: XCTestCase {
         }
     }
 
+    func testClampedForPeekCapsSizeAtPeekLimit() {
+        let cases: [(input: TerminalSize, expected: TerminalSize)] = [
+            (TerminalSize(cols: 1000, rows: 1000), TerminalSize(cols: 240, rows: 120)),
+            (TerminalSize(cols: 300, rows: 50), TerminalSize(cols: 240, rows: 50)),
+            (TerminalSize(cols: 200, rows: 500), TerminalSize(cols: 200, rows: 120)),
+            (TerminalSize(cols: 240, rows: 120), TerminalSize(cols: 240, rows: 120)),
+            (TerminalSize(cols: 45, rows: 40), TerminalSize(cols: 45, rows: 40)),
+            (TerminalSize(cols: 0, rows: 0), TerminalSize(cols: 2, rows: 2)),
+        ]
+        for testCase in cases {
+            XCTAssertEqual(
+                testCase.input.clampedForPeek,
+                testCase.expected,
+                "input \(testCase.input.cols)x\(testCase.input.rows)"
+            )
+        }
+    }
+
     func testComposerStripsEscapesConvertsLineBreaksAndWrapsOnlyForBracketedPaste() throws {
         let text = "first line\nsecond \u{1B}[201~line\nthird\r\nfourth"
         let expectedText = "first line\rsecond [201~line\rthird\rfourth"

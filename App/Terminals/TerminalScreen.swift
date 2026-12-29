@@ -14,7 +14,7 @@ struct TerminalScreen: View {
     init(
         route: TerminalRoute,
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport,
         onStopFailure: @escaping (String) -> Void = { _ in }
     ) {
         self.route = route

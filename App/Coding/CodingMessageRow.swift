@@ -2,14 +2,24 @@ import SwiftUI
 import ConductorCore
 
 @MainActor
-struct CodingMessageRow: View {
+struct CodingMessageRow: View, Equatable {
     let message: CodingMessage
     let rowIndex: Int
     let expandedTools: Set<String>
     let groupOverrides: [String: Bool]
-    var isLive: Bool = false
+    let isLive: Bool
     let onToggleTool: (String) -> Void
     let onToggleGroup: (String, Bool) -> Void
+
+    // Each new non-closure input must be compared here, or an .equatable() row will not
+    // update when that input changes. The closures only reach @State in the thread view.
+    nonisolated static func == (lhs: CodingMessageRow, rhs: CodingMessageRow) -> Bool {
+        lhs.message == rhs.message
+            && lhs.rowIndex == rhs.rowIndex
+            && lhs.expandedTools == rhs.expandedTools
+            && lhs.groupOverrides == rhs.groupOverrides
+            && lhs.isLive == rhs.isLive
+    }
 
     static func toolKey(id: String, rowIndex: Int, partIndex: Int) -> String {
         id.isEmpty ? "row-\(rowIndex)-part-\(partIndex)" : id

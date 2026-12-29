@@ -13,7 +13,7 @@ final class SessionInboxModel: ObservableObject {
 
     init(
         store: CredentialStore = KeychainCredentialStore(),
-        transport: HTTPTransport = URLSessionTransport()
+        transport: HTTPTransport
     ) {
         let core = SessionInboxCore(store: store, transport: transport)
         self.core = core

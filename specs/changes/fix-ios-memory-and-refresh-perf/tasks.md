@@ -35,7 +35,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add `peekLimit`, `herdrPeek` and `clampedForPeek` to `TerminalSize` in `Terminal/TerminalTarget.swift` (D1)
+- [x] 1.1 Add `peekLimit`, `herdrPeek` and `clampedForPeek` to `TerminalSize` in `Terminal/TerminalTarget.swift` (D1)
 <!-- opsx:tdd:1.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter TerminalInputTests
   - **Expected Output**: Exit 0; the new clamp test passes
@@ -44,7 +44,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Test Cases (behaviours to cover):**
     - TC1: `TerminalSize.clampedForPeek` on 1000x1000, 300x50, 200x500, 240x120, 45x40 and 0x0 → 240x120, 240x50, 200x120, 240x120, 45x40 and 2x2 (one test, a list of cases)
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 In `TerminalWebSocketClient.connectNow()`, request 160 x 50 for a herdr Peek and 240 x 120 for any other Peek; remove `peekDimension` (D2)
+- [x] 1.2 In `TerminalWebSocketClient.connectNow()`, request 160 x 50 for a herdr Peek and 240 x 120 for any other Peek; remove `peekDimension` (D2)
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter TerminalWebSocketClientTests
   - **Expected Output**: Exit 0 with the expected sizes changed from 1000 to the new values
@@ -54,7 +54,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: start a Peek client → the request asks for cols and rows 160x50 with observe=1 for a herdr target, and 240x120 for a Conductor terminal and an external tmux target. Extend testPeekRequestsThousandByThousandAndIgnoresPhoneSizeChanges with a list of targets and rename it
     - TC2: reconnect in Peek and switch Fit to Peek → covered by testReconnectIfNeededFromWaitingConnectsImmediatelyKeepingObserveValue and testSwitchFitToPeekSendsModeBeforeClosingAndReconnectsObserve, with 1000 changed to 240 and 120
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add a `deinit` to `URLSessionTransport` that calls `finishTasksAndInvalidate()` on both sessions, and make the two delegate properties internal (D3)
+- [x] 1.3 Add a `deinit` to `URLSessionTransport` that calls `finishTasksAndInvalidate()` on both sessions, and make the two delegate properties internal (D3)
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter URLSessionTransportTests
   - **Expected Output**: Exit 0 on macOS
@@ -63,7 +63,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: send one request, then release the only reference to the transport → weak references to both session delegates become nil within 2 seconds
     - TC2 (macOS): call `lines(_:)`, release the transport after the first line, read on → all 50 lines arrive. Extend testLinesDeliversFirstNDJSONLineBeforeStreamEnds
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 Remove the default `transport` argument from `ConductorAPIClient.init` (D4)
+- [x] 1.4 Remove the default `transport` argument from `ConductorAPIClient.init` (D4)
 
 ## 2. App: terminal memory and shared transport
 
@@ -75,9 +75,9 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 In `App/Terminals/TerminalHostView.swift`, store `paneSize.clampedForPeek` in `hydrate` and set the scrollback to 2000 (D1, D8)
-- [ ] 2.2 In `App/Terminals/TerminalScreenModel.swift`, pass the given `transport` to the `ConductorAPIClient` in the request builder (D4)
-- [ ] 2.3 Remove the `= URLSessionTransport()` default from every initialiser in `App/` except `AppSession.init` (D4)
+- [x] 2.1 In `App/Terminals/TerminalHostView.swift`, store `paneSize.clampedForPeek` in `hydrate` and set the scrollback to 2000 (D1, D8)
+- [x] 2.2 In `App/Terminals/TerminalScreenModel.swift`, pass the given `transport` to the `ConductorAPIClient` in the request builder (D4)
+- [x] 2.3 Remove the `= URLSessionTransport()` default from every initialiser in `App/` except `AppSession.init` (D4)
 <!-- opsx:tdd:2.3:begin -->
   - **Input**: git grep -n 'URLSessionTransport()' -- App Packages/ConductorCore/Sources
   - **Expected Output**: One line: the default argument of AppSession.init in App/AppSession.swift
@@ -94,9 +94,9 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Make `CodingMessageRow` `Equatable`, make `isLive` a `let` without a default, and apply `.equatable()` to the row in `CodingChatThreadView.storedRow(index:)` only (D5)
-- [ ] 3.2 Remove the poll task and `scenePhase` from `SessionInboxView`, run the `CodingTabView` poll loop on both sides, and correct its comment (D6)
-- [ ] 3.3 Add `refreshBadgeAppearance()` to `ThemeStore` and call it from the two badge `onChange` handlers in `RootTabView` (D7)
+- [x] 3.1 Make `CodingMessageRow` `Equatable`, make `isLive` a `let` without a default, and apply `.equatable()` to the row in `CodingChatThreadView.storedRow(index:)` only (D5)
+- [x] 3.2 Remove the poll task and `scenePhase` from `SessionInboxView`, run the `CodingTabView` poll loop on both sides, and correct its comment (D6)
+- [x] 3.3 Add `refreshBadgeAppearance()` to `ThemeStore` and call it from the two badge `onChange` handlers in `RootTabView` (D7)
 
 ## 4. Verification
 
