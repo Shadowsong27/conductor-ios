@@ -117,6 +117,12 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
         )
     }
 
+    deinit {
+        // Finish in-flight streams before invalidating, so a `lines(_:)` consumer can drain.
+        session.finishTasksAndInvalidate()
+        lineSession.finishTasksAndInvalidate()
+    }
+
     public func send(_ request: URLRequest) async throws -> HTTPResponse {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
