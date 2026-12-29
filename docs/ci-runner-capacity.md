@@ -85,9 +85,14 @@ or `main`'s current head for a push run.
    gh run rerun <run> --failed -R Shadowsong27/conductor-ios
    ```
 
-4. Wait for the attempt to finish before starting another rerun.
-5. Repeat at most **3 reruns per run**. After the third rerun, stop and report
-   the run ids, attempts and annotations as a capacity incident.
+4. Wait for the attempt to finish, then classify it again with the commands
+   above. Rerun only if it is still a "runner not acquired" cancellation. If a
+   runner was acquired and a step failed, it is a genuine failure: fix the code
+   and do not rerun.
+5. Repeat at most **3 reruns per run**. After the third rerun, report a capacity
+   incident (run ids, attempts and annotations) only if that attempt still
+   shows the runner-acquisition cancellation. If it shows a genuine failure,
+   handle it as one.
 
 ## Never
 
