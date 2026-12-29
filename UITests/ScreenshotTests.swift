@@ -642,8 +642,13 @@ final class ScreenshotTests: XCTestCase {
         target: XCUIDevice.Appearance,
         oldWindowAppearance: String
     ) {
-        guard !isSelected(element, timeout: 10),
-              windowAppearance(in: app) == oldWindowAppearance else { return }
+        guard !isSelected(element, timeout: 10) else { return }
+        guard windowAppearance(in: app) == oldWindowAppearance else {
+            // The window already has the new style, so the app is slow or wrong. Fail now:
+            // a second wait would turn the 10 second limit into 20 seconds and hide it.
+            XCTFail("\(element) must be selected; \(selectionContext(device: device, app: app))")
+            return
+        }
         device.appearance = oppositeAppearance(of: target)
         Thread.sleep(forTimeInterval: 1.0)
         device.appearance = target
