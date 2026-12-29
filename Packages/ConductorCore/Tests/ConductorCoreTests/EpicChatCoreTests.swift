@@ -1737,6 +1737,7 @@ final class EpicChatCoreTests: XCTestCase {
         }
         XCTAssertNotNil(followReadIndex)
         await activeTask.value
+        await waitUntil { !core.state.turnInProgress }
         XCTAssertNil(core.state.pastSession)
         XCTAssertFalse(core.state.turnInProgress)
     }
