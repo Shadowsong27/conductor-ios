@@ -34,6 +34,7 @@ enum UIFixtures {
         let store = InMemoryCredentialStore(
             credentials: ServerCredentials(serverURL: serverURL, token: token)
         )
+        UserDefaults.standard.set(["chat-resumed"], forKey: CodingChatsCore.resumedKey)
         return AppSession(store: store, transport: FixtureTransport(routes: routes(now: Date())))
     }
 
@@ -75,21 +76,77 @@ enum UIFixtures {
             "created_at": iso(minutesAgo: 30),
             "updated_at": iso(minutesAgo: 1),
         ]
+        let chatResumed: [String: Any] = [
+            "id": "chat-resumed",
+            "label": "Debug Conductor chat session 3",
+            "harness": "agy",
+            "model": "gemini-4-neon",
+            "effort": "high",
+            "mode": "build",
+            "cwd": "/srv/agentic-conductor",
+            "isolated": false,
+            "build_allowed": true,
+            "session_id": "48ced859-1111-4222-8333-444444444444",
+            "status": "idle",
+            "last_preview": "Checking ChatSessions queue persistence on reconnect…",
+            "turns": 4,
+            "created_at": iso(minutesAgo: 300),
+            "updated_at": iso(minutesAgo: 8),
+            "last_turn_at": iso(minutesAgo: 8),
+        ]
         let thread: [String: Any] = chat.merging([
             "messages": [
                 [
                     "role": "user",
                     "text": "Why does the build fail on main?",
                     "parts": [["type": "text", "text": "Why does the build fail on main?"]],
-                    "created_at": iso(minutesAgo: 10),
+                    "createdAt": iso(minutesAgo: 10),
                 ],
                 [
                     "role": "assistant",
                     "text": "A test expects an old colour. I changed the test and the build passes.",
                     "parts": [["type": "text", "text": "A test expects an old colour. I changed the test and the build passes."]],
-                    "created_at": iso(minutesAgo: 9),
+                    "createdAt": iso(minutesAgo: 9),
                 ],
             ],
+            "error": NSNull(),
+        ]) { _, new in new }
+        let resumedMessages: [[String: Any]] = [
+            [
+                "role": "user",
+                "imported": true,
+                "text": "Check why Coding Chat session 3 dropped events after reconnect.",
+                "operatorText": "Check why Coding Chat session 3 dropped events after reconnect.",
+                "createdAt": iso(minutesAgo: 40),
+            ],
+            [
+                "role": "assistant",
+                "imported": true,
+                "text": "Traced the drop to the SSE cursor resetting when the client reconnects after a turn finishes. Fixed in CodingTurnStream.swift.",
+                "parts": [[
+                    "type": "text",
+                    "text": "Traced the drop to the SSE cursor resetting when the client reconnects after a turn finishes. Fixed in CodingTurnStream.swift.",
+                ]],
+                "createdAt": iso(minutesAgo: 39),
+            ],
+            [
+                "role": "user",
+                "text": "Great — now check if queued messages survive a backgrounded app too.",
+                "operatorText": "Great — now check if queued messages survive a backgrounded app too.",
+                "createdAt": iso(minutesAgo: 7),
+            ],
+            [
+                "role": "assistant",
+                "text": "Checking ChatSessions queue persistence on reconnect…",
+                "parts": [[
+                    "type": "text",
+                    "text": "Checking ChatSessions queue persistence on reconnect…",
+                ]],
+                "createdAt": iso(minutesAgo: 6),
+            ],
+        ]
+        let resumedThread: [String: Any] = chatResumed.merging([
+            "messages": resumedMessages,
             "error": NSNull(),
         ]) { _, new in new }
 
@@ -127,6 +184,154 @@ enum UIFixtures {
             "agent_state": "working",
             "pane_command": NSNull(),
             "last_activity_at": iso(minutesAgo: 1),
+        ]
+
+        let agenticWorkspace: [String: Any] = [
+            "workspace_id": "ws-agentic-conductor",
+            "number": 1,
+            "label": "agentic-conductor",
+            "focused": true,
+            "tab_count": 5,
+            "pane_count": 5,
+            "agent_count": 1,
+            "agent_status": "done",
+            "agents": [
+                [
+                    "pane_id": "pane-1",
+                    "name": "lead",
+                    "agent": "agy",
+                    "agent_status": "done",
+                ],
+            ],
+        ]
+        let hexlineWorkspace: [String: Any] = [
+            "workspace_id": "ws-hexline",
+            "number": 2,
+            "label": "hexline",
+            "focused": false,
+            "tab_count": 4,
+            "pane_count": 4,
+            "agent_count": 4,
+            "agent_status": "idle",
+            "agents": [
+                [
+                    "pane_id": "pane-2",
+                    "name": "tests",
+                    "agent": "codex",
+                    "agent_status": "idle",
+                ],
+            ],
+        ]
+        let hlStacksWorkspace: [String: Any] = [
+            "workspace_id": "ws-hl-stacks",
+            "number": 3,
+            "label": "hl-stacks",
+            "focused": false,
+            "tab_count": 5,
+            "pane_count": 5,
+            "agent_count": 1,
+            "agent_status": "idle",
+            "agents": [
+                [
+                    "pane_id": "pane-3",
+                    "name": "shell",
+                    "agent": "claude",
+                    "agent_status": "idle",
+                ],
+            ],
+        ]
+        let herdrDefault: [String: Any] = [
+            "name": "default",
+            "created_at": iso(minutesAgo: 240),
+            "windows": 3,
+            "attached_clients": 0,
+            "agent_state": NSNull(),
+            "pane_command": NSNull(),
+            "last_activity_at": iso(minutesAgo: 3),
+            "attention_reason": NSNull(),
+            "source": "herdr",
+            "workspaces": [agenticWorkspace, hexlineWorkspace, hlStacksWorkspace],
+            "agent_count": 6,
+        ]
+        let moshWorkspace: [String: Any] = [
+            "workspace_id": "ws-mosh-trial",
+            "number": 1,
+            "label": "mosh-trial",
+            "focused": true,
+            "tab_count": 2,
+            "pane_count": 2,
+            "agent_count": 0,
+            "agent_status": "idle",
+        ]
+        let herdrMosh: [String: Any] = [
+            "name": "mosh-trial",
+            "created_at": iso(minutesAgo: 90),
+            "windows": 1,
+            "attached_clients": 0,
+            "agent_state": NSNull(),
+            "pane_command": NSNull(),
+            "last_activity_at": iso(minutesAgo: 20),
+            "attention_reason": NSNull(),
+            "source": "herdr",
+            "workspaces": [moshWorkspace],
+            "agent_count": 0,
+        ]
+        let tmuxOne: [String: Any] = [
+            "name": "hexline-delivery",
+            "created_at": iso(minutesAgo: 180),
+            "windows": 1,
+            "attached_clients": 0,
+            "agent_state": "idle",
+            "pane_command": "python3",
+            "last_activity_at": iso(minutesAgo: 15),
+            "source": "tmux",
+        ]
+        let tmuxTwo: [String: Any] = [
+            "name": "ideas-sweep-review-8799",
+            "created_at": iso(minutesAgo: 200),
+            "windows": 1,
+            "attached_clients": 0,
+            "agent_state": "idle",
+            "pane_command": "python3",
+            "last_activity_at": iso(minutesAgo: 25),
+            "source": "tmux",
+        ]
+
+        let externalOne: [String: Any] = [
+            "session_id": "48ced859-1111-4222-8333-444444444444",
+            "harness": "agy",
+            "title": "Debug Conductor chat session 3",
+            "cwd": "/srv/agentic-conductor",
+            "updated_at": iso(minutesAgo: 30),
+            "in_herdr": true,
+            "coding_chat_id": NSNull(),
+        ]
+        let externalTwo: [String: Any] = [
+            "session_id": "01a29c3e-2222-4333-8444-555555555555",
+            "harness": "codex",
+            "title": "Refresh shared HUD chrome",
+            "cwd": "/srv/hexline",
+            "updated_at": iso(minutesAgo: 120),
+            "in_herdr": true,
+            "coding_chat_id": NSNull(),
+        ]
+        let externalThree: [String: Any] = [
+            "session_id": "5e01f04c-3333-4444-8555-666666666666",
+            "harness": "claude",
+            "title": "hl-stacks-rc",
+            "cwd": "/srv/hl-stacks",
+            "updated_at": iso(minutesAgo: 180),
+            "in_herdr": false,
+            "coding_chat_id": NSNull(),
+        ]
+        let externalFour: [String: Any] = [
+            "session_id": "c78451ba-4444-4555-8666-777777777777",
+            "harness": "agy",
+            "title": "Autopilot HARN-4548",
+            "cwd": "/srv/agentic-conductor",
+            "updated_at": iso(minutesAgo: 240),
+            "in_herdr": false,
+            "coding_chat_id": NSNull(),
         ]
 
         let decision: [String: Any] = [
@@ -209,10 +414,16 @@ enum UIFixtures {
         return [
             "/api/v1/mobile/summary": json(summary),
             "/api/v1/state": json(["paused": false, "service_health": []]),
-            "/api/v1/coding-chats": json(["chats": [chat, chatTwo]]),
+            "/api/v1/coding-chats": json(["chats": [chat, chatResumed, chatTwo]]),
             "/api/v1/coding-chats/chat-1": json(thread),
+            "/api/v1/coding-chats/chat-resumed": json(resumedThread),
+            "/api/v1/coding-chats/external": json([
+                "sessions": [externalOne, externalTwo, externalThree, externalFour],
+            ]),
             "/api/v1/terminals": json(["terminals": [terminal, terminalTwo]]),
-            "/api/v1/terminals/external": json(["sessions": []]),
+            "/api/v1/terminals/external": json([
+                "sessions": [herdrDefault, herdrMosh, tmuxOne, tmuxTwo],
+            ]),
             "/api/v1/conductor/desk/decisions": json([
                 "filter_live": true,
                 "awaiting_brief": 0,

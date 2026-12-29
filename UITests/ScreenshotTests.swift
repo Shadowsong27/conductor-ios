@@ -33,12 +33,31 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments = ["-ui-fixtures"] + launchArguments
         app.launch()
 
-        // Code: Chats, then Terminals, then back to Chats.
+        // Code: Chats, the Existing sheet, Terminals, then back to Chats.
         XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20), "Code chats fixture is missing")
         capture("code-chats", theme: theme, into: directory)
 
+        let resumeExisting = app.buttons["↺ Resume Existing"].firstMatch
+        XCTAssertTrue(resumeExisting.waitForExistence(timeout: 20), "Resume Existing button is missing")
+        resumeExisting.tap()
+        let existingSegment = app.buttons["Existing"].firstMatch
+        XCTAssertTrue(existingSegment.waitForExistence(timeout: 20), "Existing segment is missing")
+        waitForSelected(existingSegment)
+        XCTAssertTrue(
+            app.staticTexts["Refresh shared HUD chrome"].firstMatch.waitForExistence(timeout: 20),
+            "External coding session fixture is missing"
+        )
+        capture("code-sheet-existing", theme: theme, into: directory)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20))
+
         app.buttons["Terminals"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Build shell"].waitForExistence(timeout: 20), "Terminals fixture is missing")
+        XCTAssertTrue(app.staticTexts["default"].waitForExistence(timeout: 20), "herdr session row is missing")
+        XCTAssertTrue(app.staticTexts["mosh-trial"].waitForExistence(timeout: 20), "Second herdr session row is missing")
+        XCTAssertTrue(app.staticTexts["hexline-delivery"].waitForExistence(timeout: 20), "tmux session row is missing")
+        XCTAssertTrue(app.staticTexts["herdr"].firstMatch.waitForExistence(timeout: 5), "herdr badge is missing")
+        XCTAssertTrue(app.staticTexts["tmux"].firstMatch.waitForExistence(timeout: 5), "tmux badge is missing")
         capture("code-terminals", theme: theme, into: directory)
 
         app.buttons["Chats"].firstMatch.tap()
@@ -49,6 +68,22 @@ final class ScreenshotTests: XCTestCase {
         let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The coding thread must hide the tab bar")
         capture("coding-thread", theme: theme, into: directory)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        XCTAssertTrue(
+            app.staticTexts["Debug Conductor chat session 3"].firstMatch.waitForExistence(timeout: 20),
+            "Resumed chat row is missing"
+        )
+        app.staticTexts["Debug Conductor chat session 3"].firstMatch.tap()
+        XCTAssertTrue(
+            app.staticTexts["Imported external history · 2 messages"].waitForExistence(timeout: 20),
+            "Resumed thread imported history divider is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts["Resumed in Conductor Coding Chat"].waitForExistence(timeout: 20),
+            "Resumed thread live divider is missing"
+        )
+        capture("coding-thread-resumed", theme: theme, into: directory)
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // Desk, Conductor and Runs.

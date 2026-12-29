@@ -38,17 +38,17 @@ and UI test, CI, AGENTS.md and board 4. It fits in one part.
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Extend `Models/TerminalModels.swift`. Add `ExternalTerminalSource` (`tmux|herdr|unknown`,
+- [x] 1.1 Extend `Models/TerminalModels.swift`. Add `ExternalTerminalSource` (`tmux|herdr|unknown`,
       lenient, default `.tmux`), `HerdrAgentStatus`, `HerdrAgent` and `HerdrWorkspace`. Add
       `source`, `workspaces` (lossy, default `[]`) and `agentCount` to `ExternalTerminal`, keeping
       its memberwise init source-compatible with defaults (design D1)
-- [ ] 1.2 Change `TerminalTarget.external` to `external(name:source:workspaceId:)` with defaults.
+- [x] 1.2 Change `TerminalTarget.external` to `external(name:source:workspaceId:)` with defaults.
       In `ConductorAPIClient.terminalStreamRequest`, append `source=herdr` and a percent-encoded
       `workspace_id` only for herdr. Leave the tmux query byte-identical (D2, R2)
-- [ ] 1.3 In `Inbox/SessionInboxSorter.swift`, make `InboxSession.id` `external:<source>:<name>`,
+- [x] 1.3 In `Inbox/SessionInboxSorter.swift`, make `InboxSession.id` `external:<source>:<name>`,
       and make `target` carry the source. Add `Inbox/DiscoveredSessions.swift` with
       `ExternalFilter`, counts, filter, herdr-first order, `rollupStatus` and the D3 meta texts
-- [ ] 1.4 Extend `ModelDecodingTests`, `ConductorAPIClientTests` and `SessionInboxSorterTests`, and
+- [x] 1.4 Extend `ModelDecodingTests`, `ConductorAPIClientTests` and `SessionInboxSorterTests`, and
       add `DiscoveredSessionsTests`, for the TCs of phase 1
 <!-- opsx:tdd:1.4:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter 'ModelDecodingTests|ConductorAPIClientTests|SessionInboxSorterTests|DiscoveredSessionsTests'
@@ -73,19 +73,19 @@ and UI test, CI, AGENTS.md and board 4. It fits in one part.
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 In `Models/CodingChatModels.swift`, add `ExternalCodingSession` (`session_id`,
+- [x] 2.1 In `Models/CodingChatModels.swift`, add `ExternalCodingSession` (`session_id`,
       `harness`, `title`, `cwd?`, `updated_at`, `in_herdr`, `coding_chat_id?`; a lossy list), add
       `resumeSessionId` to `CodingChatCreate` (encoded only when set), and add `imported` to
       `CodingMessage` (lenient, default false) (D6, D8)
-- [ ] 2.2 Add `externalCodingSessions(limit:)` to `ConductorAPIClient`
+- [x] 2.2 Add `externalCodingSessions(limit:)` to `ConductorAPIClient`
       (`GET /api/v1/coding-chats/external?limit=`)
-- [ ] 2.3 Add `Chat/ResumeExistingCore.swift`: load, harness filter, query, visible rows, the
+- [x] 2.3 Add `Chat/ResumeExistingCore.swift`: load, harness filter, query, visible rows, the
       selection default, `resumeTarget` (open existing, create, pasted UUID with harness and
       folder) and the button text. A 404 becomes the D11 line (D6, D11)
-- [ ] 2.4 Add `Chat/ImportedHistory.swift` with `markers(messages)` (D8). Add the resumed-id set to
+- [x] 2.4 Add `Chat/ImportedHistory.swift` with `markers(messages)` (D8). Add the resumed-id set to
       `CodingChatsCore` under `codingChat.resumed`, recorded when a create carries
       `resumeSessionId`, and pruned on load like `seenMarks` (D10)
-- [ ] 2.5 Extend `ModelDecodingTests`, `ConductorAPIClientTests` and `CodingChatsCoreTests`, and add
+- [x] 2.5 Extend `ModelDecodingTests`, `ConductorAPIClientTests` and `CodingChatsCoreTests`, and add
       `ResumeExistingCoreTests` and `ImportedHistoryTests`, for the TCs of phase 2
 <!-- opsx:tdd:2.5:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build --filter 'ModelDecodingTests|ConductorAPIClientTests|CodingChatsCoreTests|ResumeExistingCoreTests|ImportedHistoryTests'
@@ -114,13 +114,13 @@ and UI test, CI, AGENTS.md and board 4. It fits in one part.
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add the board tint tokens to `App/Theme.swift` (Visual Delta a). Add `App/Chips.swift`
+- [x] 3.1 Add the board tint tokens to `App/Theme.swift` (Visual Delta a). Add `App/Chips.swift`
       with `FilterPill` and `SourceBadge`. Add the optional `count` to `SegmentedSwitcher`, and pass
       the chat and terminal counts from `CodingTabView` (D5)
-- [ ] 3.2 Rework `SessionInboxView`: a `Conductor` card and a `Discovered on Host` card with pills,
+- [x] 3.2 Rework `SessionInboxView`: a `Conductor` card and a `Discovered on Host` card with pills,
       badges, the expandable herdr workspace sub-list, `Attach` and `Focus`, and a ↻ toolbar
       refresh. Keep swipe-to-stop and the empty state for conductor rows (D3, D4)
-- [ ] 3.3 Add `sourceBadge` to `TerminalRoute`. Set the herdr titles and show the badge in
+- [x] 3.3 Add `sourceBadge` to `TerminalRoute`. Set the herdr titles and show the badge in
       `TerminalScreen`'s navigation bar (D9)
 
 ## 4. Chats and resume UI
@@ -133,15 +133,15 @@ and UI test, CI, AGENTS.md and board 4. It fits in one part.
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 In `CodingChatsView`, add the `＋ New Chat | ↺ Resume Existing` strip and the `resumed`
+- [x] 4.1 In `CodingChatsView`, add the `＋ New Chat | ↺ Resume Existing` strip and the `resumed`
       badge. Pass the resumed-id set through `CodingChatsModel` (D7, D10)
-- [ ] 4.2 Refactor `NewCodingChatSheet` into the `Coding Chat` sheet: `initialMode`, the
+- [x] 4.2 Refactor `NewCodingChatSheet` into the `Coding Chat` sheet: `initialMode`, the
       `New | Existing` switcher, the footer button, and the New Form unchanged (D7)
-- [ ] 4.3 Add `App/Coding/ResumeExistingModel.swift` (an `ObservableObject` around
+- [x] 4.3 Add `App/Coding/ResumeExistingModel.swift` (an `ObservableObject` around
       `ResumeExistingCore`) and `App/Coding/ResumeExistingView.swift` (search field, pills, pick
       rows with badges, pasted-id folder field, inline errors). On resume, open the existing chat or
       create one, then open the thread (D6, D7, D11)
-- [ ] 4.4 In `CodingChatThreadView`, draw the two history dividers from `ImportedHistory.markers`,
+- [x] 4.4 In `CodingChatThreadView`, draw the two history dividers from `ImportedHistory.markers`,
       and add the `.principal` title and subtitle for a resumed chat (D8)
 
 ## 5. Evidence and documents
@@ -154,7 +154,7 @@ and UI test, CI, AGENTS.md and board 4. It fits in one part.
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 Copy `docs/design/ios-discovery-and-resume.html` byte for byte from
+- [x] 5.1 Copy `docs/design/ios-discovery-and-resume.html` byte for byte from
       `origin/docs/ios-discovery-and-resume-board` (`a807e58`). Update AGENTS.md: 21 PNG files,
       and list the new board next to `ios-ux-overhaul.html`
 <!-- opsx:tdd:5.1:begin -->
@@ -162,7 +162,7 @@ and UI test, CI, AGENTS.md and board 4. It fits in one part.
   - **Expected Output**: cmp prints nothing and exits 0; AGENTS.md names 21 PNG files and both boards
   - **Validation**: cmp exit 0; grep -n '21 named PNG' AGENTS.md finds one line
 <!-- opsx:tdd:5.1:end -->
-- [ ] 5.2 Extend `App/UIFixtures.swift` with the D12 herdr and tmux sessions, `chat-resumed` and
+- [x] 5.2 Extend `App/UIFixtures.swift` with the D12 herdr and tmux sessions, `chat-resumed` and
       the external coding sessions. Extend `ScreenshotTests.captureScreens` with
       `code-sheet-existing` and `coding-thread-resumed`, and assert that `herdr` and `tmux` rows
       are on `code-terminals`. Update `ci.yml`'s screen list and the `of 21` text (D12, R5)
