@@ -34,7 +34,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add the temporary probe and the temporary six-switch UI test with its recovery steps, on the build branch only (D1, R1)
+- [x] 1.1 Add the temporary probe and the temporary six-switch UI test with its recovery steps, on the build branch only (D1, R1)
 - [ ] 1.2 Temporarily change the `ui-evidence` job in `.github/workflows/ci.yml` to run only that test with `-test-iterations 30`, print the probe log even when the test fails, and allow 60 minutes. Push, and wait for the job to end before the next push (D1, R3, R5)
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: The temporary ui-evidence job: `xcodebuild test ... -only-testing:ConductorMobileUITests/ScreenshotTests/<temporary test> -test-iterations 30`, then `xcrun simctl spawn "$DEVICE_ID" log show --predicate 'subsystem == "appearance-probe"'`
