@@ -53,7 +53,9 @@ struct MarkdownBlockView: View {
                     Text(item.number.map { "\($0)." } ?? "•")
                         .font(.body.monospacedDigit())
                         .foregroundStyle(Theme.mutedForeground)
-                        .frame(width: 24, alignment: .trailing)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: 24, alignment: .trailing)
                     MessageText(text: item.text)
                 }
                 .padding(.leading, CGFloat(item.level) * 12)
@@ -122,12 +124,13 @@ struct MarkdownBlockView: View {
         InlineMarkdownText(
             text: text,
             font: isHeader ? .footnote.weight(.semibold) : .footnote,
-            color: isHeader ? Theme.accent : Theme.foreground
+            color: Theme.foreground
         )
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: swiftUIAlignment(alignment))
         .gridColumnAlignment(horizontalAlignment(alignment))
+        .background(isHeader ? Theme.accent : Color.clear)
         .overlay(
             Rectangle()
                 .stroke(Theme.border, lineWidth: 1)
