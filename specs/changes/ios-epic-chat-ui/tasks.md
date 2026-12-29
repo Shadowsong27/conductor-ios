@@ -194,7 +194,7 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
   - **Expected Output**: No output
   - **Validation**: Exit status 1 from the command, and the ui-evidence job is green.
 <!-- opsx:tdd:6.3:end -->
-- [ ] 6.4 Download the `ios-simulator-screenshots` artifact. Compare the 14 new files, `desk` and `conductor`
+- [x] 6.4 Download the `ios-simulator-screenshots` artifact. Compare the 14 new files, `desk` and `conductor`
       with the same board view in `notion-light` and `catppuccin-frappe`. Check that `coding-thread`,
       `coding-thread-live`, `coding-thread-queued` and `coding-model-sheet` look as they do on `main`. Fix
       mismatches. Write `## UI evidence` in the pull request body, with the images and each kept difference.
