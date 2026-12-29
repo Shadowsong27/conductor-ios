@@ -13,9 +13,10 @@ private struct CodingScrollTrigger: Equatable {
 @MainActor
 struct CodingChatThreadView: View {
     @StateObject private var model: CodingChatThreadModel
-    @StateObject private var dictation: SpeechDictation
     @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var composerFocused: Bool
     @State private var expandedTools: Set<String> = []
+    @State private var groupOverrides: [String: Bool] = [:]
     @State private var terminalRoute: TerminalRoute?
     @State private var isVisible = false
     @State private var isAtBottom = true
@@ -41,7 +42,6 @@ struct CodingChatThreadView: View {
                 onMarkSeen: onMarkSeen
             )
         )
-        _dictation = StateObject(wrappedValue: SpeechDictation())
         self.title = title
     }
 
@@ -76,27 +76,13 @@ struct CodingChatThreadView: View {
             }
             .onAppear {
                 isVisible = true
-                dictation.onTextChange = { text in
-                    model.setComposerText(text)
-                }
             }
             .onDisappear {
                 isVisible = false
-                dictation.stop()
                 model.deactivate()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 handleScenePhase(newPhase)
-            }
-            .onChange(of: model.state.isClosed) { _, isClosed in
-                if isClosed {
-                    dictation.stop()
-                }
-            }
-            .onChange(of: model.state.isSending) { _, isSending in
-                if isSending {
-                    dictation.stop()
-                }
             }
             .onChange(of: model.state.openedTerminal) { _, record in
                 guard let record else {
@@ -172,7 +158,6 @@ struct CodingChatThreadView: View {
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .background:
-            dictation.stop()
             model.deactivate()
         case .inactive:
             model.deactivate()
@@ -239,13 +224,6 @@ struct CodingChatThreadView: View {
         )
     }
 
-    private var showsWorkingLine: Bool {
-        guard model.state.hasTurnRunning else {
-            return false
-        }
-        return (model.state.liveTurn?.parts.count ?? 0) == 0
-    }
-
     private var transcript: some View {
         let markers = ImportedHistory.markers(model.state.messages)
         return ScrollViewReader { proxy in
@@ -270,18 +248,21 @@ struct CodingChatThreadView: View {
                             message: live.message,
                             rowIndex: model.state.messages.count + 1,
                             expandedTools: expandedTools,
+                            groupOverrides: groupOverrides,
+                            isLive: !live.isEnded,
                             onToggleTool: { key in
                                 toggleTool(key)
+                            },
+                            onToggleGroup: { key, isRunning in
+                                toggleGroup(key, isRunning: isRunning)
                             }
                         )
                     }
-                    if showsWorkingLine {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("Working…")
-                                .font(.footnote)
-                                .foregroundStyle(Theme.mutedForeground)
-                        }
+                    if model.state.hasTurnRunning {
+                        CodingStatusRow(
+                            live: model.state.liveTurn,
+                            startedAt: model.state.turnStartedAt
+                        )
                     }
                     Color.clear
                         .frame(height: 1)
@@ -292,6 +273,8 @@ struct CodingChatThreadView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
             .onAppear {
                 proxy.scrollTo("coding-chat-bottom", anchor: .bottom)
             }
@@ -328,8 +311,12 @@ struct CodingChatThreadView: View {
                 message: message,
                 rowIndex: index,
                 expandedTools: expandedTools,
+                groupOverrides: groupOverrides,
                 onToggleTool: { key in
                     toggleTool(key)
+                },
+                onToggleGroup: { key, isRunning in
+                    toggleGroup(key, isRunning: isRunning)
                 }
             )
         }
@@ -354,6 +341,11 @@ struct CodingChatThreadView: View {
         }
     }
 
+    private func toggleGroup(_ key: String, isRunning: Bool) {
+        let expanded = groupOverrides[key] ?? isRunning
+        groupOverrides[key] = !expanded
+    }
+
     private var composer: some View {
         VStack(spacing: 8) {
             if let error = model.state.error {
@@ -368,9 +360,6 @@ struct CodingChatThreadView: View {
                     .disabled(model.state.isLoading)
                     .frame(minHeight: 44)
                 }
-            }
-            if let reason = dictation.unavailableReason {
-                InlineErrorLine(text: reason)
             }
             if model.state.isClosed {
                 Text("This chat is closed.")
@@ -397,8 +386,24 @@ struct CodingChatThreadView: View {
             modelMenu
             effortMenu
             Spacer(minLength: 4)
-            modePicker
+            if composerFocused {
+                hideKeyboardButton
+            }
         }
+    }
+
+    private var hideKeyboardButton: some View {
+        Button {
+            composerFocused = false
+        } label: {
+            Label("Hide keyboard", systemImage: "keyboard.chevron.compact.down")
+                .font(.caption)
+                .foregroundStyle(Theme.mutedForeground)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Hide keyboard")
     }
 
     private var chatHarness: CodingHarness {
@@ -478,38 +483,17 @@ struct CodingChatThreadView: View {
         .contentShape(Rectangle())
     }
 
-    private var buildAllowed: Bool {
-        model.state.chat?.buildAllowed ?? true
-    }
-
-    private var modePicker: some View {
-        Picker(
-            "Mode",
-            selection: Binding(
-                get: { buildAllowed ? model.state.turnOptions.mode : .plan },
-                set: { model.selectMode($0) }
-            )
-        ) {
-            Text("Plan").tag(CodingMode.plan)
-            Text("Build").tag(CodingMode.build)
-        }
-        .pickerStyle(.segmented)
-        .frame(width: 116)
-        .disabled(!buildAllowed)
-        .accessibilityLabel("Mode")
-    }
-
     private var composerRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            micButton
             ComposerTextField(
                 placeholder: "Message",
                 text: Binding(
                     get: { model.state.composerText },
                     set: { model.setComposerText($0) }
                 ),
-                isDisabled: dictation.isDictating
+                isDisabled: false
             )
+            .focused($composerFocused)
             if model.state.hasTurnRunning {
                 stopButton
             } else {
@@ -528,30 +512,9 @@ struct CodingChatThreadView: View {
     }
 
     private func sendMessage() {
-        dictation.stop()
         Task { @MainActor in
             await model.send()
         }
-    }
-
-    private var micButton: some View {
-        Button {
-            if dictation.isDictating {
-                dictation.stop()
-            } else {
-                dictation.start(base: model.state.composerText)
-            }
-        } label: {
-            Image(systemName: dictation.isDictating ? "stop.circle.fill" : "mic.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(
-                    dictation.isDictating ? Theme.destructive : Theme.mutedForeground
-                )
-                .opacity(model.state.isSending ? 0.4 : 1)
-                .frame(width: 44, height: 44)
-        }
-        .disabled(model.state.isSending)
-        .accessibilityLabel(dictation.isDictating ? "Stop dictation" : "Dictate")
     }
 
     private var stopButton: some View {

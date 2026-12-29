@@ -129,6 +129,8 @@ public struct CodingChatDraft: Sendable, Equatable {
         self.workspace = workspace
         if case .folder = workspace {
             mode = .plan
+        } else {
+            mode = .build
         }
     }
 

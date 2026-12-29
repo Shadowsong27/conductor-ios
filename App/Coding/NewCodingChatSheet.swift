@@ -128,7 +128,6 @@ struct NewCodingChatSheet: View {
             }
             toolSection
             workspaceSection
-            modeSection
             modelSection
             labelSection
         }
@@ -316,30 +315,6 @@ struct NewCodingChatSheet: View {
         } footer: {
             if let reposError = model.state.reposError {
                 InlineErrorLine(text: reposError)
-            }
-        }
-    }
-
-    private var modeSection: some View {
-        Section {
-            Picker(
-                "Mode",
-                selection: Binding(
-                    get: { draft.buildAvailable ? draft.mode : .plan },
-                    set: { draft.mode = $0 }
-                )
-            ) {
-                Text("Plan").tag(CodingMode.plan)
-                Text("Build").tag(CodingMode.build)
-            }
-            .pickerStyle(.segmented)
-            .listRowBackground(Theme.card)
-            .disabled(!draft.buildAvailable || isCreating)
-        } header: {
-            Text("Mode")
-        } footer: {
-            if !draft.buildAvailable {
-                Text("Build needs a worktree.")
             }
         }
     }

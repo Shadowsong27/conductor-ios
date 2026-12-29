@@ -166,5 +166,10 @@ final class CodingChatDraftTests: XCTestCase {
         XCTAssertEqual(draft.mode, .plan)
         XCTAssertEqual(draft.request?.mode, .plan)
         XCTAssertEqual(draft.request?.cwd, "/tmp/work")
+
+        XCTAssertTrue(draft.worktree)
+        draft.selectWorkspace(.repository(id: "repo-1"))
+        XCTAssertEqual(draft.mode, .build)
+        XCTAssertEqual(draft.request?.mode, .build)
     }
 }
