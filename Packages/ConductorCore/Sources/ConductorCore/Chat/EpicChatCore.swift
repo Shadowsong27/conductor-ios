@@ -212,7 +212,7 @@ public final class EpicChatCore {
         state.isLoading = true
         do {
             let snapshot = try await client.epicChat(epicId: epicId)
-            guard generation == readGeneration else {
+            guard generation == readGeneration, state.pastSession == nil else {
                 return
             }
             applyLoadedSnapshot(snapshot)
@@ -427,6 +427,7 @@ public final class EpicChatCore {
             return
         }
         state.error = nil
+        readGeneration &+= 1
         actionReadGeneration &+= 1
         let generation = actionReadGeneration
         do {
@@ -434,11 +435,13 @@ public final class EpicChatCore {
             guard generation == actionReadGeneration else {
                 return
             }
+            readGeneration &+= 1
             stopFollow()
             state.pastSession = session
             state.turnInProgress = false
             state.liveTurn = nil
             state.turnStartedAt = nil
+            state.isLoading = false
             state.actions = []
             state.actionsTruncated = false
             state.actionsError = nil
@@ -710,6 +713,9 @@ public final class EpicChatCore {
     // MARK: - Private state application
 
     private func applyLoadedSnapshot(_ snapshot: EpicChatSnapshot) {
+        guard state.pastSession == nil else {
+            return
+        }
         let following = isFollowing
         state.agentReady = snapshot.agentReady
         state.session = snapshot.session
@@ -740,7 +746,7 @@ public final class EpicChatCore {
         state.isLoading = false
         state.hasLoaded = true
         state.error = nil
-        if snapshot.turnInProgress, !following, isActive {
+        if snapshot.turnInProgress, !following, isActive, state.pastSession == nil {
             startFollow()
         }
     }

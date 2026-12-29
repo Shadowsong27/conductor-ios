@@ -1304,6 +1304,76 @@ final class EpicChatCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testLateActiveLoadAfterPastSessionOpensIsDropped() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        await activateControlled(core, transport, mode: "standard")
+
+        let refreshTask = Task { @MainActor in await core.refreshActions() }
+        let refreshRequests = await transport.waitForRequestCount(6)
+        XCTAssertTrue(
+            refreshRequests[5].url?.absoluteString.contains("autopilot-chat/actions") == true
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 5,
+                EpicTestFixtures.actions(sessionId: "s1", turns: 2, turnInProgress: true)
+            )
+        )
+        let heldActiveLoad = await transport.waitForRequestCount(7)
+        XCTAssertTrue(
+            heldActiveLoad[6].url?.path
+                == "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+
+        let openTask = Task { @MainActor in await core.openSession(id: "past-1") }
+        let sessionRequests = await transport.waitForRequestCount(8)
+        XCTAssertEqual(sessionRequests[7].url?.path, "/api/v1/conductor/sessions/past-1")
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 7,
+                EpicTestFixtures.pastSession(
+                    id: "past-1",
+                    messages: [EpicTestFixtures.user("old"), EpicTestFixtures.assistant("old reply")]
+                )
+            )
+        )
+        let pastActionRequests = await transport.waitForRequestCount(9)
+        XCTAssertTrue(
+            pastActionRequests[8].url?.absoluteString
+                .contains("autopilot-chat/actions?session_id=past-1") == true
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 8,
+                EpicTestFixtures.actions(sessionId: "past-1", turns: 2)
+            )
+        )
+        await openTask.value
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+        XCTAssertFalse(core.state.turnInProgress)
+        XCTAssertNil(core.state.liveTurn)
+
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 6,
+                EpicTestFixtures.snapshot(
+                    sessionId: "s1",
+                    turns: 2,
+                    turnInProgress: true,
+                    messages: [EpicTestFixtures.user("live"), EpicTestFixtures.assistant("live reply")]
+                )
+            )
+        )
+        await refreshTask.value
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+        XCTAssertEqual(core.state.pastSession?.messages.map(\.text), ["old", "old reply"])
+        XCTAssertFalse(core.state.turnInProgress)
+        XCTAssertNil(core.state.liveTurn)
+    }
+
+    @MainActor
     func testTC4StartNewChatSuccessAndConflict() async throws {
         let (core, _) = try makeCore(responses: EpicTestFixtures.activateResponses(
             snapshot: EpicTestFixtures.snapshot(
