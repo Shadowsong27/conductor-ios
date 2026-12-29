@@ -429,7 +429,7 @@ struct SessionInboxView: View {
             HerdrStatusDot(status: DiscoveredSessions.rollupStatus(session))
         } else {
             Circle()
-                .fill(tmuxStateColor(session.agentState))
+                .fill(conductorStateColor(session))
                 .frame(width: 7, height: 7)
                 .frame(width: 13, height: 13)
         }
@@ -501,17 +501,6 @@ struct SessionInboxView: View {
             return session.isExited ? Theme.mutedForeground : Theme.needsYou
         case .working:
             return session.isExited ? Theme.mutedForeground : Theme.success
-        case .idle, .shell, .unknown:
-            return Theme.mutedForeground
-        }
-    }
-
-    private func tmuxStateColor(_ agentState: AgentState) -> Color {
-        switch agentState {
-        case .needsYou:
-            return Theme.needsYou
-        case .working:
-            return Theme.success
         case .idle, .shell, .unknown:
             return Theme.mutedForeground
         }

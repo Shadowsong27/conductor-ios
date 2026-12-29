@@ -17,6 +17,7 @@ enum CodingSide: Hashable, CaseIterable {
 private struct PollKey: Hashable {
     let side: CodingSide
     let active: Bool
+    let interval: RefreshInterval
 }
 
 /// Code holds Chats and Terminals behind a switcher. Terminals works on every server,
@@ -76,16 +77,21 @@ struct CodingTabView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
-        .task(id: PollKey(side: side, active: scenePhase == .active)) {
+        .task(id: PollKey(side: side, active: scenePhase == .active, interval: session.refreshInterval)) {
             // Terminals polls itself. On Chats, keep the switcher count alive,
             // only while the app is active; a return to active refreshes at once.
             guard side == .chats, scenePhase == .active else {
                 return
             }
             await inboxModel.poll()
+            // Auto-refresh Off means one fetch on arrival and no repeats.
+            guard session.refreshInterval != .off else {
+                return
+            }
             while !Task.isCancelled {
-                // Low Power Mode polls half as often.
-                let seconds: UInt64 = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 15
+                // The Settings interval applies; Low Power Mode polls half as often.
+                let base = UInt64(session.refreshInterval.rawValue)
+                let seconds = ProcessInfo.processInfo.isLowPowerModeEnabled ? base * 2 : base
                 try? await Task<Never, Never>.sleep(nanoseconds: seconds * 1_000_000_000)
                 guard !Task.isCancelled else {
                     return
