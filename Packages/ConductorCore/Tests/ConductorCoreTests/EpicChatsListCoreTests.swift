@@ -274,6 +274,50 @@ final class EpicChatsListCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testReloadKeepsReplyStateUntilPaused() async throws {
+        let projectsJSON = "["
+            + ListTestFixtures.project("p1", key: "ONE", title: "One", tracker: "native")
+            + "]"
+        let autopilotRoadmap = ListTestFixtures.roadmap([
+            ListTestFixtures.epic("e1", key: "ONE-1", mode: "autopilot", running: 1),
+        ])
+        let pausedRoadmap = ListTestFixtures.roadmap([
+            ListTestFixtures.epic("e1", key: "ONE-1", mode: "paused", brief: true),
+        ])
+        let sessionsJSON = """
+        [
+          {"id": "s1", "status": "open", "turns": 2, "last_turn_at": "2026-12-29T11:58:00Z"}
+        ]
+        """
+        let transport = StubTransport(responses: [
+            .success(jsonResponse(200, projectsJSON)),
+            .success(jsonResponse(200, autopilotRoadmap)),
+            .success(jsonResponse(200, sessionsJSON)),
+            .success(jsonResponse(200, projectsJSON)),
+            .success(jsonResponse(200, autopilotRoadmap)),
+            .success(jsonResponse(200, projectsJSON)),
+            .success(jsonResponse(200, pausedRoadmap)),
+        ])
+        let client = try testClient(transport: transport)
+        let core = EpicChatsListCore(client: client)
+
+        await core.load()
+        await core.loadReplyTime(for: "e1")
+        let replied = try XCTUnwrap(core.state.rows.first?.repliedAt)
+        XCTAssertTrue(core.state.rows.first?.hasOpenSession == true)
+
+        await core.load()
+        let kept = try XCTUnwrap(core.state.rows.first)
+        XCTAssertEqual(kept.repliedAt, replied)
+        XCTAssertTrue(kept.hasOpenSession)
+
+        await core.load()
+        let cleared = try XCTUnwrap(core.state.rows.first)
+        XCTAssertNil(cleared.repliedAt)
+        XCTAssertFalse(cleared.hasOpenSession)
+    }
+
+    @MainActor
     func testOverlappingReplyReadsKeepLatestResult() async throws {
         let transport = ControlledTransport()
         let client = try testClient(transport: transport)

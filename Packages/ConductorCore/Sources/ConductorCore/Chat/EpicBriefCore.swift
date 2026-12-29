@@ -163,6 +163,10 @@ public final class EpicBriefCore {
         }
     }
 
+    public func clearActionError() {
+        state.actionError = nil
+    }
+
     private func replaceDecision(_ updated: EpicDecision) {
         guard let index = state.decisions.firstIndex(where: { $0.id == updated.id }) else {
             return

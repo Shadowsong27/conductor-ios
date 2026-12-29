@@ -1,0 +1,784 @@
+import Foundation
+import SwiftUI
+import ConductorCore
+
+private enum EpicSheet: Identifiable, Hashable {
+    case brief(tab: EpicBriefTab, decisionId: String?, action: EpicBriefAction?)
+    case sessions
+    case model
+
+    var id: String {
+        switch self {
+        case .brief(let tab, let decisionId, let action):
+            return "brief-\(tab)-\(decisionId ?? "")-\(action.map { "\($0)" } ?? "")"
+        case .sessions:
+            return "sessions"
+        case .model:
+            return "model"
+        }
+    }
+}
+
+private struct EpicScrollTrigger: Equatable {
+    let messageCount: Int
+    let pendingText: String?
+    let running: Bool
+    let livePartCount: Int
+    let liveTextLength: Int
+    let queuedCount: Int
+    let actionCount: Int
+}
+
+@MainActor
+struct EpicChatView: View {
+    @StateObject private var model: EpicChatModel
+    @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var composerFocused: Bool
+
+    @State private var sheet: EpicSheet?
+    @State private var focusComposerAfterSheet = false
+    @State private var showingModeConfirm = false
+    @State private var isVisible = false
+    @State private var isAtBottom = true
+    @State private var expandedTools: Set<String> = []
+    @State private var groupOverrides: [String: Bool] = [:]
+
+    private let route: EpicChatRoute
+    private let credentials: ServerCredentials
+    private let transport: HTTPTransport
+    private let bottomID = "epic-chat-bottom"
+
+    init(
+        route: EpicChatRoute,
+        credentials: ServerCredentials,
+        transport: HTTPTransport
+    ) {
+        self.route = route
+        self.credentials = credentials
+        self.transport = transport
+        _model = StateObject(
+            wrappedValue: EpicChatModel(
+                route: route,
+                credentials: credentials,
+                transport: transport
+            )
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            modeStrip
+            if let past = model.chat.pastSession {
+                pastBanner(past)
+            }
+            content
+            composerArea
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle(route.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarRole(.editor)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                titleView
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                briefButton
+                sessionsButton
+            }
+        }
+        .toolbar(.hidden, for: .tabBar)
+        .task {
+            await model.activate()
+        }
+        .onAppear {
+            isVisible = true
+        }
+        .onDisappear {
+            isVisible = false
+            model.deactivate()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            handleScenePhase(newPhase)
+        }
+        .sheet(item: $sheet, onDismiss: handleSheetDismiss) { item in
+            sheetView(item)
+        }
+        .alert(confirmModeTitle, isPresented: $showingModeConfirm) {
+            Button("Start") {
+                Task { @MainActor in
+                    await confirmModeStart()
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                model.cancelMode()
+            }
+        } message: {
+            Text("Waiting features can go to triage and start work.")
+        }
+    }
+
+    // MARK: - Chrome
+
+    private var titleView: some View {
+        HStack(spacing: 6) {
+            if !route.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(route.key)
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Theme.primary)
+                    .lineLimit(1)
+            }
+            Text(route.title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.foreground)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
+    private var briefButton: some View {
+        Button {
+            presentSheet(.brief(tab: .policy, decisionId: nil, action: nil))
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "book")
+                    .font(.system(size: 13))
+                Text("\(model.brief.decisions.count)")
+                    .font(.system(size: 11, design: .monospaced))
+            }
+            .foregroundStyle(Theme.foreground)
+            .padding(.horizontal, 7)
+            .frame(height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                    .fill(Theme.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                    .strokeBorder(Theme.border, lineWidth: 1)
+            )
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Brief and log")
+    }
+
+    private var sessionsButton: some View {
+        Button {
+            presentSheet(.sessions)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.mutedForeground)
+                .frame(minWidth: 32, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Sessions")
+    }
+
+    private var displayedMode: EpicMode {
+        model.chat.policy == nil ? route.mode : model.chat.mode
+    }
+
+    private var modeStripEnabled: Bool {
+        model.chat.policy != nil && !model.isModeRequesting
+    }
+
+    private var modeSelection: Binding<EpicMode> {
+        Binding(
+            get: { displayedMode },
+            set: { newMode in
+                guard newMode != displayedMode, modeStripEnabled else {
+                    return
+                }
+                Task { @MainActor in
+                    await model.requestMode(newMode)
+                    handleModeOutcome()
+                }
+            }
+        )
+    }
+
+    private var modeStrip: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                SegmentedSwitcher(
+                    options: [EpicMode.paused, EpicMode.standard, EpicMode.autopilot],
+                    selection: modeSelection,
+                    title: { mode in
+                        switch mode {
+                        case .paused:
+                            return "Paused"
+                        case .standard:
+                            return "Standard"
+                        case .autopilot:
+                            return "Autopilot"
+                        }
+                    },
+                    activeColor: { mode in
+                        switch mode {
+                        case .paused:
+                            return Theme.foreground
+                        case .standard:
+                            return Theme.success
+                        case .autopilot:
+                            return Theme.primary
+                        }
+                    },
+                    size: .compact,
+                    horizontalInset: 0
+                )
+                .frame(maxWidth: 240)
+                .disabled(!modeStripEnabled)
+                Spacer(minLength: 0)
+                contextPill
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            if let error = model.chat.modeError {
+                InlineErrorLine(text: "Epic mode not saved. \(error)")
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 4)
+            }
+        }
+        .background(Theme.sidebar)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.border)
+                .frame(height: 1)
+        }
+    }
+
+    @ViewBuilder
+    private var contextPill: some View {
+        let usage = model.chat.pastSession?.session.usage ?? model.chat.session?.usage
+        if let usage,
+           let fraction = usage.contextFraction,
+           let percent = usage.contextPercent
+        {
+            Button {
+                presentSheet(.sessions)
+            } label: {
+                HStack(spacing: 5) {
+                    ContextRing(fraction: fraction, size: 12)
+                    Text("\(percent)%")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Theme.mutedForeground)
+                }
+                .padding(.horizontal, 9)
+                .frame(height: 26)
+                .background(Capsule().fill(Theme.card))
+                .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Context")
+        }
+    }
+
+    private var confirmModeTitle: String {
+        let pending = model.chat.pendingMode ?? .standard
+        let name = pending == .autopilot ? "Autopilot" : "Standard"
+        return "Start \(route.displayKey) in \(name)?"
+    }
+
+    private func handleModeOutcome() {
+        if model.chat.pendingMode != nil {
+            showingModeConfirm = true
+        }
+        if model.chat.needsBrief {
+            presentSheet(.brief(tab: .policy, decisionId: nil, action: nil))
+        }
+    }
+
+    private func confirmModeStart() async {
+        await model.confirmMode()
+        handleModeOutcome()
+    }
+
+    private func pastBanner(_ past: EpicChatSession) -> some View {
+        let number = sessionNumber(for: past.id)
+        let status = past.session.status.isEmpty ? "closed" : past.session.status
+        return HStack(spacing: 8) {
+            Text("Past session #\(number) · \(status) · \(past.session.turns) turns")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.foreground)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Button {
+                Task { @MainActor in
+                    await model.openActive()
+                }
+            } label: {
+                Text("Open active")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.primary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .background(Theme.card.overlay(Theme.needsYou.opacity(0.10)))
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.needsYou.opacity(0.35))
+                .frame(height: 1)
+        }
+    }
+
+    private func sessionNumber(for id: String) -> Int {
+        guard let index = model.chat.sessions.firstIndex(where: { $0.id == id }) else {
+            return 1
+        }
+        return model.chat.sessions.count - index
+    }
+
+    // MARK: - Thread
+
+    private var storedMessages: [CodingMessage] {
+        if let past = model.chat.pastSession {
+            return past.messages
+        }
+        return model.chat.messages
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if !model.chat.hasLoaded && model.chat.error == nil && !model.chat.isPast {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            thread
+        }
+    }
+
+    private var scrollTrigger: EpicScrollTrigger {
+        let live = model.chat.liveTurn
+        let textLength = live?.parts.reduce(into: 0) { total, part in
+            if case .text(let text) = part {
+                total += text.count
+            }
+        } ?? 0
+        return EpicScrollTrigger(
+            messageCount: storedMessages.count,
+            pendingText: model.chat.pendingText,
+            running: model.chat.turnInProgress,
+            livePartCount: live?.parts.count ?? 0,
+            liveTextLength: textLength,
+            queuedCount: model.chat.queuedMessages.count,
+            actionCount: model.chat.actions.count
+        )
+    }
+
+    private var thread: some View {
+        let messages = storedMessages
+        let placement = EpicActionPlacement.place(
+            messages: messages,
+            actions: model.chat.actions
+        )
+        return TimelineView(.periodic(from: .now, by: 30)) { context in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(placement.header) { action in
+                            actionCard(action, now: context.date)
+                        }
+                        notices
+                        if isEmptyChat(messages: messages, placement: placement) {
+                            Text("Tell Autopilot what to do, or ask what it did.")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.mutedForeground)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.vertical, 40)
+                        }
+                        ForEach(messages.indices, id: \.self) { index in
+                            storedRow(
+                                index: index,
+                                message: messages[index],
+                                now: context.date
+                            )
+                            if let anchored = placement.anchored[index] {
+                                ForEach(anchored) { action in
+                                    actionCard(action, now: context.date)
+                                }
+                            }
+                        }
+                        if let pending = model.chat.pendingText, !model.chat.isPast {
+                            UserMessageBubble(
+                                text: pending,
+                                isPending: true,
+                                style: .filled
+                            )
+                        }
+                        ForEach(placement.footer) { action in
+                            actionCard(action, now: context.date)
+                        }
+                        if !model.chat.isPast {
+                            if let live = model.chat.liveTurn, !live.parts.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    speakerHeader(time: nil, now: context.date)
+                                    CodingMessageRow(
+                                        message: live.message,
+                                        rowIndex: messages.count + 1,
+                                        expandedTools: expandedTools,
+                                        groupOverrides: groupOverrides,
+                                        isLive: !live.isEnded,
+                                        onToggleTool: { key in
+                                            toggleTool(key)
+                                        },
+                                        onToggleGroup: { key, isRunning in
+                                            toggleGroup(key, isRunning: isRunning)
+                                        }
+                                    )
+                                }
+                            }
+                            if model.chat.turnInProgress {
+                                CodingStatusRow(
+                                    live: model.chat.liveTurn,
+                                    startedAt: model.chat.turnStartedAt,
+                                    label: "Autopilot is replying"
+                                )
+                            }
+                            if !model.chat.queuedMessages.isEmpty {
+                                VStack(spacing: 6) {
+                                    ForEach(model.chat.queuedMessages, id: \.id) { queued in
+                                        QueuedMessageCard(
+                                            message: queued,
+                                            isRemoving: model.chat.removingQueuedIds
+                                                .contains(queued.id),
+                                            onRemove: {
+                                                Task { @MainActor in
+                                                    await model.removeQueued(id: queued.id)
+                                                }
+                                            },
+                                            removeStyle: .text
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Color.clear
+                            .frame(height: 1)
+                            .id(bottomID)
+                            .onAppear { isAtBottom = true }
+                            .onDisappear { isAtBottom = false }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+                .onAppear {
+                    proxy.scrollTo(bottomID, anchor: .bottom)
+                }
+                .onChange(of: model.chat.pendingText != nil) { wasPending, isPending in
+                    guard isPending, !wasPending else {
+                        return
+                    }
+                    withAnimation {
+                        proxy.scrollTo(bottomID, anchor: .bottom)
+                    }
+                }
+                .onChange(of: scrollTrigger) { _, _ in
+                    guard isAtBottom else {
+                        return
+                    }
+                    withAnimation {
+                        proxy.scrollTo(bottomID, anchor: .bottom)
+                    }
+                }
+            }
+            .id(model.chat.pastSession?.id ?? "active")
+        }
+    }
+
+    private func isEmptyChat(
+        messages: [CodingMessage],
+        placement: EpicPlacedActions
+    ) -> Bool {
+        messages.isEmpty
+            && placement.header.isEmpty
+            && placement.footer.isEmpty
+            && model.chat.pendingText == nil
+            && !model.chat.turnInProgress
+            && !model.chat.isPast
+    }
+
+    @ViewBuilder
+    private var notices: some View {
+        if let error = model.chat.actionsError {
+            InlineErrorLine(text: "Actions not read. \(error)")
+        }
+        if model.chat.actionsTruncated {
+            Text("Showing the newest 100 actions. Brief & Log has every decision.")
+                .font(.footnote)
+                .foregroundStyle(Theme.mutedForeground)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func storedRow(index: Int, message: CodingMessage, now: Date) -> some View {
+        if message.isUser {
+            UserMessageBubble(text: message.text, style: .filled)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                speakerHeader(time: message.createdAt, now: now)
+                CodingMessageRow(
+                    message: message,
+                    rowIndex: index,
+                    expandedTools: expandedTools,
+                    groupOverrides: groupOverrides,
+                    isLive: false,
+                    onToggleTool: { key in
+                        toggleTool(key)
+                    },
+                    onToggleGroup: { key, isRunning in
+                        toggleGroup(key, isRunning: isRunning)
+                    }
+                )
+                .equatable()
+            }
+        }
+    }
+
+    private func speakerHeader(time: Date?, now: Date) -> some View {
+        HStack(spacing: 6) {
+            Text(route.displayKey)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Theme.primary)
+            if let time {
+                Text("\(AgeFormatter.text(from: time, now: now)) ago")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+        }
+    }
+
+    private func actionCard(_ action: EpicAction, now: Date) -> some View {
+        let decisionId = action.decision?.id
+        let isPromoted: Bool = {
+            guard let decision = action.decision else {
+                return false
+            }
+            return decision.promotedRuleId != nil
+                || model.brief.promotedIds.contains(decision.id)
+        }()
+        let isPromoting = decisionId
+            .map { model.promotingIds.contains($0) } ?? false
+        return EpicActionCard(
+            action: action,
+            now: now,
+            isPromoted: isPromoted,
+            isPromoting: isPromoting,
+            onOverride: { id in
+                presentSheet(.brief(tab: .decisions, decisionId: id, action: .override))
+            },
+            onPromote: { id in
+                Task { @MainActor in
+                    await model.promote(id: id)
+                    if model.brief.promoteTextFor == id {
+                        presentSheet(
+                            .brief(tab: .decisions, decisionId: id, action: .promote)
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    private func toggleTool(_ key: String) {
+        if expandedTools.contains(key) {
+            expandedTools.remove(key)
+        } else {
+            expandedTools.insert(key)
+        }
+    }
+
+    private func toggleGroup(_ key: String, isRunning: Bool) {
+        let expanded = groupOverrides[key] ?? isRunning
+        groupOverrides[key] = !expanded
+    }
+
+    // MARK: - Composer
+
+    private var composerArea: some View {
+        VStack(spacing: 8) {
+            if model.chat.agentReady == false && !model.chat.isPast {
+                Text("The Autopilot agent is not set up on this daemon, so it cannot answer.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.mutedForeground)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let error = model.chat.error {
+                InlineErrorLine(text: error)
+            }
+            if sheet == nil, let actionError = model.brief.actionError {
+                InlineErrorLine(text: actionError)
+            }
+            if model.chat.isPast {
+                CompactButton(
+                    title: "Open active session",
+                    height: .large,
+                    style: .primary,
+                    expands: true
+                ) {
+                    Task { @MainActor in
+                        await model.openActive()
+                    }
+                }
+            } else {
+                EpicComposer(
+                    composerFocused: $composerFocused,
+                    pick: model.chat.pick,
+                    options: model.chat.options,
+                    text: model.chat.composerText,
+                    placeholder: placeholderText,
+                    canSend: model.chat.canSend,
+                    isRunning: model.chat.turnInProgress,
+                    isStopping: model.chat.isStopping,
+                    onChangeText: { model.setComposerText($0) },
+                    onSend: {
+                        Task { @MainActor in
+                            await model.send()
+                        }
+                    },
+                    onStop: {
+                        Task { @MainActor in
+                            await model.stop()
+                        }
+                    },
+                    onModel: {
+                        presentSheet(.model)
+                    }
+                )
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 7)
+        .padding(.bottom, 10)
+        .background(Theme.sidebar)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Theme.border)
+                .frame(height: 1)
+        }
+    }
+
+    private var placeholderText: String {
+        let key = route.displayKey
+        return model.chat.turnInProgress
+            ? "Queue a follow-up for \(key)…"
+            : "Message \(key)…"
+    }
+
+    // MARK: - Sheets
+
+    private func presentSheet(_ item: EpicSheet) {
+        sheet = item
+    }
+
+    @ViewBuilder
+    private func sheetView(_ item: EpicSheet) -> some View {
+        switch item {
+        case .brief(let tab, let decisionId, let action):
+            EpicBriefSheet(
+                model: model,
+                key: route.displayKey,
+                initialTab: tab,
+                decisionId: decisionId,
+                action: action,
+                onStageBrief: { hasBrief in
+                    stageBrief(hasBrief: hasBrief)
+                }
+            )
+        case .sessions:
+            EpicSessionsSheet(model: model)
+        case .model:
+            modelSheet
+        }
+    }
+
+    private var selectedHarness: CodingHarness? {
+        guard let raw = model.chat.pick.harness,
+              !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return nil
+        }
+        return CodingHarness(rawValue: raw)
+    }
+
+    private var selectedHarnessModels: [CodingModelOption] {
+        if let harness = selectedHarness,
+           let option = model.chat.options?.option(for: harness)
+        {
+            return option.models
+        }
+        guard let first = model.chat.options?.harnesses.first(where: { $0.chatReady }) else {
+            return []
+        }
+        return first.models
+    }
+
+    private var modelSheet: some View {
+        ModelEffortSheet(
+            models: selectedHarnessModels,
+            selectedModel: model.chat.pick.model ?? "",
+            selectedEffort: model.chat.pick.effort ?? "",
+            onSelectModel: { model.selectModel($0) },
+            onSelectEffort: { model.selectEffort($0) },
+            harnesses: model.chat.options?.harnesses ?? [],
+            selectedHarness: selectedHarness,
+            onSelectHarness: { model.selectHarness($0) }
+        )
+    }
+
+    private func stageBrief(hasBrief: Bool) {
+        let key = route.displayKey
+        let text = hasBrief
+            ? EpicChatText.briefChangeText(key: key)
+            : EpicChatText.briefDraftText(key: key)
+        let wasPast = model.chat.isPast
+        focusComposerAfterSheet = true
+        sheet = nil
+        Task { @MainActor in
+            if wasPast {
+                await model.openActive()
+            }
+            model.stageDraft(text)
+            composerFocused = true
+        }
+    }
+
+    private func handleSheetDismiss() {
+        model.clearActionError()
+        if focusComposerAfterSheet {
+            focusComposerAfterSheet = false
+            composerFocused = true
+        }
+    }
+
+    // MARK: - Lifecycle
+
+    private func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .background, .inactive:
+            model.deactivate()
+        case .active:
+            guard isVisible else {
+                return
+            }
+            Task { @MainActor in
+                await model.wake()
+            }
+        @unknown default:
+            break
+        }
+    }
+}

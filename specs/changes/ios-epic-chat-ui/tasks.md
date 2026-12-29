@@ -48,7 +48,7 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Make `EpicChatCore.loadPolicy()` public and drop old policy reads (D3).
+- [x] 1.1 Make `EpicChatCore.loadPolicy()` public and drop old policy reads (D3).
 <!-- opsx:tdd:1.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatCoreTests'
   - **Expected Output**: All epic chat core tests pass
@@ -58,7 +58,7 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
     - TC2: loadPolicy() held open, requestMode(.autopilot) from Standard saved, then the held read answers standard -> mode stays autopilot
     - TC3: covered by testTC3RequestAutopilotWithoutBriefAndServerRefusalSetNeedsBrief (no brief still refuses, with no extra request)
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add `status:` to `EpicChatText.projectLine` (D4) and add `EpicChatText.decisionRow` (D5).
+- [x] 1.2 Add `status:` to `EpicChatText.projectLine` (D4) and add `EpicChatText.decisionRow` (D5).
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatTextTests'
   - **Expected Output**: All text tests pass
@@ -67,7 +67,7 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
     - TC1: projectLine with status in_progress and 4 running; in_progress and 10/10; planned and 14/15; empty status and 1/2 -> "in_progress · 4 running", "in_progress · 10/10 features done", "planned · 14/15 features done", "1/2 features done" (extend the existing projectLine assertions)
     - TC2: decisionRow for row 5 with question "[HARN-4948] approval: Finish?" and decision "Finish as is"; with a question that has no key; with an empty rationale; with a two-line decision -> title "#D-5 · HARN-4948 Finish as is" over the rationale; title with no key; the question as summary; first line only (table of cases)
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Keep `repliedAt` and `hasOpenSession` across `EpicChatsListCore.load()` (D6), and add
+- [x] 1.3 Keep `repliedAt` and `hasOpenSession` across `EpicChatsListCore.load()` (D6), and add
       `EpicBriefCore.clearActionError()` (D9).
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatsListCoreTests'
@@ -87,14 +87,14 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Extend the shared views in the D13 table. Keep every default, so no existing call changes. Move
+- [x] 2.1 Extend the shared views in the D13 table. Keep every default, so no existing call changes. Move
       `ContextRing` to `App/Chat/ChatPrimitives.swift`.
 <!-- opsx:tdd:2.1:begin -->
   - **Input**: macos CI job, then the ui-evidence screenshots
   - **Expected Output**: The app builds and the coding screens look as they do on main
   - **Validation**: No existing call site of the extended views changes. Task 6.4 compares the coding screenshots.
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Add `SectionHeaderLabel` and `CompactButton` to `App/Chips.swift` (D13).
+- [x] 2.2 Add `SectionHeaderLabel` and `CompactButton` to `App/Chips.swift` (D13).
 
 ## 3. Epic chat screen
 
@@ -106,16 +106,16 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add `EpicChatRoute` and `EpicChatModel` (D2, D3): both cores, the poller, sheet actions, and the
+- [x] 3.1 Add `EpicChatRoute` and `EpicChatModel` (D2, D3): both cores, the poller, sheet actions, and the
       in-flight flags for mode and promote.
 <!-- opsx:tdd:3.1:begin -->
   - **Input**: macos CI job, step "Build iOS simulator app"
   - **Expected Output**: The app builds
   - **Validation**: Read the code against D2, D3 and D9: one model, compare action ids only, sequence of policy reads, promote in-flight guard.
 <!-- opsx:tdd:3.1:end -->
-- [ ] 3.2 Add `EpicActionCard` with the clamp measure, footer states and hand-off border (D9, D10).
-- [ ] 3.3 Add `EpicComposer`: model button, field, Send, Stop, and the locked form (D11).
-- [ ] 3.4 Add `EpicChatView`: navigation bar, mode strip with the alert, context pill, past banner, thread,
+- [x] 3.2 Add `EpicActionCard` with the clamp measure, footer states and hand-off border (D9, D10).
+- [x] 3.3 Add `EpicComposer`: model button, field, Send, Stop, and the locked form (D11).
+- [x] 3.4 Add `EpicChatView`: navigation bar, mode strip with the alert, context pill, past banner, thread,
       notices, live row, queue and the one sheet slot (D7, D8, D10).
 <!-- opsx:tdd:3.4:begin -->
   - **Input**: ui-evidence CI job
@@ -133,14 +133,14 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Add `EpicBriefSheet`: Policy tiles, brief, guardrails and the draft button; Decisions rows with
+- [x] 4.1 Add `EpicBriefSheet`: Policy tiles, brief, guardrails and the draft button; Decisions rows with
       the override and rule text forms (D5, D8, D9).
 <!-- opsx:tdd:4.1:begin -->
   - **Input**: ui-evidence CI job
   - **Expected Output**: The epic-brief-policy and epic-brief-decisions screenshots exist for both themes
   - **Validation**: The tests of 6.2 pass and 6.4 finds no unexplained mismatch.
 <!-- opsx:tdd:4.1:end -->
-- [ ] 4.2 Add `EpicSessionsSheet`: session cards, `Compact chat`, `Start fresh chat` (D8).
+- [x] 4.2 Add `EpicSessionsSheet`: session cards, `Compact chat`, `Start fresh chat` (D8).
 
 ## 5. Entry points
 
@@ -152,9 +152,9 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 Conductor tab: add `EpicChatsModel` and the three sections (D6, D12).
-- [ ] 5.2 Desk: add the Autopilot strip and the `N open` pill (D12).
-- [ ] 5.3 Runs: publish `epicOverviews` from `ProjectsModel`, load them beside the epics (first load and pull
+- [x] 5.1 Conductor tab: add `EpicChatsModel` and the three sections (D6, D12).
+- [x] 5.2 Desk: add the Autopilot strip and the `N open` pill (D12).
+- [x] 5.3 Runs: publish `epicOverviews` from `ProjectsModel`, load them beside the epics (first load and pull
       to refresh), and rebuild the open epic rows (D4, D12).
 <!-- opsx:tdd:5.3:begin -->
   - **Input**: ui-evidence CI job
@@ -172,9 +172,9 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
 <!-- opsx:phase-summary:6:end -->
 
 
-- [ ] 6.1 Add the fixtures for both epics, the roadmap, the project epics, the Autopilot block, the
+- [x] 6.1 Add the fixtures for both epics, the roadmap, the project epics, the Autopilot block, the
       autopilot options and the three chat kinds (D14). Use `CND` keys and no real host names.
-- [ ] 6.2 Add the two epic screenshot tests, with one check per entry point (D14).
+- [x] 6.2 Add the two epic screenshot tests, with one check per entry point (D14).
 <!-- opsx:tdd:6.2:begin -->
   - **Input**: xcodebuild test -only-testing:ConductorMobileUITests, in the ui-evidence CI job
   - **Expected Output**: All UI tests pass and 45 PNG files are written
@@ -187,7 +187,7 @@ tests `EpicChatCoreTests.swift`, `EpicChatTextTests.swift`, `EpicChatsListCoreTe
     - TC5: tap Open chat on the Desk strip -> the first epic of the block opens
     - TC6: open Runs, Projects, the project, then the running epic -> the live row, the queued card and Stop show
 <!-- opsx:tdd:6.2:end -->
-- [ ] 6.3 Add the seven names to the screen list in `.github/workflows/ci.yml` and change 31 to 45 there and
+- [x] 6.3 Add the seven names to the screen list in `.github/workflows/ci.yml` and change 31 to 45 there and
       in both places in `AGENTS.md`. Name `App/Epic/` in no other document.
 <!-- opsx:tdd:6.3:begin -->
   - **Input**: git grep -nE "\b31\b" -- AGENTS.md .github/workflows/ci.yml

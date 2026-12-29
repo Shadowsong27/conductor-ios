@@ -163,10 +163,28 @@ final class ScreenshotTests: XCTestCase {
         // Desk, Conductor and Runs.
         app.tabBars.buttons["Desk"].tap()
         XCTAssertTrue(app.navigationBars["Desk"].waitForExistence(timeout: 20))
+        XCTAssertTrue(
+            app.staticTexts["2 open"].firstMatch.waitForExistence(timeout: 20),
+            "Desk open-count pill is missing"
+        )
+        XCTAssertTrue(
+            app.buttons["Open chat"].firstMatch.waitForExistence(timeout: 20),
+            "Desk Autopilot strip is missing"
+        )
         capture("desk", theme: theme, into: directory)
 
         app.tabBars.buttons["Conductor"].tap()
         XCTAssertTrue(app.navigationBars["Conductor"].waitForExistence(timeout: 20))
+        XCTAssertTrue(
+            app.staticTexts["Conductor iOS UX Overhaul"].firstMatch.waitForExistence(timeout: 20),
+            "Epic Chats fixture is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "replied"))
+                .firstMatch
+                .waitForExistence(timeout: 20),
+            "Epic reply age is missing"
+        )
         capture("conductor", theme: theme, into: directory)
 
         app.tabBars.buttons["Runs"].tap()
@@ -196,6 +214,187 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20))
             capture("switched-nord-code-chats", theme: theme, into: directory)
         }
+    }
+
+    func testNotionLightEpicScreens() throws {
+        try captureEpicScreens(
+            theme: "notion-light",
+            launchArguments: ["-theme.mode", "light", "-theme.light", "notion-light"]
+        )
+    }
+
+    func testCatppuccinFrappeEpicScreens() throws {
+        try captureEpicScreens(
+            theme: "catppuccin-frappe",
+            launchArguments: ["-theme.mode", "dark", "-theme.dark", "catppuccin-frappe"]
+        )
+    }
+
+    private func captureEpicScreens(theme: String, launchArguments: [String]) throws {
+        guard let directory = snapshotDirectory() else {
+            XCTFail("SNAPSHOT_DIR is not set; the screenshots have nowhere to go")
+            return
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-fixtures"] + launchArguments
+        app.launch()
+
+        let replyPredicate = NSPredicate(format: "label CONTAINS %@", "All 4 iOS overhaul waves")
+        let liveRowPredicate = NSPredicate(format: "label BEGINSWITH %@", "Autopilot is replying")
+
+        // Conductor tab -> the idle epic.
+        app.tabBars.buttons["Conductor"].tap()
+        XCTAssertTrue(app.navigationBars["Conductor"].waitForExistence(timeout: 20))
+        let epicTitle = app.staticTexts["Conductor iOS UX Overhaul"].firstMatch
+        XCTAssertTrue(epicTitle.waitForExistence(timeout: 20), "Epic Chats fixture is missing")
+        epicTitle.tap()
+        XCTAssertTrue(
+            app.staticTexts.matching(replyPredicate).firstMatch.waitForExistence(timeout: 20),
+            "Epic reply is missing"
+        )
+        XCTAssertTrue(
+            app.buttons["Override"].firstMatch.waitForExistence(timeout: 10),
+            "Answer card Override button is missing"
+        )
+        XCTAssertTrue(
+            app.buttons["Promote"].firstMatch.waitForExistence(timeout: 10),
+            "Answer card Promote button is missing"
+        )
+        let settingsTab = app.tabBars.buttons["Settings"]
+        XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The epic chat must hide the tab bar")
+        capture("epic-chat", theme: theme, into: directory)
+
+        // Brief & Log: Policy, then Decisions.
+        app.buttons["Brief and log"].firstMatch.tap()
+        XCTAssertTrue(
+            app.staticTexts["North-Star Brief"].firstMatch.waitForExistence(timeout: 10),
+            "Brief policy tab is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts["required"].firstMatch.waitForExistence(timeout: 10),
+            "Policy tiles are missing"
+        )
+        XCTAssertTrue(app.staticTexts["Guardrails (5)"].firstMatch.exists)
+        capture("epic-brief-policy", theme: theme, into: directory)
+
+        let decisionsTab = app.buttons
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Decisions"))
+            .firstMatch
+        XCTAssertTrue(decisionsTab.waitForExistence(timeout: 10), "Decisions tab is missing")
+        decisionsTab.tap()
+        XCTAssertTrue(
+            app.staticTexts["#D-5 · CND-4948 Finish as is"].firstMatch
+                .waitForExistence(timeout: 10),
+            "Decision row is missing"
+        )
+        XCTAssertTrue(app.staticTexts["active"].firstMatch.exists, "Active pill is missing")
+        capture("epic-brief-decisions", theme: theme, into: directory)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(
+            waitForDisappearance(app.staticTexts["#D-5 · CND-4948 Finish as is"]),
+            "Brief sheet must dismiss"
+        )
+
+        // Override from the answer card opens the reason field.
+        app.buttons["Override"].firstMatch.tap()
+        let confirmOverride = app.buttons["Confirm Override"].firstMatch
+        XCTAssertTrue(confirmOverride.waitForExistence(timeout: 10), "Override form is missing")
+        XCTAssertTrue(
+            app.descendants(matching: .any)
+                .matching(identifier: "decision-reason-field")
+                .firstMatch
+                .exists,
+            "Reason field is missing"
+        )
+        XCTAssertFalse(confirmOverride.isEnabled, "Confirm Override must be disabled while blank")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(waitForDisappearance(confirmOverride), "Override sheet must dismiss")
+
+        // Sessions and the closed session.
+        app.buttons["Sessions"].firstMatch.tap()
+        XCTAssertTrue(
+            app.staticTexts["Autopilot Sessions"].firstMatch.waitForExistence(timeout: 10),
+            "Sessions sheet is missing"
+        )
+        XCTAssertTrue(app.staticTexts["Session #2"].firstMatch.exists, "Open session card is missing")
+        XCTAssertTrue(app.staticTexts["Session #1"].firstMatch.exists, "Closed session card is missing")
+        capture("epic-sessions", theme: theme, into: directory)
+        app.staticTexts["Session #1"].firstMatch.tap()
+        XCTAssertTrue(
+            app.staticTexts["Past session #1 · closed · 22 turns"].firstMatch
+                .waitForExistence(timeout: 20),
+            "Past session banner is missing"
+        )
+        XCTAssertTrue(
+            app.buttons["Open active session"].firstMatch.waitForExistence(timeout: 10),
+            "Locked composer is missing"
+        )
+        XCTAssertFalse(
+            app.descendants(matching: .any)
+                .matching(identifier: "epic-composer")
+                .firstMatch
+                .exists,
+            "The past session must not show the message field"
+        )
+        XCTAssertTrue(
+            app.buttons["Override"].firstMatch.waitForExistence(timeout: 10),
+            "Past session action card is missing"
+        )
+        capture("epic-chat-past", theme: theme, into: directory)
+        app.buttons["Open active"].firstMatch.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)
+                .matching(identifier: "epic-composer")
+                .firstMatch
+                .waitForExistence(timeout: 20),
+            "Open active must bring the composer back"
+        )
+
+        // Desk strip opens the first epic of the block.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Conductor"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Desk"].tap()
+        XCTAssertTrue(app.navigationBars["Desk"].waitForExistence(timeout: 20))
+        let openChat = app.buttons["Open chat"].firstMatch
+        XCTAssertTrue(openChat.waitForExistence(timeout: 20), "Desk Autopilot strip is missing")
+        openChat.tap()
+        XCTAssertTrue(
+            app.staticTexts.matching(replyPredicate).firstMatch.waitForExistence(timeout: 20),
+            "Desk strip must open the first epic chat"
+        )
+
+        // Runs -> Projects -> project -> running epic.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Desk"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Runs"].tap()
+        XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 20))
+        app.buttons["Projects"].firstMatch.tap()
+        let projectRow = app.staticTexts["Conductor"].firstMatch
+        XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "Projects fixture is missing")
+        projectRow.tap()
+        XCTAssertTrue(
+            app.staticTexts["CND-4897"].firstMatch.waitForExistence(timeout: 20),
+            "Project epic row is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts["in_progress · 2 running"].firstMatch.waitForExistence(timeout: 20),
+            "Project epic mode line is missing"
+        )
+        capture("project-epics", theme: theme, into: directory)
+        app.staticTexts["Core Seam Hardening & RSI v2"].firstMatch.tap()
+        XCTAssertTrue(
+            app.staticTexts.matching(liveRowPredicate).firstMatch.waitForExistence(timeout: 20),
+            "Live status row is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts["QUEUED"].firstMatch.waitForExistence(timeout: 10),
+            "Queued card is missing"
+        )
+        XCTAssertTrue(
+            app.buttons["Stop"].firstMatch.waitForExistence(timeout: 10),
+            "Stop button is missing"
+        )
+        capture("epic-chat-live", theme: theme, into: directory)
     }
 
     func testSystemModeFollowsDeviceAppearance() {

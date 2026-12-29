@@ -27,7 +27,12 @@ final class DeskModel: ObservableObject {
     }
 
     func load() async {
+        await core.loadAutopilot()
         await core.load()
+    }
+
+    func loadAutopilot() async {
+        await core.loadAutopilot()
     }
 
     func setPicked(_ optionId: String?, for decisionId: String) {

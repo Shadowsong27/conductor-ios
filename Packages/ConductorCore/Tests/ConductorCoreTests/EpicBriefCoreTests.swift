@@ -154,6 +154,9 @@ final class EpicBriefCoreTests: XCTestCase {
         await core.`override`(id: "d1", reason: "Another")
         XCTAssertEqual(core.state.actionError, "Retire its standing rule first.")
         XCTAssertEqual(core.state.decisions.first?.decision.status, "overridden")
+
+        core.clearActionError()
+        XCTAssertNil(core.state.actionError)
     }
 
     @MainActor

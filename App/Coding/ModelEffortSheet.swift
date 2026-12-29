@@ -23,6 +23,9 @@ struct ModelEffortSheet: View {
     let selectedEffort: String
     let onSelectModel: (String) -> Void
     let onSelectEffort: (String) -> Void
+    var harnesses: [CodingHarnessOption] = []
+    var selectedHarness: CodingHarness? = nil
+    var onSelectHarness: ((CodingHarness) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
 
@@ -37,11 +40,41 @@ struct ModelEffortSheet: View {
         )
     }
 
+    private var harnessChoices: [CodingHarness] {
+        var seen = Set<CodingHarness>()
+        var choices: [CodingHarness] = []
+        for option in harnesses where option.chatReady {
+            if seen.insert(option.harness).inserted {
+                choices.append(option.harness)
+            }
+        }
+        return choices
+    }
+
+    private var harnessBinding: Binding<CodingHarness> {
+        Binding(
+            get: { selectedHarness ?? harnessChoices.first ?? .unknown("") },
+            set: { onSelectHarness?($0) }
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    if !harnessChoices.isEmpty {
+                        Text("Harness")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.foreground)
+                        SegmentedSwitcher(
+                            options: harnessChoices,
+                            selection: harnessBinding,
+                            title: { $0.displayName },
+                            size: .compact,
+                            horizontalInset: 0
+                        )
+                    }
                     ForEach(models, id: \.model) { option in
                         modelCard(option)
                     }

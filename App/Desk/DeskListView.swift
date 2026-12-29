@@ -6,6 +6,7 @@ import ConductorCore
 struct DeskListView: View {
     @StateObject private var model: DeskModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var openedEpicRoute: EpicChatRoute?
     private let credentials: ServerCredentials
     private let transport: HTTPTransport
     private let onSummaryRefresh: () -> Void
@@ -47,10 +48,44 @@ struct DeskListView: View {
                 }
             }
         }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if model.state.hasLoaded {
+                    SourceBadge(
+                        text: "\(model.state.decisions.count) open",
+                        style: model.state.decisions.count > 0 ? .warning : .neutral
+                    )
+                }
+            }
+        }
+        .navigationDestination(item: $openedEpicRoute) { route in
+            EpicChatView(
+                route: route,
+                credentials: credentials,
+                transport: transport
+            )
+        }
     }
 
     private var listContent: some View {
         List {
+            if let block = model.state.autopilot, let first = block.epics.first {
+                Button {
+                    openedEpicRoute = EpicChatRoute(
+                        id: first.id,
+                        key: first.key ?? "",
+                        title: first.title,
+                        mode: .autopilot
+                    )
+                } label: {
+                    autopilotStrip(block)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open chat")
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
             if let error = model.state.error {
                 InlineErrorLine(text: error)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
@@ -104,6 +139,42 @@ struct DeskListView: View {
             await model.load()
             onSummaryRefresh()
         }
+    }
+
+    private func autopilotStrip(_ block: AutopilotBlock) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(Theme.primary)
+                .frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(block.stripTitle)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Theme.foreground)
+                    .lineLimit(1)
+                Text(block.stripMeta)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text("Open chat →")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.primary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                .fill(Theme.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                .strokeBorder(Theme.primary.opacity(0.45), lineWidth: 1)
+        )
+        .contentShape(Rectangle())
     }
 
     private var emptyStateRow: some View {

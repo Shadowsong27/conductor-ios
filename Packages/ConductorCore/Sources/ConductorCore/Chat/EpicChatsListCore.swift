@@ -184,6 +184,20 @@ public final class EpicChatsListCore {
             return lhs.id < rhs.id
         }
 
+        let previous = Dictionary(
+            state.rows.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        rows = rows.map { row in
+            guard row.mode != .paused, let old = previous[row.id] else {
+                return row
+            }
+            var updated = row
+            updated.hasOpenSession = old.hasOpenSession
+            updated.repliedAt = old.repliedAt
+            return updated
+        }
+
         state.rows = rows
         state.error = firstFailure
         state.isLoading = false
