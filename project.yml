@@ -45,6 +45,7 @@ targets:
         CFBundleDisplayName: Conductor
         UILaunchScreen: {}
         UIRequiresFullScreen: false
+        UIDesignRequiresCompatibility: true
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
