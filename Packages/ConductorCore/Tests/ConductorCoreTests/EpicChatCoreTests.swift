@@ -202,21 +202,17 @@ private final class EpicStreamStubTransport: HTTPTransport, @unchecked Sendable 
     }
 
     var requests: [URLRequest] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
+        lock.withLock { recorded }
     }
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
-        let next: Result<HTTPResponse, any Error>? = {
-            lock.lock()
-            defer { lock.unlock() }
+        let next: Result<HTTPResponse, any Error>? = lock.withLock {
             recorded.append(request)
             guard !responses.isEmpty else {
                 return nil
             }
             return responses.removeFirst()
-        }()
+        }
         guard let next else {
             throw StubError.exhausted
         }
@@ -230,18 +226,19 @@ private final class EpicStreamStubTransport: HTTPTransport, @unchecked Sendable 
 
     func lines(_ request: URLRequest) async throws -> HTTPLineStream {
         let (stream, continuation) = AsyncThrowingStream<String, any Error>.makeStream()
-        lock.lock()
-        recorded.append(request)
-        let status = streamStatus
-        let body = streamBody
-        let finished = streamFinished
-        let previous = self.continuation
-        if status == 200, !finished {
-            self.continuation = continuation
-        } else {
-            self.continuation = nil
+        let (status, body, finished, previous): (Int, String, Bool, AsyncThrowingStream<String, any Error>.Continuation?) = lock.withLock {
+            recorded.append(request)
+            let status = streamStatus
+            let body = streamBody
+            let finished = streamFinished
+            let previous = self.continuation
+            if status == 200, !finished {
+                self.continuation = continuation
+            } else {
+                self.continuation = nil
+            }
+            return (status, body, finished, previous)
         }
-        lock.unlock()
         previous?.finish()
         if status != 200 {
             if !body.isEmpty {
@@ -256,9 +253,7 @@ private final class EpicStreamStubTransport: HTTPTransport, @unchecked Sendable 
 
     func waitForStream(timeout: Int = 4000) async -> Bool {
         for _ in 0..<timeout {
-            lock.lock()
-            let ready = continuation != nil
-            lock.unlock()
+            let ready = lock.withLock { continuation != nil }
             if ready {
                 return true
             }
@@ -301,7 +296,7 @@ final class EpicChatCoreTests: XCTestCase {
 
     @MainActor
     private func makeCore(
-        _ responses: [Result<HTTPResponse, any Error>],
+        responses: [Result<HTTPResponse, any Error>],
         now: @escaping @MainActor () -> Date = { Date() },
         sleep: @escaping @MainActor (TimeInterval) async -> Void = { _ in
             await Task.yield()
