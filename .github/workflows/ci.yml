@@ -217,7 +217,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Run Simulator appearance probe tests
+      - name: Run repeated System appearance UI test
         run: |
           set -uo pipefail
           DEVICE_ID=$(python3 - <<'PY'
@@ -253,8 +253,8 @@ jobs:
           TEST_STATUS=0
           TEST_RUNNER_SNAPSHOT_DIR="$RUNNER_TEMP/snapshots" xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
             -destination "id=$DEVICE_ID" -skipPackagePluginValidation \
-            -only-testing:ConductorMobileUITests/ScreenshotTests/testSystemAppearanceProbeSwitches \
-            -test-iterations 30 || TEST_STATUS=$?
+            -only-testing:ConductorMobileUITests/ScreenshotTests/testSystemModeFollowsDeviceAppearance \
+            -test-iterations 60 || TEST_STATUS=$?
           sleep 2
           kill "$LOG_PID" 2>/dev/null || true
           echo "=== appearance probe stream log ==="

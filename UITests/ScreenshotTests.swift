@@ -444,7 +444,18 @@ final class ScreenshotTests: XCTestCase {
         let notion = app.buttons["Notion Light"].firstMatch
         reveal(notion, in: app, swipingUp: false)
         XCTAssertTrue(notion.waitForExistence(timeout: 10))
-        waitForSelected(notion)
+        if !isSelected(notion, timeout: 10), windowAppearance(in: app) == "dark" {
+            // The Simulator kept the app's window in the old appearance (case B): re-apply the
+            // device appearance once. The window-trait gate prevents this recovery from hiding
+            // an app that receives the new appearance but does not select the row.
+            device.appearance = .dark
+            Thread.sleep(forTimeInterval: 1.0)
+            device.appearance = .light
+        }
+        waitForSelected(
+            notion,
+            context: "device.appearance=\(appearanceName(device.appearance)), window=\(windowAppearance(in: app) ?? "unknown")"
+        )
     }
 
     /// Temporary HARN-5096 probe: switches dark and light six times and records which layer loses the change.
@@ -718,13 +729,37 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    private func waitForSelected(_ element: XCUIElement, timeout: TimeInterval = 10) {
+    private func isSelected(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isSelected == true"),
+            object: element
+        )
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    private func waitForSelected(
+        _ element: XCUIElement,
+        timeout: TimeInterval = 10,
+        context: @autoclosure () -> String = ""
+    ) {
         let expectation = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "isSelected == true"),
             object: element
         )
         let result = XCTWaiter().wait(for: [expectation], timeout: timeout)
-        XCTAssertEqual(result, .completed, "\(element) must be selected")
+        guard result != .completed else { return }
+        let detail = context()
+        let message = detail.isEmpty ? "\(element) must be selected" : "\(element) must be selected; \(detail)"
+        XCTAssertEqual(result, .completed, message)
+    }
+
+    /// Reads the window's live UIKit interface style exposed by the app under `-ui-fixtures`.
+    private func windowAppearance(in app: XCUIApplication) -> String? {
+        let element = app.descendants(matching: .any)
+            .matching(identifier: "window-appearance-style")
+            .firstMatch
+        guard element.exists else { return nil }
+        return element.value as? String
     }
 
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
