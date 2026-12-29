@@ -60,13 +60,20 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["tmux"].firstMatch.waitForExistence(timeout: 5), "tmux badge is missing")
         capture("code-terminals", theme: theme, into: directory)
 
-        app.staticTexts["Build shell"].firstMatch.tap()
+        // A discovered session carries the source badge, the widest toolbar case.
+        let sessionRow = app.staticTexts["hexline-delivery"].firstMatch
+        let attach = app.buttons.matching(NSPredicate(format: "label == %@", "Attach"))
+            .allElementsBoundByIndex
+            .first { abs($0.frame.midY - sessionRow.frame.midY) < 22 }
+        XCTAssertNotNil(attach, "Attach button for hexline-delivery is missing")
+        attach?.tap()
         let terminalMode = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@", "Terminal mode"))
             .firstMatch
         XCTAssertTrue(terminalMode.waitForExistence(timeout: 20), "Terminal mode toggle is missing")
         XCTAssertTrue(app.buttons["Peek"].firstMatch.waitForExistence(timeout: 20), "Peek segment is missing")
         XCTAssertTrue(app.buttons["Fit"].firstMatch.waitForExistence(timeout: 20), "Fit segment is missing")
+        XCTAssertTrue(app.navigationBars.staticTexts["tmux"].waitForExistence(timeout: 20), "Source badge is missing")
         capture("terminal-screen", theme: theme, into: directory)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(waitForDisappearance(terminalMode, timeout: 20), "Terminal screen must close")

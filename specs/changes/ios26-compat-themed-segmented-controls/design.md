@@ -120,8 +120,9 @@ at the `regular` size. Its edges then line up with the model cards, which sit in
 ### D6 [planner-decided, H3] Add a `terminal-screen` screenshot
 
 The builder hosts cannot run the Simulator, so CI is the only render. Today no screenshot shows
-the terminal toolbar. After the `code-terminals` capture, the test taps `Build shell`, waits for
-the `Terminal mode` element and the `Peek` and `Fit` buttons, captures `terminal-screen`, then
+the terminal toolbar. After the `code-terminals` capture, the test attaches the discovered
+`hexline-delivery` session, waits for the `Terminal mode` element, the `Peek` and `Fit` buttons
+and the `tmux` source badge, captures `terminal-screen`, then
 navigates back before it taps `Chats`. The fixture has no WebSocket, so the terminal body may show
 a connecting or error state. Only the toolbar matters for this capture.
 

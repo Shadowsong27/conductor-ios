@@ -74,7 +74,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Expected Output**: notion-light-terminal-screen.png and catppuccin-frappe-terminal-screen.png written; log prints 'Screenshots written: 31 of 31'
   - **Validation**: ui-evidence job green; the artifact holds 31 PNGs
   - **Test Cases (behaviours to cover):**
-    - TC1: ScreenshotTests, open Terminals → tap 'Build shell' → the 'Terminal mode' element and the 'Peek' and 'Fit' buttons exist, and '<theme>-terminal-screen.png' is written for both themes; the test then returns to the Chats flow and the later captures still pass
+    - TC1: ScreenshotTests, open Terminals → 'Attach' on 'hexline-delivery' → the 'Terminal mode' element, the 'Peek' and 'Fit' buttons and the 'tmux' badge exist, and '<theme>-terminal-screen.png' is written for both themes; the test then returns to the Chats flow and the later captures still pass
 <!-- opsx:tdd:3.1:end -->
 - [ ] 3.2 Render and compare: open the pull request's `ios-simulator-screenshots` artifact. Compare `coding-model-sheet` and `terminal-screen` in both themes with the board (`ios-ux-overhaul.html` `.seg`, Model & Effort sheet) and the Visual Delta. Check that the tab bar in `code-chats` is unchanged. Fix mismatches (R2), and write `## UI evidence` in the pull request body
 <!-- opsx:tdd:3.2:begin -->
