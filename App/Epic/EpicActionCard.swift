@@ -145,6 +145,7 @@ struct EpicActionCard: View {
             Text(text.summary)
                 .font(summaryFont)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .hidden()
                 .background(
                     GeometryReader { proxy in
@@ -158,6 +159,7 @@ struct EpicActionCard: View {
                 .font(summaryFont)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .hidden()
                 .background(
                     GeometryReader { proxy in

@@ -153,7 +153,8 @@ struct EpicBriefSheet: View {
             CompactButton(
                 title: hasBrief ? "Ask Autopilot to update brief" : "Draft a brief with Autopilot",
                 height: .large,
-                style: .primary
+                style: .primary,
+                expands: true
             ) {
                 onStageBrief(hasBrief)
             }

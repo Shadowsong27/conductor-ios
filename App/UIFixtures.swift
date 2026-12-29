@@ -605,7 +605,7 @@ enum UIFixtures {
             "id": "dec-1",
             "question": "[CND-4948] approval: Finish?",
             "decision": "Finish as is",
-            "rationale": "PR #2287 passed all unit tests and conductor-review on a CLEAN head; answered prose O1 so the daemon finishes the merge without restarting the build and re-queues nothing.",
+            "rationale": "PR #2287 passed all unit tests and conductor-review on a CLEAN head; answered prose O1 so the daemon finishes the merge without restarting the build and re-queues nothing. CND-4948 then records the policy note and CND-4950 confirms the follow-up is stable.",
             "status": "active",
             "promoted_rule_id": NSNull(),
             "override_decision": NSNull(),

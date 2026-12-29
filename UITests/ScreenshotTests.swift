@@ -263,6 +263,10 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Promote"].firstMatch.waitForExistence(timeout: 10),
             "Answer card Promote button is missing"
         )
+        XCTAssertTrue(
+            app.buttons["Show more"].firstMatch.waitForExistence(timeout: 10),
+            "Answer card Show more button is missing"
+        )
         let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The epic chat must hide the tab bar")
         capture("epic-chat", theme: theme, into: directory)

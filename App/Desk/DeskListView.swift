@@ -154,7 +154,8 @@ struct DeskListView: View {
                 Text(block.stripMeta)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(Theme.mutedForeground)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Text("Open chat →")
