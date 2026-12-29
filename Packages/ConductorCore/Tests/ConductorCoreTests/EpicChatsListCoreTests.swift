@@ -217,7 +217,7 @@ final class EpicChatsListCoreTests: XCTestCase {
 
         await core.loadReplyTime(for: "e2")
         XCTAssertEqual(transport.requests.count, 2)
-        XCTAssertNil(core.state.rows.first { $0.id == "e2" }?.repliedAt)
+        XCTAssertNil(core.state.rows.first(where: { $0.id == "e2" })?.repliedAt)
 
         let replyTask = Task { @MainActor in await core.loadReplyTime(for: "e1") }
         let replyRequests = await transport.waitForRequestCount(3)
@@ -235,7 +235,7 @@ final class EpicChatsListCoreTests: XCTestCase {
             """
         ))
         await replyTask.value
-        let e1 = try XCTUnwrap(core.state.rows.first { $0.id == "e1" })
+        let e1 = try XCTUnwrap(core.state.rows.first(where: { $0.id == "e1" }))
         XCTAssertEqual(
             e1.repliedAt,
             try XCTUnwrap(ConductorJSON.parseDate("2026-12-29T11:58:00Z"))
@@ -254,7 +254,7 @@ final class EpicChatsListCoreTests: XCTestCase {
             "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
         ))
         await failingTask.value
-        XCTAssertNil(core.state.rows.first { $0.id == "e3" }?.repliedAt)
+        XCTAssertNil(core.state.rows.first(where: { $0.id == "e3" })?.repliedAt)
         XCTAssertNil(core.state.error)
     }
 }
