@@ -80,7 +80,7 @@ The app uses Swift 5 language mode, because SwiftTerm's UIKit types are not anno
 
 `CancellationError` and `URLError.cancelled` surface as `CancellationError`. No case holds the token.
 
-**D8 [planner-decided, H3] HTTPS only.** `V1_SPEC.md` locks the transport to HTTPS on port 443. `ServerURL` trims the text, adds `https://` when there is no scheme, and keeps only scheme, host and port. It refuses `http://`, embedded user info and an empty host. The app adds no App Transport Security exception. As a result `http://192.168.88.6:8787` cannot be paired; the operator uses the HTTPS address.
+**D8 [planner-decided, H3] HTTPS only.** `V1_SPEC.md` locks the transport to HTTPS on port 443. `ServerURL` trims the text, adds `https://` when there is no scheme, and keeps only scheme, host and port. It refuses `http://`, embedded user info and an empty host. The app adds no App Transport Security exception. As a result `http://192.0.2.10:8787` cannot be paired; the operator uses the HTTPS address.
 
 **D9 [planner-decided, H3] Pairing order.** `PairingVerifier` calls `auth/status`, then `mobile/summary`.
 - `auth_required` true and `authenticated` false gives `tokenRejected`. It does not call the summary, because a second failed call counts towards the server's lockout.

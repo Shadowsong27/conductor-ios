@@ -340,7 +340,7 @@ enum Fixtures {
               },
               {
                 "text": "Restart the daemon and hostd",
-                "cmd": "make down; make up DAEMON=container DB=external HOSTD_USER=ccuser"
+                "cmd": "make down; make up DAEMON=container DB=external HOSTD_USER=conductor"
               },
               {
                 "text": "Confirm the handshake is matched",
@@ -352,7 +352,7 @@ enum Fixtures {
           "work_order": {
             "origin": "external",
             "target_hosts": [
-              "devmachine"
+              "build-host-2"
             ],
             "verify": "the run checks GET /api/v1/state shows the handshake matched."
           },
@@ -463,7 +463,7 @@ enum Fixtures {
           "parts": [
             {
               "type": "text",
-              "text": "About two minutes on devmachine. The daemon and hostd both restart, and the handshake check runs once they answer."
+              "text": "About two minutes on build-host-2. The daemon and hostd both restart, and the handshake check runs once they answer."
             }
           ],
           "createdAt": "2026-10-28T13:45:30Z"
@@ -494,7 +494,7 @@ enum Fixtures {
           "duration_seconds": null,
           "heartbeat_seconds": 12.5,
           "tokens": 1234,
-          "host": "macbookpro-13",
+          "host": "build-host-1",
           "pr_url": "https://github.com/org/repo/pull/7",
           "escalated": false,
           "activity": "working",
@@ -516,7 +516,7 @@ enum Fixtures {
           "duration_seconds": 1800,
           "heartbeat_seconds": null,
           "tokens": 99,
-          "host": "devmachine",
+          "host": "build-host-2",
           "pr_url": null,
           "escalated": true,
           "activity": null,

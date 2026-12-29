@@ -316,7 +316,7 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertNil(running.durationSeconds)
         XCTAssertEqual(running.heartbeatSeconds ?? 0, 12.5, accuracy: 0.0001)
         XCTAssertEqual(running.tokens, 1234)
-        XCTAssertEqual(running.host, "macbookpro-13")
+        XCTAssertEqual(running.host, "build-host-1")
         XCTAssertEqual(running.prURL, "https://github.com/org/repo/pull/7")
         XCTAssertFalse(running.escalated)
         XCTAssertEqual(running.activity, .working)
@@ -337,7 +337,7 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(finished.durationSeconds ?? 0, 1800, accuracy: 0.0001)
         XCTAssertNil(finished.heartbeatSeconds)
         XCTAssertEqual(finished.tokens, 99)
-        XCTAssertEqual(finished.host, "devmachine")
+        XCTAssertEqual(finished.host, "build-host-2")
         XCTAssertNil(finished.prURL)
         XCTAssertTrue(finished.escalated)
         XCTAssertEqual(finished.activity, .unknown)
@@ -633,7 +633,7 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(view.messages[1].role, "assistant")
         XCTAssertEqual(
             view.messages[1].text,
-            "About two minutes on devmachine. The daemon and hostd both restart, and the handshake check runs once they answer."
+            "About two minutes on build-host-2. The daemon and hostd both restart, and the handshake check runs once they answer."
         )
     }
 

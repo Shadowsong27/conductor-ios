@@ -61,7 +61,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:tdd:2.2:end -->
 - [x] 2.3 Add a "Check sideload bundle identifier override" step to `.github/workflows/ci.yml`, after the existing sideload step: build with the environment override while a local signing file is present, then compare the app and SwiftTerm bundle identifiers (D3, R2)
 <!-- opsx:tdd:2.3:begin -->
-  - **Input**: A temporary `Config/LocalSigning.xcconfig` with `PRODUCT_BUNDLE_IDENTIFIER = com.example.local`, then `PRODUCT_BUNDLE_IDENTIFIER=com.example.override ./scripts/build-sideload.sh`
+  - **Input**: A temporary `Config/LocalSigning.xcconfig` with `PRODUCT_BUNDLE_IDENTIFIER = com.example.localtest`, then `PRODUCT_BUNDLE_IDENTIFIER=com.example.override ./scripts/build-sideload.sh`
   - **Expected Output**: The app's `CFBundleIdentifier` is `com.example.override`; the one in `SwiftTerm_SwiftTerm.bundle` is non-empty and different
   - **Validation**: The CI step prints both identifiers and exits 0; the temporary signing file is removed
 <!-- opsx:tdd:2.3:end -->

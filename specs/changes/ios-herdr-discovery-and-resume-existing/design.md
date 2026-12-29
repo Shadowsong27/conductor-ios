@@ -8,7 +8,7 @@ HARN-4946 (herdr terminals) and HARN-4948 (external coding sessions and resume).
 
 **Approved board.** `docs/design/ios-discovery-and-resume.html`, operator-approved on 2026-12-28.
 It is on branch `docs/ios-discovery-and-resume-board`. The ticket names commit `37a28e3`. The
-branch head `a807e58` changes only two sample strings: the hostname (`dev-devmachine` →
+branch head `a807e58` changes only two sample strings: the sample host name (→
 `build-host`) and an IP in the fake terminal text (→ RFC 5737). The board is not on `main` yet.
 This change copies the `a807e58` file byte for byte, as HARN-4911 did for its board (AGENTS.md:
 "a byte-exact copy of the board from the approved board branch"). The board has four screens:
@@ -51,8 +51,7 @@ carries only a name. `NewCodingChatSheet` is a Form with a toolbar `Start`.
 `CodingChatCreate` has no `resume_session_id`. `CodingMessage` drops `imported`.
 
 **Render recipe.** `UITests/ScreenshotTests.swift` runs in CI (`ci.yml` "Run Simulator screenshot
-tests") and uploads the `ios-simulator-screenshots` artifact. The build hosts (devmachine,
-macbookpro-13) run Linux, so the app and UI tests compile only in CI on `macos-15`. ConductorCore
+tests") and uploads the `ios-simulator-screenshots` artifact. The local build hosts run Linux, so the app and UI tests compile only in CI on `macos-15`. ConductorCore
 tests run locally with
 `docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build`
 (the same command the HARN-4911 change used).
