@@ -100,6 +100,10 @@ public final class EpicChatCore {
     private var hasActionBaseline = false
     private var actionReadGeneration = 0
     private var actionReadSequence = 0
+    private var loadedSessionId: String?
+    private var loadedSessionTurns = 0
+    private var loadedTurnInProgress = false
+    private var hasLoadedChatSnapshot = false
 
     private static let maxFailedReloads = 3
 
@@ -136,6 +140,10 @@ public final class EpicChatCore {
 
     public func wake() async {
         isActive = true
+        if state.pastSession != nil {
+            await refreshActions()
+            return
+        }
         await load()
         await refreshActions()
     }
@@ -388,6 +396,10 @@ public final class EpicChatCore {
             state.actions = []
             state.actionsTruncated = false
             actionReadGeneration &+= 1
+            loadedSessionId = snapshot.session?.id
+            loadedSessionTurns = snapshot.session?.turns ?? 0
+            loadedTurnInProgress = snapshot.turnInProgress
+            hasLoadedChatSnapshot = true
             if state.composerText == composerAtStart {
                 state.composerText = ""
             }
@@ -415,8 +427,13 @@ public final class EpicChatCore {
             return
         }
         state.error = nil
+        actionReadGeneration &+= 1
+        let generation = actionReadGeneration
         do {
             let session = try await client.epicSession(id: id)
+            guard generation == actionReadGeneration else {
+                return
+            }
             stopFollow()
             state.pastSession = session
             state.turnInProgress = false
@@ -425,16 +442,17 @@ public final class EpicChatCore {
             state.actions = []
             state.actionsTruncated = false
             state.actionsError = nil
-            actionReadGeneration &+= 1
         } catch is CancellationError {
             return
         } catch {
+            guard generation == actionReadGeneration else {
+                return
+            }
             state.error = conductorErrorMessage(for: error)
             return
         }
         actionReadSequence &+= 1
         let sequence = actionReadSequence
-        let generation = actionReadGeneration
         do {
             let list = try await client.epicActions(epicId: epicId, sessionId: id)
             guard generation == actionReadGeneration, sequence == actionReadSequence else {
@@ -457,6 +475,8 @@ public final class EpicChatCore {
         }
         state.pastSession = nil
         actionReadGeneration &+= 1
+        state.actions = []
+        state.actionsTruncated = false
         state.actionsError = nil
         state.error = nil
         await load()
@@ -470,6 +490,9 @@ public final class EpicChatCore {
         let generation = actionReadGeneration
         actionReadSequence &+= 1
         let sequence = actionReadSequence
+        let previousId = actionSessionId
+        let previousTurns = actionSessionTurns
+        let previousTurnInProgress = actionTurnInProgress
         do {
             let list = try await client.epicActions(
                 epicId: epicId,
@@ -482,6 +505,20 @@ public final class EpicChatCore {
                 return
             }
             applyActionList(list)
+            guard requestedPastId == nil, !isFollowing, hasLoadedChatSnapshot else {
+                return
+            }
+            let sessionChanged = list.session?.id != loadedSessionId
+            let turnsChanged = (list.session?.turns ?? 0) != loadedSessionTurns
+            let turnStateChanged = list.turnInProgress != loadedTurnInProgress
+            if sessionChanged || turnsChanged || turnStateChanged {
+                await load()
+                restoreActionBaselineIfReadFailed(
+                    id: previousId,
+                    turns: previousTurns,
+                    running: previousTurnInProgress
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
@@ -678,6 +715,10 @@ public final class EpicChatCore {
         state.session = snapshot.session
         state.messages = snapshot.messages
         state.queuedMessages = snapshot.queuedMessages
+        loadedSessionId = snapshot.session?.id
+        loadedSessionTurns = snapshot.session?.turns ?? 0
+        loadedTurnInProgress = snapshot.turnInProgress
+        hasLoadedChatSnapshot = true
         if !state.hasChangedPick, let session = snapshot.session {
             state.pick = EpicChatPick(
                 harness: session.harness ?? state.pick.harness,
@@ -709,6 +750,10 @@ public final class EpicChatCore {
         state.session = snapshot.session
         state.messages = snapshot.messages
         state.queuedMessages = snapshot.queuedMessages
+        loadedSessionId = snapshot.session?.id
+        loadedSessionTurns = snapshot.session?.turns ?? 0
+        loadedTurnInProgress = snapshot.turnInProgress
+        hasLoadedChatSnapshot = true
         reconcilePending(with: snapshot)
         state.isLoading = false
         state.hasLoaded = true
