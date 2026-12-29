@@ -6,6 +6,19 @@ struct SegmentedSwitcher<Option: Hashable>: View {
     let options: [Option]
     @Binding var selection: Option
     let title: (Option) -> String
+    var count: ((Option) -> Int?)? = nil
+
+    init(
+        options: [Option],
+        selection: Binding<Option>,
+        title: @escaping (Option) -> String,
+        count: ((Option) -> Int?)? = nil
+    ) {
+        self.options = options
+        self._selection = selection
+        self.title = title
+        self.count = count
+    }
 
     var body: some View {
         ZStack {
@@ -30,20 +43,34 @@ struct SegmentedSwitcher<Option: Hashable>: View {
 
     private func segment(for option: Option) -> some View {
         let isSelected = option == selection
+        let countValue = count?(option)
         return Button {
             selection = option
         } label: {
-            Text(title(option))
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? Theme.foreground : Theme.mutedForeground)
-                .frame(maxWidth: .infinity, minHeight: 30)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius - 2, style: .continuous)
-                        .fill(isSelected ? Theme.card : Color.clear)
-                )
-                // The visible segment is 30 pt; the tap area inside the label is at least 44 pt.
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Text(title(option))
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Theme.foreground : Theme.mutedForeground)
+                if let countValue {
+                    Text("\(countValue)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(isSelected ? Theme.primary : Theme.mutedForeground)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(
+                            Capsule()
+                                .fill(isSelected ? Theme.pillActiveBackground : Theme.accent)
+                        )
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.controlCornerRadius - 2, style: .continuous)
+                    .fill(isSelected ? Theme.card : Color.clear)
+            )
+            // The visible segment is 30 pt; the tap area inside the label is at least 44 pt.
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)

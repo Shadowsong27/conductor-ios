@@ -184,6 +184,9 @@ struct TerminalScreen: View {
             .accessibilityElement(children: .combine)
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
+            if let source = route.sourceBadge {
+                SourceBadge(source: source)
+            }
             Picker(
                 "Mode",
                 selection: Binding(

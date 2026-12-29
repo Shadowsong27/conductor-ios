@@ -36,6 +36,49 @@ enum Theme {
         Color(palette.primary.mixed(with: palette.card, ratio: 0.10))
     }
 
+    /// Herdr workspace sub-list: 65% page background mixed with card.
+    static var subListBackground: Color {
+        Color(palette.background.mixed(with: palette.card, ratio: 0.65))
+    }
+
+    /// Active filter pill: primary 16% over card, with a 45% primary border.
+    static var pillActiveBackground: Color {
+        Color(palette.primary.mixed(with: palette.card, ratio: 0.16))
+    }
+
+    static var pillActiveBorder: Color {
+        Color(palette.primary.mixed(with: palette.border, ratio: 0.45))
+    }
+
+    static var herdrBadgeBackground: Color {
+        Color(palette.primary.mixed(with: palette.card, ratio: 0.14))
+    }
+
+    static var herdrBadgeBorder: Color {
+        Color(palette.primary.mixed(with: palette.border, ratio: 0.35))
+    }
+
+    static var tmuxBadgeBackground: Color {
+        Color(palette.success.mixed(with: palette.card, ratio: 0.14))
+    }
+
+    static var tmuxBadgeBorder: Color {
+        Color(palette.success.mixed(with: palette.border, ratio: 0.35))
+    }
+
+    static var liveBadgeBackground: Color {
+        Color(palette.warning.mixed(with: palette.card, ratio: 0.14))
+    }
+
+    static var liveBadgeBorder: Color {
+        Color(palette.warning.mixed(with: palette.border, ratio: 0.35))
+    }
+
+    /// Selected row in the Existing-session picker: primary 12% over card.
+    static var pickRowSelectedBackground: Color {
+        Color(palette.primary.mixed(with: palette.card, ratio: 0.12))
+    }
+
     static let panelCornerRadius: CGFloat = 8
     static let controlCornerRadius: CGFloat = 6
 }

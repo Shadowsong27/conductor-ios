@@ -40,8 +40,22 @@ struct CodingTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SegmentedSwitcher(options: CodingSide.allCases, selection: $side) { $0.title }
-                .background(Theme.sidebar)
+            SegmentedSwitcher(
+                options: CodingSide.allCases,
+                selection: $side,
+                title: { $0.title },
+                count: { option in
+                    switch option {
+                    case .chats:
+                        return session.codingChatsModel.state.chats
+                            .filter { $0.status != .closed }
+                            .count
+                    case .terminals:
+                        return inboxModel.sessions.count
+                    }
+                }
+            )
+            .background(Theme.sidebar)
                 .overlay(alignment: .bottom) {
                     Rectangle()
                         .fill(Theme.border)

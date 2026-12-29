@@ -8,6 +8,21 @@ struct TerminalRoute: Identifiable, Hashable {
     let title: String
     let initialMode: TerminalMode
     let isConductor: Bool
+    let sourceBadge: ExternalTerminalSource?
+
+    init(
+        target: TerminalTarget,
+        title: String,
+        initialMode: TerminalMode,
+        isConductor: Bool,
+        sourceBadge: ExternalTerminalSource? = nil
+    ) {
+        self.target = target
+        self.title = title
+        self.initialMode = initialMode
+        self.isConductor = isConductor
+        self.sourceBadge = sourceBadge
+    }
 
     var id: TerminalTarget {
         target
