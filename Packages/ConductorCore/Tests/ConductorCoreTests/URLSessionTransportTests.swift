@@ -294,6 +294,10 @@ final class URLSessionTransportTests: XCTestCase {
         XCTAssertNil(box.lineDelegate, "the line session did not release its delegate")
     }
 
+    func testTemporaryDoNotMergeMutationProof() {
+        XCTFail("TEMPORARY: deinit removed to observe testReleasedTransportReleasesBothSessionDelegates fail. Do not merge.")
+    }
+
 #if os(macOS)
     func testSendUntilStreamReturnsWhenReplyTurnsIntoNDJSONStream() async throws {
         let server = try LoopbackRedirectServer(script: [.ndjsonStream])
