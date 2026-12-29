@@ -296,8 +296,10 @@ struct SessionInboxView: View {
             .onTapGesture {
                 open(session: session)
             }
-            RowActionButton(title: "Open", isPrimary: false) {
-                open(session: session)
+            if !session.isExited {
+                RowActionButton(title: "Open", isPrimary: false) {
+                    open(session: session)
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -709,6 +711,13 @@ private struct CardSegmentModifier: ViewModifier {
                 CardSegmentBorder(isFirst: isFirst, isLast: isLast, radius: radius)
                     .stroke(Theme.border, lineWidth: 1)
             )
+            .overlay(alignment: .bottom) {
+                if !isLast {
+                    Rectangle()
+                        .fill(Theme.border)
+                        .frame(height: 1)
+                }
+            }
     }
 }
 

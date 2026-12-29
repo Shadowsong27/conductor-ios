@@ -70,6 +70,20 @@ struct CodingTabView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .task(id: side) {
+            // Terminals polls itself. On Chats, keep the switcher count alive.
+            guard side == .chats else {
+                return
+            }
+            await inboxModel.poll()
+            while !Task.isCancelled {
+                try? await Task<Never, Never>.sleep(nanoseconds: 15_000_000_000)
+                guard !Task.isCancelled else {
+                    return
+                }
+                await inboxModel.poll()
+            }
+        }
     }
 
     @ViewBuilder
