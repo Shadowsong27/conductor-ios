@@ -437,25 +437,28 @@ final class ScreenshotTests: XCTestCase {
         let frappe = app.buttons["Catppuccin Frappé"].firstMatch
         scrollTo(frappe, in: app)
         XCTAssertTrue(frappe.waitForExistence(timeout: 10))
-        waitForSelected(frappe)
+        recoverLostAppearance(
+            frappe,
+            device: device,
+            app: app,
+            target: .dark,
+            oldWindowAppearance: "light"
+        )
+        waitForSelected(frappe, context: selectionContext(device: device, app: app))
 
         // Switching the phone to light must pick up the light slot, not keep the previous theme.
         device.appearance = .light
         let notion = app.buttons["Notion Light"].firstMatch
         reveal(notion, in: app, swipingUp: false)
         XCTAssertTrue(notion.waitForExistence(timeout: 10))
-        if !isSelected(notion, timeout: 10), windowAppearance(in: app) == "dark" {
-            // The Simulator kept the app's window in the old appearance (case B): re-apply the
-            // device appearance once. The window-trait gate prevents this recovery from hiding
-            // an app that receives the new appearance but does not select the row.
-            device.appearance = .dark
-            Thread.sleep(forTimeInterval: 1.0)
-            device.appearance = .light
-        }
-        waitForSelected(
+        recoverLostAppearance(
             notion,
-            context: "device.appearance=\(appearanceName(device.appearance)), window=\(windowAppearance(in: app) ?? "unknown")"
+            device: device,
+            app: app,
+            target: .light,
+            oldWindowAppearance: "dark"
         )
+        waitForSelected(notion, context: selectionContext(device: device, app: app))
     }
 
     /// Temporary HARN-5096 probe: switches dark and light six times and records which layer loses the change.
@@ -753,6 +756,34 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(result, .completed, message)
     }
 
+    /// When the Simulator did not deliver the appearance change to the app's window (case B),
+    /// re-apply the device appearance once. The window-trait gate keeps this recovery from
+    /// hiding an app that receives the new appearance but does not select the row.
+    private func recoverLostAppearance(
+        _ element: XCUIElement,
+        device: XCUIDevice,
+        app: XCUIApplication,
+        target: XCUIDevice.Appearance,
+        oldWindowAppearance: String
+    ) {
+        guard !isSelected(element, timeout: 10),
+              windowAppearance(in: app) == oldWindowAppearance else { return }
+        device.appearance = oppositeAppearance(of: target)
+        Thread.sleep(forTimeInterval: 1.0)
+        device.appearance = target
+    }
+
+    private func oppositeAppearance(of appearance: XCUIDevice.Appearance) -> XCUIDevice.Appearance {
+        switch appearance {
+        case .dark:
+            return .light
+        case .light:
+            return .dark
+        default:
+            return appearance
+        }
+    }
+
     /// Reads the window's live UIKit interface style exposed by the app under `-ui-fixtures`.
     private func windowAppearance(in app: XCUIApplication) -> String? {
         let element = app.descendants(matching: .any)
@@ -760,6 +791,10 @@ final class ScreenshotTests: XCTestCase {
             .firstMatch
         guard element.exists else { return nil }
         return element.value as? String
+    }
+
+    private func selectionContext(device: XCUIDevice, app: XCUIApplication) -> String {
+        "device.appearance=\(appearanceName(device.appearance)), window=\(windowAppearance(in: app) ?? "unknown")"
     }
 
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {

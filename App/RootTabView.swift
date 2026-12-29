@@ -19,7 +19,7 @@ struct RootTabView: View {
         SystemAppearanceReader {
             tabs
         }
-        .overlay(alignment: .topLeading) {
+        .overlay(alignment: .center) {
             windowStyleAccessibilityValue
         }
     }
@@ -29,7 +29,7 @@ struct RootTabView: View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-ui-fixtures") {
             WindowStyleAccessibilityView()
-                .frame(width: 1, height: 1)
+                .frame(width: 2, height: 2)
                 .allowsHitTesting(false)
         }
         #endif
