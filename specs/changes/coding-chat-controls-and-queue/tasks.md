@@ -167,12 +167,12 @@ the screenshot count.
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Add `App/Coding/ModelEffortSheet.swift` per design D2 (model cards, effort segmented control,
+- [x] 3.1 Add `App/Coding/ModelEffortSheet.swift` per design D2 (model cards, effort segmented control,
       `Theme.popover` sheet, "Done"). Theme tokens only.
-- [ ] 3.2 In `CodingChatThreadView.controlsBar` replace `modelMenu` and `effortMenu` with the model pill (D3)
+- [x] 3.2 In `CodingChatThreadView.controlsBar` replace `modelMenu` and `effortMenu` with the model pill (D3)
       that presents `ModelEffortSheet` bound to `model.selectModel` / `model.selectEffort`. Delete the two menus
       and `menuLabel`.
-- [ ] 3.3 In `NewCodingChatSheet`, replace the two pickers in the model section with the model row that presents
+- [x] 3.3 In `NewCodingChatSheet`, replace the two pickers in the model section with the model row that presents
       `ModelEffortSheet` bound to the draft (D2); `loadInitialData` calls `model.loadOptions(forceRefresh: true)`
       whether or not a chat is listed (D1); `CodingChatsModel.loadOptions` follows the new signature. Move
       `harnessTitle` into a shared `CodingHarness.displayName` app extension (in `ModelEffortSheet.swift`'s file
@@ -194,14 +194,14 @@ the screenshot count.
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Add the context ring pill toolbar item before the terminal button, shown only with a context percent
+- [x] 4.1 Add the context ring pill toolbar item before the terminal button, shown only with a context percent
       (D5).
-- [ ] 4.2 Add `App/Coding/CodingContextSheet.swift` per design D5 (window card, detail line, field rows, "Compact
+- [x] 4.2 Add `App/Coding/CodingContextSheet.swift` per design D5 (window card, detail line, field rows, "Compact
       context"); add `compact()` to `CodingChatThreadModel` and the thread model's forwards for
       `removeQueued(id:)`.
-- [ ] 4.3 Change `composerRow` per design D9: placeholder "Queue a follow-up…" while a turn runs, identifier
+- [x] 4.3 Change `composerRow` per design D9: placeholder "Queue a follow-up…" while a turn runs, identifier
       `coding-composer`, Stop and send side by side while running.
-- [ ] 4.4 Add `App/Coding/QueuedMessageCard.swift` and render one card per queued message after the status row;
+- [x] 4.4 Add `App/Coding/QueuedMessageCard.swift` and render one card per queued message after the status row;
       add `queuedCount` to `CodingScrollTrigger` (D9).
       Validation: the CI `macos` job's unsigned Simulator build passes.
 <!-- opsx:tdd:4.4:begin -->
@@ -220,9 +220,9 @@ the screenshot count.
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 Extend `App/UIFixtures.swift` per design D10: chat-1 `options`, `usage`, `branch`, `isolated`,
+- [x] 5.1 Extend `App/UIFixtures.swift` per design D10: chat-1 `options`, `usage`, `branch`, `isolated`,
       `session_id`; the `/api/v1/coding-chats/options` route; the chat-2 `/turns` queued answer.
-- [ ] 5.2 Extend `ScreenshotTests.captureScreens` per design D10 with `coding-model-sheet`,
+- [x] 5.2 Extend `ScreenshotTests.captureScreens` per design D10 with `coding-model-sheet`,
       `coding-context-sheet` and `coding-thread-queued`, and find the composer by the `coding-composer`
       identifier.
 <!-- opsx:tdd:5.2:begin -->
@@ -230,7 +230,7 @@ the screenshot count.
   - **Expected Output**: notion-light-* and catppuccin-frappe-* coding-model-sheet, coding-context-sheet and coding-thread-queued PNGs exist and are non-empty
   - **Validation**: The CI screenshot step reports zero missing screenshots and the UI tests pass
 <!-- opsx:tdd:5.2:end -->
-- [ ] 5.3 Add the three screens to the per-theme list in `.github/workflows/ci.yml` (whichever job holds the
+- [x] 5.3 Add the three screens to the per-theme list in `.github/workflows/ci.yml` (whichever job holds the
       screenshot step) and raise the "of N" total by 6; raise `AGENTS.md`'s "N named PNG files" by 6 (D10). After a
       rebase, recount on the new `main` and keep both changes' screens (D12).
       Validation: `grep -n 'coding-thread-queued' .github/workflows/ci.yml` shows the screen in the list, and the

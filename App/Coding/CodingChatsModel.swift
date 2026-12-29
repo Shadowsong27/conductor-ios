@@ -77,11 +77,11 @@ final class CodingChatsModel: ObservableObject {
         await core.load()
     }
 
-    func loadOptions(chatId: String, forceRefresh: Bool = false) async {
+    func loadOptions(forceRefresh: Bool = false) async {
         guard hasCapability, let core else {
             return
         }
-        await core.loadOptions(chatId: chatId, forceRefresh: forceRefresh)
+        await core.loadOptions(forceRefresh: forceRefresh)
     }
 
     func loadRepos() async {

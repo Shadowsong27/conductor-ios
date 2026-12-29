@@ -30,6 +30,7 @@ struct NewCodingChatSheet: View {
     @State private var folderPath = ""
     @State private var errorMessage: String?
     @State private var isCreating = false
+    @State private var showModelSheet = false
 
     private let harnesses: [CodingHarness] = [.claude, .agy, .codex]
 
@@ -82,6 +83,19 @@ struct NewCodingChatSheet: View {
             }
         }
         .interactiveDismissDisabled(isCreating)
+        .sheet(isPresented: $showModelSheet) {
+            ModelEffortSheet(
+                models: modelsForHarness,
+                selectedModel: draft.model,
+                selectedEffort: draft.effort,
+                onSelectModel: { draft.selectModel($0) },
+                onSelectEffort: { draft.selectEffort($0) }
+            )
+        }
+    }
+
+    private var modelsForHarness: [CodingModelOption] {
+        model.state.options?.option(for: draft.harness)?.models ?? []
     }
 
     private var toolSection: some View {
@@ -98,7 +112,7 @@ struct NewCodingChatSheet: View {
             selectHarness(harness)
         } label: {
             HStack(spacing: 8) {
-                Text(harnessTitle(harness))
+                Text(harness.displayName)
                     .foregroundStyle(ready ? Theme.foreground : Theme.mutedForeground)
                 Spacer(minLength: 8)
                 if !ready {
@@ -191,8 +205,7 @@ struct NewCodingChatSheet: View {
     }
 
     private var modelSection: some View {
-        let options = model.state.options?.option(for: draft.harness)?.models ?? []
-        let efforts = options.first { $0.model == draft.model }?.efforts ?? []
+        let options = modelsForHarness
         return Section("Model and effort") {
             if options.isEmpty {
                 Text("The server picks the model. You can change it in the chat.")
@@ -200,35 +213,31 @@ struct NewCodingChatSheet: View {
                     .foregroundStyle(Theme.mutedForeground)
                     .listRowBackground(Theme.card)
             } else {
-                Picker(
-                    "Model",
-                    selection: Binding(
-                        get: { draft.model },
-                        set: { draft.selectModel($0) }
-                    )
-                ) {
-                    ForEach(options, id: \.model) { option in
-                        Text(option.model).tag(option.model)
-                    }
-                }
-                .listRowBackground(Theme.card)
-                .disabled(isCreating)
-
-                if !efforts.isEmpty {
-                    Picker(
-                        "Effort",
-                        selection: Binding(
-                            get: { draft.effort },
-                            set: { draft.selectEffort($0) }
-                        )
-                    ) {
-                        ForEach(efforts, id: \.self) { effort in
-                            Text(effort).tag(effort)
+                Button {
+                    showModelSheet = true
+                } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(draft.model.isEmpty ? "Model" : draft.model)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.foreground)
+                            if !draft.effort.isEmpty {
+                                Text("Effort: \(draft.effort)")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.mutedForeground)
+                            }
                         }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.mutedForeground)
                     }
-                    .listRowBackground(Theme.card)
-                    .disabled(isCreating)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(isCreating)
+                .listRowBackground(Theme.card)
             }
         }
     }
@@ -240,19 +249,6 @@ struct NewCodingChatSheet: View {
                 .autocorrectionDisabled()
                 .disabled(isCreating)
                 .listRowBackground(Theme.card)
-        }
-    }
-
-    private func harnessTitle(_ harness: CodingHarness) -> String {
-        switch harness {
-        case .claude:
-            return "Claude Code"
-        case .agy:
-            return "Antigravity"
-        case .codex:
-            return "Codex"
-        case .unknown(let raw):
-            return raw
         }
     }
 
@@ -291,10 +287,8 @@ struct NewCodingChatSheet: View {
 
     private func loadInitialData() async {
         syncOptions()
-        if let first = model.state.chats.first {
-            await model.loadOptions(chatId: first.id, forceRefresh: true)
-            syncOptions()
-        }
+        await model.loadOptions(forceRefresh: true)
+        syncOptions()
         await model.loadRepos()
         syncOptions()
     }
