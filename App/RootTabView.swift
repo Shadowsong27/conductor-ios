@@ -47,7 +47,6 @@ struct RootTabView: View {
         .onAppear {
             let isActive = scenePhase == .active
             Task { @MainActor in
-                AppearanceProbe.startIfNeeded()
                 session.codingChatsModel.setActive(isActive)
             }
         }
@@ -184,7 +183,6 @@ private struct SystemAppearanceReader<Content: View>: View {
     var body: some View {
         content()
             .onChange(of: colorScheme, initial: true) { _, newScheme in
-                AppearanceProbe.recordColorScheme(newScheme)
                 ThemeStore.shared.setSystemIsDark(newScheme == .dark)
             }
     }

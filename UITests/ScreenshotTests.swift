@@ -1,12 +1,9 @@
-import OSLog
 import UIKit
 import XCTest
 
 /// Starts the app with fixture data and captures the key screens as named PNG files.
 /// The CI job sets SNAPSHOT_DIR and uploads the folder. Each test starts the app once.
 final class ScreenshotTests: XCTestCase {
-    private let appearanceSwitchLog = Logger(subsystem: "appearance-probe", category: "switch")
-
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -461,118 +458,6 @@ final class ScreenshotTests: XCTestCase {
         waitForSelected(notion, context: selectionContext(device: device, app: app))
     }
 
-    /// Temporary HARN-5096 probe: switches dark and light six times and records which layer loses the change.
-    func testSystemAppearanceProbeSwitches() {
-        let device = XCUIDevice.shared
-        let originalAppearance = device.appearance
-        defer { device.appearance = originalAppearance }
-        device.appearance = .dark
-
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "-ui-fixtures",
-            "-theme.mode", "system",
-            "-theme.light", "notion-light",
-            "-theme.dark", "catppuccin-frappe",
-        ]
-        app.launch()
-
-        app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(text("Appearance", in: app).waitForExistence(timeout: 20))
-
-        let frappe = app.buttons["Catppuccin Frappé"].firstMatch
-        scrollTo(frappe, in: app)
-        XCTAssertTrue(frappe.waitForExistence(timeout: 10))
-        let initialSelected = probeWaitSelected(frappe, timeout: 10)
-        logAppearance(
-            "INITIAL target=dark device=\(appearanceName(device.appearance)) selected=\(initialSelected) at=\(epoch())"
-        )
-
-        for index in 1...6 {
-            let targetIsLight = index % 2 == 1
-            let target = targetIsLight ? "light" : "dark"
-            let opposite: XCUIDevice.Appearance = targetIsLight ? .dark : .light
-            let row = targetIsLight ? app.buttons["Notion Light"].firstMatch : frappe
-            let switchStart = Date()
-            device.appearance = targetIsLight ? .light : .dark
-            let readBack = appearanceName(device.appearance)
-            if targetIsLight {
-                reveal(row, in: app, swipingUp: false)
-            } else {
-                scrollTo(row, in: app)
-            }
-            _ = row.waitForExistence(timeout: 10)
-            let selected = probeWaitSelected(row, timeout: 10)
-            let firstSeconds = Date().timeIntervalSince(switchStart)
-            logAppearance(
-                "SWITCH index=\(index) target=\(target) at=\(epoch(switchStart)) device=\(readBack) selected10s=\(selected) elapsed=\(String(format: "%.1f", firstSeconds))"
-            )
-            if selected { continue }
-
-            let failedDevice = appearanceName(device.appearance)
-            logAppearance(
-                "FAIL index=\(index) target=\(target) at=\(epoch()) device=\(failedDevice)"
-            )
-
-            // Recovery 1: wait 10 more seconds.
-            if probeWaitSelected(row, timeout: 10) {
-                logAppearance(
-                    "RECOVERY index=\(index) target=\(target) step=wait10 result=ok at=\(epoch()) device=\(appearanceName(device.appearance))"
-                )
-                continue
-            }
-            logAppearance(
-                "RECOVERY index=\(index) target=\(target) step=wait10 result=no at=\(epoch()) device=\(appearanceName(device.appearance))"
-            )
-
-            // Recovery 2: set the opposite appearance, then the target again.
-            device.appearance = opposite
-            Thread.sleep(forTimeInterval: 1.0)
-            device.appearance = targetIsLight ? .light : .dark
-            let retryReadBack = appearanceName(device.appearance)
-            if targetIsLight {
-                reveal(row, in: app, swipingUp: false)
-            } else {
-                scrollTo(row, in: app)
-            }
-            if probeWaitSelected(row, timeout: 10) {
-                logAppearance(
-                    "RECOVERY index=\(index) target=\(target) step=reset result=ok at=\(epoch()) device=\(retryReadBack)"
-                )
-                continue
-            }
-            logAppearance(
-                "RECOVERY index=\(index) target=\(target) step=reset result=no at=\(epoch()) device=\(retryReadBack)"
-            )
-
-            // Recovery 3: press Home, then activate the app.
-            device.press(.home)
-            Thread.sleep(forTimeInterval: 1.0)
-            app.activate()
-            _ = app.wait(for: .runningForeground, timeout: 10)
-            if targetIsLight {
-                reveal(row, in: app, swipingUp: false)
-            } else {
-                scrollTo(row, in: app)
-            }
-            let homeSelected = probeWaitSelected(row, timeout: 10)
-            logAppearance(
-                "RECOVERY index=\(index) target=\(target) step=home result=\(homeSelected ? "ok" : "no") at=\(epoch()) device=\(appearanceName(device.appearance))"
-            )
-            if !homeSelected {
-                logAppearance("UNRESOLVED index=\(index) target=\(target) at=\(epoch())")
-            }
-        }
-    }
-
-    private func probeWaitSelected(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "isSelected == true"),
-            object: element
-        )
-        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
-    }
-
     private func appearanceName(_ appearance: XCUIDevice.Appearance) -> String {
         switch appearance {
         case .light:
@@ -582,15 +467,6 @@ final class ScreenshotTests: XCTestCase {
         default:
             return String(describing: appearance)
         }
-    }
-
-    private func epoch(_ date: Date = Date()) -> String {
-        String(format: "%.3f", date.timeIntervalSince1970)
-    }
-
-    private func logAppearance(_ line: String) {
-        print(line)
-        appearanceSwitchLog.notice("\(line, privacy: .public)")
     }
 
     func testUnselectedTabsRepaintNavigationBarsAfterThemeSwitch() {

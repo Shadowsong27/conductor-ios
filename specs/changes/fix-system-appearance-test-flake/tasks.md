@@ -53,7 +53,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Apply the fix for the measured case and no other: `UITests/ScreenshotTests.swift` for A, B or F, `App/RootTabView.swift` for C, `App/Settings/SettingsTabView.swift` for D, the slow repaint code for E. For B, add the gated window-trait value first (D2, D3)
+- [x] 2.1 Apply the fix for the measured case and no other: `UITests/ScreenshotTests.swift` for A, B or F, `App/RootTabView.swift` for C, `App/Settings/SettingsTabView.swift` for D, the slow repaint code for E. For B, add the gated window-trait value first (D2, D3)
 <!-- opsx:tdd:2.1:begin -->
   - **Input**: The case recorded in 1.3
   - **Expected Output**: The matching D2 fix only, with the final selection check and its 10-second limit unchanged
@@ -62,7 +62,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: app in System mode on a dark phone, then the phone switches to light -> Notion Light is selected within 10 seconds; covered by testSystemModeFollowsDeviceAppearance
     - TC2: app in System mode, phone reports light but the app keeps the dark theme -> the test fails; no recovery step hides it. Check by review of the gate, not by a new test
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Add the device appearance to the failure message of the selection check in this test. Keep the check and its 10-second limit (D4)
+- [x] 2.2 Add the device appearance to the failure message of the selection check in this test. Keep the check and its 10-second limit (D4)
 
 ## 3. Prove it and clean up
 
@@ -74,13 +74,13 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Point the temporary job at `testSystemModeFollowsDeviceAppearance` with `-test-iterations 60`. If any iteration fails, go back to 1.3 with the new evidence (D5)
+- [x] 3.1 Point the temporary job at `testSystemModeFollowsDeviceAppearance` with `-test-iterations 60`. If any iteration fails, go back to 1.3 with the new evidence (D5)
 <!-- opsx:tdd:3.1:begin -->
   - **Input**: `xcodebuild test ... -only-testing:ConductorMobileUITests/ScreenshotTests/testSystemModeFollowsDeviceAppearance -test-iterations 60`
   - **Expected Output**: 60 passed iterations, 0 failed
   - **Validation**: Count the passed and failed lines for this test in the job log
 <!-- opsx:tdd:3.1:end -->
-- [ ] 3.2 Remove the probe, the temporary test and every `.github/workflows/ci.yml` edit (R4)
+- [x] 3.2 Remove the probe, the temporary test and every `.github/workflows/ci.yml` edit (R4)
 <!-- opsx:tdd:3.2:begin -->
   - **Input**: `git fetch origin && git diff origin/main...HEAD -- .github/workflows/ci.yml` and `git grep -n appearance-probe -- App UITests .github`
   - **Expected Output**: Both print nothing

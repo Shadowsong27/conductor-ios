@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - fix/harn-5096-system-appearance-flake
 
 permissions:
   contents: read
@@ -204,7 +203,7 @@ jobs:
 
   ui-evidence:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
@@ -217,7 +216,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Run repeated System appearance UI test
+      - name: Run Simulator screenshot tests
         run: |
           set -uo pipefail
           DEVICE_ID=$(python3 - <<'PY'
@@ -242,26 +241,36 @@ jobs:
           ) || exit 1
           echo "Simulator device id: $DEVICE_ID"
 
-          PROBE_LOG="$RUNNER_TEMP/appearance-probe.log"
-          : > "$PROBE_LOG"
+          SNAPSHOTS="$RUNNER_TEMP/snapshots"
+          rm -rf "$SNAPSHOTS"
           # Boot the simulator in dark before the tests, so the first XCUIDevice appearance change is applied.
           xcrun simctl boot "$DEVICE_ID" || true
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl ui "$DEVICE_ID" appearance dark
-          xcrun simctl spawn "$DEVICE_ID" log stream --style compact --predicate 'subsystem == "appearance-probe"' > "$PROBE_LOG" 2>&1 &
-          LOG_PID=$!
           TEST_STATUS=0
-          TEST_RUNNER_SNAPSHOT_DIR="$RUNNER_TEMP/snapshots" xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
+          TEST_RUNNER_SNAPSHOT_DIR="$SNAPSHOTS" xcodebuild test -project ConductorMobile.xcodeproj -scheme ConductorMobile \
             -destination "id=$DEVICE_ID" -skipPackagePluginValidation \
-            -only-testing:ConductorMobileUITests/ScreenshotTests/testSystemModeFollowsDeviceAppearance \
-            -test-iterations 60 || TEST_STATUS=$?
-          sleep 2
-          kill "$LOG_PID" 2>/dev/null || true
-          echo "=== appearance probe stream log ==="
-          cat "$PROBE_LOG" || true
-          echo "=== appearance probe log show ==="
-          xcrun simctl spawn "$DEVICE_ID" log show --last 2h --style compact --predicate 'subsystem == "appearance-probe"' || true
-          exit "$TEST_STATUS"
+            -only-testing:ConductorMobileUITests || TEST_STATUS=$?
+
+          MISSING=0
+          for theme in notion-light catppuccin-frappe; do
+            for screen in code-chats code-sheet-existing code-terminals terminal-screen coding-thread coding-thread-live coding-model-sheet coding-context-sheet coding-thread-queued coding-thread-resumed desk conductor runs settings-appearance settings-connection epic-chat epic-chat-live epic-chat-past epic-brief-policy epic-brief-decisions epic-sessions project-epics; do
+              if [ ! -s "$SNAPSHOTS/$theme-$screen.png" ]; then
+                echo "ERROR: missing screenshot $theme-$screen.png" >&2
+                MISSING=$((MISSING + 1))
+              fi
+            done
+          done
+          if [ ! -s "$SNAPSHOTS/catppuccin-frappe-switched-nord-code-chats.png" ]; then
+            echo "ERROR: missing screenshot catppuccin-frappe-switched-nord-code-chats.png" >&2
+            MISSING=$((MISSING + 1))
+          fi
+          echo "Screenshots written: $(ls "$SNAPSHOTS" 2>/dev/null | wc -l | tr -d ' ') of 45"
+          if [ "$MISSING" -ne 0 ]; then exit 1; fi
+          if [ "$TEST_STATUS" -ne 0 ]; then
+            echo "ERROR: the Simulator UI tests failed (exit $TEST_STATUS)" >&2
+            exit "$TEST_STATUS"
+          fi
 
       - name: Upload Simulator screenshots
         if: always()
