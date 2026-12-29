@@ -742,13 +742,27 @@ public struct CodingHarnessOption: Sendable, Equatable, Decodable {
 
 public struct CodingChatOptions: Sendable, Equatable, Decodable {
     public let harnesses: [CodingHarnessOption]
+    public let defaultHarness: String?
+    public let defaultModel: String?
+    public let defaultEffort: String?
 
     enum CodingKeys: String, CodingKey {
         case harnesses
+        case defaultHarness = "default_harness"
+        case defaultModel = "default_model"
+        case defaultEffort = "default_effort"
     }
 
-    public init(harnesses: [CodingHarnessOption]) {
+    public init(
+        harnesses: [CodingHarnessOption],
+        defaultHarness: String? = nil,
+        defaultModel: String? = nil,
+        defaultEffort: String? = nil
+    ) {
         self.harnesses = harnesses
+        self.defaultHarness = defaultHarness
+        self.defaultModel = defaultModel
+        self.defaultEffort = defaultEffort
     }
 
     public init(from decoder: Decoder) throws {
@@ -759,6 +773,9 @@ public struct CodingChatOptions: Sendable, Equatable, Decodable {
             forKey: .harnesses
         ) ?? []
         harnesses = wrappers.compactMap(\.value)
+        defaultHarness = trimmedNonEmpty(container.lenientOptionalString(forKey: .defaultHarness))
+        defaultModel = trimmedNonEmpty(container.lenientOptionalString(forKey: .defaultModel))
+        defaultEffort = trimmedNonEmpty(container.lenientOptionalString(forKey: .defaultEffort))
     }
 
     public func option(for harness: CodingHarness) -> CodingHarnessOption? {

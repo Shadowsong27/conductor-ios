@@ -41,6 +41,7 @@ public final class DeskCore {
         public var hasLoaded: Bool
         public var error: String?
         public var notice: String?
+        public var autopilot: AutopilotBlock?
 
         public init(
             decisions: [DeskDecision] = [],
@@ -49,7 +50,8 @@ public final class DeskCore {
             isLoading: Bool = false,
             hasLoaded: Bool = false,
             error: String? = nil,
-            notice: String? = nil
+            notice: String? = nil,
+            autopilot: AutopilotBlock? = nil
         ) {
             self.decisions = decisions
             self.awaitingBrief = awaitingBrief
@@ -58,6 +60,7 @@ public final class DeskCore {
             self.hasLoaded = hasLoaded
             self.error = error
             self.notice = notice
+            self.autopilot = autopilot
         }
     }
 
@@ -107,6 +110,24 @@ public final class DeskCore {
             state.isLoading = false
             state.hasLoaded = true
             state.error = conductorErrorMessage(for: error)
+        }
+    }
+
+    public func loadAutopilot() async {
+        do {
+            let summary = try await client.daemonState()
+            guard !Task.isCancelled else {
+                return
+            }
+            if let block = summary.autopilot, !block.epics.isEmpty {
+                state.autopilot = block
+            } else {
+                state.autopilot = nil
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            state.autopilot = nil
         }
     }
 

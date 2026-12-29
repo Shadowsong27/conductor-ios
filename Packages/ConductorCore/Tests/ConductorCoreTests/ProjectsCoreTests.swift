@@ -226,4 +226,111 @@ final class ProjectsCoreTests: XCTestCase {
         XCTAssertNil(core.state.error)
         await waitUntil { !core.state.loadingEpics.contains("proj-1") }
     }
+
+    @MainActor
+    func testLoadEpicOverviewsStoresCountsByEpicAndKeepsEpicsOnFailure() async throws {
+        let roadmapJSON = """
+        {
+          "epics": [
+            {
+              "id": "e1",
+              "key": "FIX-1",
+              "title": "Running epic",
+              "status": "running",
+              "epic_mode": "autopilot",
+              "has_north_star_brief": true,
+              "decision_count": 5,
+              "features": [
+                {"id": "f1", "status": "running"},
+                {"id": "f2", "status": "running", "outcome": "done"},
+                {"id": "f3", "status": "running", "outcome": "failed"}
+              ]
+            },
+            {
+              "id": "e2",
+              "key": "FIX-2",
+              "title": "Paused epic",
+              "status": "paused",
+              "epic_mode": "paused",
+              "features": []
+            }
+          ]
+        }
+        """
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, itemsJSON([
+                epicJSON(id: "e1", key: "FIX-1", title: "Running epic", rank: 1, status: "running")
+            ])),
+            jsonResponse(200, roadmapJSON),
+            jsonResponse(500, "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"),
+        ])
+        let store = InMemoryCredentialStore(
+            credentials: try credentials(origin: "https://overviews.example.test")
+        )
+        let core = ProjectsCore(store: store, transport: transport)
+
+        await core.loadEpics(projectID: "proj-1")
+        XCTAssertEqual(core.state.epics["proj-1"]?.open.map(\.id), ["e1"])
+        XCTAssertNil(core.state.epicErrors["proj-1"])
+
+        await core.loadEpicOverviews(projectID: "proj-1")
+        let overviews = try XCTUnwrap(core.state.epicOverviews["proj-1"])
+        let first = try XCTUnwrap(overviews["e1"])
+        XCTAssertEqual(first.epicMode, .autopilot)
+        XCTAssertEqual(first.running, 1)
+        XCTAssertEqual(first.done, 1)
+        XCTAssertEqual(first.counted, 3)
+        XCTAssertEqual(first.decisionCount, 5)
+        XCTAssertTrue(first.hasNorthStarBrief)
+        XCTAssertEqual(overviews["e2"]?.epicMode, .paused)
+        XCTAssertEqual(core.state.epics["proj-1"]?.open.map(\.id), ["e1"])
+        XCTAssertNil(core.state.epicErrors["proj-1"])
+        XCTAssertNil(core.state.error)
+
+        let roadmapRequests = transport.requests.filter { request in
+            request.url?.path.hasSuffix("/roadmap") == true
+        }
+        XCTAssertEqual(roadmapRequests.count, 1)
+        XCTAssertEqual(roadmapRequests[0].httpMethod, "GET")
+        XCTAssertEqual(
+            roadmapRequests[0].url?.absoluteString,
+            "https://overviews.example.test/api/tracker/v1/projects/proj-1/roadmap?include_closed=false"
+        )
+
+        await core.loadEpicOverviews(projectID: "proj-1")
+        XCTAssertNil(core.state.epicOverviews["proj-1"])
+        XCTAssertEqual(core.state.epics["proj-1"]?.open.map(\.id), ["e1"])
+        XCTAssertNil(core.state.epicErrors["proj-1"])
+        XCTAssertNil(core.state.error)
+    }
+
+    @MainActor
+    func testCredentialChangeDropsLateEpicOverviewAnswer() async throws {
+        let old = try credentials(origin: "https://old-overviews.example.test", token: "old-token")
+        let new = try credentials(origin: "https://new-overviews.example.test", token: "new-token")
+        let store = InMemoryCredentialStore(credentials: old)
+        let transport = ControlledTransport()
+        let core = ProjectsCore(store: store, transport: transport)
+
+        let task = Task { await core.loadEpicOverviews(projectID: "proj-1") }
+        let requests = await transport.waitForRequestCount(1)
+        XCTAssertEqual(
+            requests[0].url?.path,
+            "/api/tracker/v1/projects/proj-1/roadmap"
+        )
+        XCTAssertEqual(
+            requests[0].value(forHTTPHeaderField: "Authorization"),
+            "Bearer old-token"
+        )
+        try store.save(new)
+        let roadmap = """
+        {"epics": [{"id": "e1", "key": "FIX-1", "title": "Open", "status": "running", "epic_mode": "standard"}]}
+        """
+        XCTAssertTrue(transport.respondJSON(at: 0, roadmap))
+        await task.value
+
+        XCTAssertEqual(core.state.credentials, new)
+        XCTAssertTrue(core.state.epicOverviews.isEmpty)
+        XCTAssertNil(core.state.error)
+    }
 }

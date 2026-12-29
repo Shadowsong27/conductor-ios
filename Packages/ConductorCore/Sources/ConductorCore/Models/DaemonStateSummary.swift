@@ -98,29 +98,125 @@ public struct ServiceHealthEntry: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+public struct AutopilotEpic: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let key: String?
+    public let projectKey: String
+    public let title: String
+    public let running: Int
+    public let decisions: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case key
+        case projectKey = "project_key"
+        case title
+        case running
+        case decisions
+    }
+
+    public init(
+        id: String,
+        key: String? = nil,
+        projectKey: String = "",
+        title: String = "",
+        running: Int = 0,
+        decisions: Int = 0
+    ) {
+        self.id = id
+        self.key = key
+        self.projectKey = projectKey
+        self.title = title
+        self.running = running
+        self.decisions = decisions
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        key = trimmedNonEmpty(container.lenientOptionalString(forKey: .key))
+        projectKey = container.lenientString(forKey: .projectKey)
+        title = container.lenientString(forKey: .title)
+        running = container.lenientInt(forKey: .running)
+        decisions = container.lenientInt(forKey: .decisions)
+    }
+}
+
+public struct AutopilotBlock: Codable, Equatable, Sendable {
+    public let gateMode: String
+    public let epics: [AutopilotEpic]
+
+    enum CodingKeys: String, CodingKey {
+        case gateMode = "gate_mode"
+        case epics
+    }
+
+    public init(gateMode: String = "", epics: [AutopilotEpic] = []) {
+        self.gateMode = gateMode
+        self.epics = epics
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        gateMode = container.lenientString(forKey: .gateMode)
+        let wrappers = lenientDecode(
+            [FailableDecodable<AutopilotEpic>].self,
+            from: container,
+            forKey: .epics
+        ) ?? []
+        epics = wrappers.compactMap(\.value)
+    }
+
+    /// The Desk strip title: the gate's first two epics, then "+N more".
+    public var stripTitle: String {
+        let named = epics.prefix(2).map { $0.key ?? $0.id }
+        let more = epics.count - named.count
+        return "Autopilot: " + named.joined(separator: ", ") + (more > 0 ? " +\(more) more" : "")
+    }
+
+    /// The Desk strip meta line: the first epic's numbers, because the strip opens the first epic.
+    public var stripMeta: String {
+        guard let first = epics.first else {
+            return ""
+        }
+        let decisionWord = first.decisions == 1 ? "decision" : "decisions"
+        let gate = gateMode.isEmpty ? "" : "Gate: \(gateMode.prefix(1).uppercased())\(gateMode.dropFirst())"
+        let parts = [
+            "\(first.running) running",
+            "\(first.decisions) \(decisionWord)",
+            gate,
+        ].filter { !$0.isEmpty }
+        return parts.joined(separator: " · ")
+    }
+}
+
 public struct DaemonStateSummary: Codable, Sendable, Equatable {
     public let paused: Bool
     public let pausedReason: String?
     public let pausedAt: Date?
     public let serviceHealth: [ServiceHealthEntry]
+    public let autopilot: AutopilotBlock?
 
     enum CodingKeys: String, CodingKey {
         case paused
         case pausedReason = "paused_reason"
         case pausedAt = "paused_at"
         case serviceHealth = "service_health"
+        case autopilot
     }
 
     public init(
         paused: Bool = false,
         pausedReason: String? = nil,
         pausedAt: Date? = nil,
-        serviceHealth: [ServiceHealthEntry] = []
+        serviceHealth: [ServiceHealthEntry] = [],
+        autopilot: AutopilotBlock? = nil
     ) {
         self.paused = paused
         self.pausedReason = pausedReason
         self.pausedAt = pausedAt
         self.serviceHealth = serviceHealth
+        self.autopilot = autopilot
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,5 +226,6 @@ public struct DaemonStateSummary: Codable, Sendable, Equatable {
         pausedAt = try container.decodeIfPresent(Date.self, forKey: .pausedAt)
         let lossy = try container.decodeIfPresent(LossyArray<ServiceHealthEntry>.self, forKey: .serviceHealth)
         serviceHealth = lossy?.values ?? []
+        autopilot = lenientDecode(AutopilotBlock.self, from: container, forKey: .autopilot)
     }
 }

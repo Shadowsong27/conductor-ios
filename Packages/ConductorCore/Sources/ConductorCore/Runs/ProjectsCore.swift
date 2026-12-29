@@ -17,6 +17,7 @@ public final class ProjectsCore {
         public var projects: [TrackerItem]
         public var epics: [String: EpicList]
         public var epicErrors: [String: String]
+        public var epicOverviews: [String: [String: EpicOverview]]
         public var error: String?
         public var isLoadingProjects: Bool
         public var hasLoadedProjects: Bool
@@ -27,6 +28,7 @@ public final class ProjectsCore {
             projects: [TrackerItem] = [],
             epics: [String: EpicList] = [:],
             epicErrors: [String: String] = [:],
+            epicOverviews: [String: [String: EpicOverview]] = [:],
             error: String? = nil,
             isLoadingProjects: Bool = false,
             hasLoadedProjects: Bool = false,
@@ -36,6 +38,7 @@ public final class ProjectsCore {
             self.projects = projects
             self.epics = epics
             self.epicErrors = epicErrors
+            self.epicOverviews = epicOverviews
             self.error = error
             self.isLoadingProjects = isLoadingProjects
             self.hasLoadedProjects = hasLoadedProjects
@@ -64,6 +67,7 @@ public final class ProjectsCore {
 
     private var projectsGeneration = 0
     private var epicGenerations: [String: Int] = [:]
+    private var overviewGenerations: [String: Int] = [:]
 
     public init(store: CredentialStore, transport: HTTPTransport) {
         self.store = store
@@ -94,9 +98,11 @@ public final class ProjectsCore {
 
         guard let usedCredentials = loadedCredentials else {
             projectsGeneration &+= 1
+            overviewGenerations = [:]
             state.projects = []
             state.epics = [:]
             state.epicErrors = [:]
+            state.epicOverviews = [:]
             state.error = nil
             state.isLoadingProjects = false
             state.hasLoadedProjects = true
@@ -144,6 +150,7 @@ public final class ProjectsCore {
                 state.projects = []
                 state.epics = [:]
                 state.epicErrors = [:]
+                state.epicOverviews = [:]
                 state.error = nil
                 state.isLoadingProjects = false
                 state.hasLoadedProjects = false
@@ -179,6 +186,7 @@ public final class ProjectsCore {
         guard let usedCredentials = loadedCredentials else {
             state.epics = [:]
             state.epicErrors = [:]
+            state.epicOverviews = [:]
             state.error = nil
             return
         }
@@ -222,6 +230,7 @@ public final class ProjectsCore {
                 epicGenerations[projectID] = generation &+ 1
                 state.epics = [:]
                 state.epicErrors = [:]
+                state.epicOverviews = [:]
                 state.loadingEpics = []
                 state.error = nil
                 state.hasLoadedProjects = false
@@ -242,6 +251,77 @@ public final class ProjectsCore {
         }
     }
 
+    public func loadEpicOverviews(projectID: String) async {
+        let loadedCredentials: ServerCredentials?
+        do {
+            loadedCredentials = try store.load()
+        } catch {
+            state.epicOverviews[projectID] = nil
+            return
+        }
+
+        applyCredentials(loadedCredentials)
+
+        guard let usedCredentials = loadedCredentials else {
+            state.epicOverviews[projectID] = nil
+            return
+        }
+
+        let generation = (overviewGenerations[projectID] ?? 0) &+ 1
+        overviewGenerations[projectID] = generation
+
+        let client = ConductorAPIClient(
+            baseURL: usedCredentials.serverURL,
+            token: usedCredentials.token,
+            transport: transport
+        )
+        let result: FetchResult<[RoadmapEpic]>
+        do {
+            result = .success(
+                try await client.projectRoadmap(projectID: projectID, includeClosed: false)
+            )
+        } catch is CancellationError {
+            result = .cancelled
+        } catch {
+            result = .failure(AppSessionCore.message(for: error))
+        }
+
+        let currentCredentials: ServerCredentials?
+        do {
+            currentCredentials = try store.load()
+        } catch {
+            guard overviewGenerations[projectID] == generation else {
+                return
+            }
+            state.epicOverviews[projectID] = nil
+            return
+        }
+
+        guard currentCredentials == usedCredentials,
+              state.credentials == usedCredentials,
+              overviewGenerations[projectID] == generation
+        else {
+            if overviewGenerations[projectID] == generation, currentCredentials != usedCredentials {
+                applyCredentials(currentCredentials)
+                overviewGenerations[projectID] = generation &+ 1
+            }
+            return
+        }
+
+        switch result {
+        case .success(let epics):
+            var rows: [String: EpicOverview] = [:]
+            for epic in epics {
+                rows[epic.id] = epic.overview
+            }
+            state.epicOverviews[projectID] = rows
+        case .failure:
+            state.epicOverviews[projectID] = nil
+        case .cancelled:
+            break
+        }
+    }
+
     public func credentialsChanged() {
         let loaded: ServerCredentials?
         do {
@@ -254,10 +334,12 @@ public final class ProjectsCore {
         }
         projectsGeneration &+= 1
         epicGenerations = [:]
+        overviewGenerations = [:]
         state.credentials = loaded
         state.projects = []
         state.epics = [:]
         state.epicErrors = [:]
+        state.epicOverviews = [:]
         state.error = nil
         state.isLoadingProjects = false
         state.hasLoadedProjects = false
@@ -270,10 +352,12 @@ public final class ProjectsCore {
         }
         projectsGeneration &+= 1
         epicGenerations = [:]
+        overviewGenerations = [:]
         state.credentials = loadedCredentials
         state.projects = []
         state.epics = [:]
         state.epicErrors = [:]
+        state.epicOverviews = [:]
         state.error = nil
         state.loadingEpics = []
     }

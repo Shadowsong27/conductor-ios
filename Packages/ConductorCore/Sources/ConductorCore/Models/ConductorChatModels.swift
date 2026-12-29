@@ -68,6 +68,7 @@ public struct ConductorSessionEntry: Decodable, Equatable, Sendable {
     public let status: String
     public let closedReason: String?
     public let turns: Int
+    public let usage: CodingChatUsage?
     public let openedAt: Date?
     public let lastTurnAt: Date?
     public let closedAt: Date?
@@ -88,6 +89,7 @@ public struct ConductorSessionEntry: Decodable, Equatable, Sendable {
         case status
         case closedReason = "closed_reason"
         case turns
+        case usage
         case openedAt = "opened_at"
         case lastTurnAt = "last_turn_at"
         case closedAt = "closed_at"
@@ -109,6 +111,7 @@ public struct ConductorSessionEntry: Decodable, Equatable, Sendable {
         status: String = "",
         closedReason: String? = nil,
         turns: Int = 0,
+        usage: CodingChatUsage? = nil,
         openedAt: Date? = nil,
         lastTurnAt: Date? = nil,
         closedAt: Date? = nil,
@@ -128,6 +131,7 @@ public struct ConductorSessionEntry: Decodable, Equatable, Sendable {
         self.status = status
         self.closedReason = closedReason
         self.turns = turns
+        self.usage = usage
         self.openedAt = openedAt
         self.lastTurnAt = lastTurnAt
         self.closedAt = closedAt
@@ -150,6 +154,7 @@ public struct ConductorSessionEntry: Decodable, Equatable, Sendable {
         status = container.lenientString(forKey: .status)
         closedReason = trimmedNonEmpty(container.lenientOptionalString(forKey: .closedReason))
         turns = container.lenientInt(forKey: .turns)
+        usage = lenientDecode(CodingChatUsage.self, from: container, forKey: .usage)
         openedAt = container.lenientDate(forKey: .openedAt)
         lastTurnAt = container.lenientDate(forKey: .lastTurnAt)
         closedAt = container.lenientDate(forKey: .closedAt)

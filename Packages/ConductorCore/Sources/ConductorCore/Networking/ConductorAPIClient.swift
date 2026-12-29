@@ -293,6 +293,10 @@ public struct ConductorAPIClient: Sendable {
         guard path.hasPrefix("/api/v1/coding-chats/") else {
             throw ConductorAPIError.unexpectedResponse(status: 0)
         }
+        return try await turnEvents(path: path)
+    }
+
+    func turnEvents(path: String) async throws -> AsyncThrowingStream<CodingTurnEvent, any Error> {
         var request = try makeRequest(method: "GET", path: path)
         request.timeoutInterval = 300
         let lineStream: HTTPLineStream
@@ -450,7 +454,7 @@ public struct ConductorAPIClient: Sendable {
         return request
     }
 
-    private func get<T: Decodable>(
+    func get<T: Decodable>(
         _ path: String,
         query: [URLQueryItem] = []
     ) async throws -> T {
@@ -458,7 +462,7 @@ public struct ConductorAPIClient: Sendable {
         return try await perform(request, as: T.self)
     }
 
-    private func post<Response: Decodable>(
+    func post<Response: Decodable>(
         _ path: String,
         body: Data?,
         as type: Response.Type
@@ -471,7 +475,7 @@ public struct ConductorAPIClient: Sendable {
         return try await perform(request, as: type)
     }
 
-    private func postJSON<Body: Encodable, Response: Decodable>(
+    func postJSON<Body: Encodable, Response: Decodable>(
         path: String,
         body: Body,
         timeout: TimeInterval? = nil
@@ -491,7 +495,7 @@ public struct ConductorAPIClient: Sendable {
         return try await perform(urlRequest, as: Response.self)
     }
 
-    private static func encodeBody<T: Encodable>(_ value: T) throws -> Data {
+    static func encodeBody<T: Encodable>(_ value: T) throws -> Data {
         do {
             return try ConductorJSON.encoder().encode(value)
         } catch {
@@ -499,7 +503,7 @@ public struct ConductorAPIClient: Sendable {
         }
     }
 
-    private func makeRequest(
+    func makeRequest(
         method: String,
         path: String,
         query: [URLQueryItem] = []
@@ -535,7 +539,7 @@ public struct ConductorAPIClient: Sendable {
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
 
-    private static func percentEncodedSegment(_ text: String) throws -> String {
+    static func percentEncodedSegment(_ text: String) throws -> String {
         guard let encoded = text.addingPercentEncoding(withAllowedCharacters: pathSegmentAllowed),
               !encoded.isEmpty
         else {
@@ -544,7 +548,7 @@ public struct ConductorAPIClient: Sendable {
         return encoded
     }
 
-    private func perform<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
+    func perform<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
         let response = try await sendTransport(request, untilStream: false)
         try verifyStatus(response)
         guard (try? JSONSerialization.jsonObject(with: response.body)) != nil else {
@@ -558,7 +562,7 @@ public struct ConductorAPIClient: Sendable {
     }
 
     /// Sends a request whose success answer is a 2xx with no body (for example a 204).
-    private func performNoContent(_ request: URLRequest) async throws {
+    func performNoContent(_ request: URLRequest) async throws {
         let response = try await sendTransport(request, untilStream: false)
         try verifyStatus(response)
     }
@@ -579,7 +583,7 @@ public struct ConductorAPIClient: Sendable {
         return ConductorAPIError.transport(.unknown)
     }
 
-    private func sendTransport(
+    func sendTransport(
         _ request: URLRequest,
         untilStream: Bool
     ) async throws -> HTTPResponse {
@@ -600,7 +604,7 @@ public struct ConductorAPIClient: Sendable {
         }
     }
 
-    private func verifyStatus(_ response: HTTPResponse) throws {
+    func verifyStatus(_ response: HTTPResponse) throws {
         switch response.statusCode {
         case 200..<300:
             return
