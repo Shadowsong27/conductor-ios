@@ -101,6 +101,7 @@ public final class EpicChatCore {
     private var actionReadGeneration = 0
     private var actionReadSequence = 0
     private var sessionsReadSequence = 0
+    private var policySequence = 0
     private var loadedSessionId: String?
     private var loadedSessionTurns = 0
     private var loadedTurnInProgress = false
@@ -656,6 +657,7 @@ public final class EpicChatCore {
     }
 
     private func saveMode(_ mode: EpicMode, previous: EpicMode) async {
+        policySequence &+= 1
         do {
             let policy = try await client.setEpicMode(epicId: epicId, mode: mode)
             state.policy = policy
@@ -681,9 +683,14 @@ public final class EpicChatCore {
         trimmedNonEmpty(state.policy?.northStarBrief) != nil
     }
 
-    private func loadPolicy() async {
+    public func loadPolicy() async {
+        policySequence &+= 1
+        let sequence = policySequence
         do {
             let policy = try await client.epicPolicy(epicId: epicId)
+            guard sequence == policySequence else {
+                return
+            }
             state.policy = policy
             if state.pendingMode == nil {
                 state.mode = policy.epicMode

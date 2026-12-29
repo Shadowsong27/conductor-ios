@@ -47,6 +47,8 @@ struct SourceBadge: View {
         case tmux
         case live
         case primary
+        case success
+        case warning
     }
 
     let text: String
@@ -86,9 +88,9 @@ struct SourceBadge: View {
             return Theme.mutedForeground
         case .herdr, .primary:
             return Theme.primary
-        case .tmux:
+        case .tmux, .success:
             return Theme.success
-        case .live:
+        case .live, .warning:
             return Theme.needsYou
         }
     }
@@ -99,9 +101,9 @@ struct SourceBadge: View {
             return Theme.accent
         case .herdr, .primary:
             return Theme.herdrBadgeBackground
-        case .tmux:
+        case .tmux, .success:
             return Theme.tmuxBadgeBackground
-        case .live:
+        case .live, .warning:
             return Theme.liveBadgeBackground
         }
     }
@@ -112,10 +114,114 @@ struct SourceBadge: View {
             return Theme.border
         case .herdr, .primary:
             return Theme.herdrBadgeBorder
-        case .tmux:
+        case .tmux, .success:
             return Theme.tmuxBadgeBorder
-        case .live:
+        case .live, .warning:
             return Theme.liveBadgeBorder
         }
+    }
+}
+
+extension SourceBadge {
+    /// The epic mode pill, shared by the Conductor tab rows and project epic rows.
+    static func epicMode(_ mode: EpicMode) -> SourceBadge {
+        switch mode {
+        case .autopilot:
+            return SourceBadge(text: "autopilot", style: .primary)
+        case .standard:
+            return SourceBadge(text: "standard", style: .success)
+        case .paused:
+            return SourceBadge(text: "paused", style: .neutral)
+        }
+    }
+}
+
+/// An 11 pt uppercase section header with an optional trailing count.
+struct SectionHeaderLabel: View {
+    let title: String
+    var count: String? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .kerning(0.4)
+                .textCase(.uppercase)
+                .foregroundStyle(Theme.mutedForeground)
+            Spacer(minLength: 8)
+            if let count {
+                Text(count)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+        }
+    }
+}
+
+/// A compact 28 or 36 pt button in the board's plain or primary style.
+struct CompactButton: View {
+    enum Height {
+        case small
+        case large
+
+        var value: CGFloat {
+            self == .small ? 28 : 36
+        }
+    }
+
+    enum Style {
+        case plain
+        case primary
+    }
+
+    let title: String
+    let height: Height
+    let style: Style
+    let expands: Bool
+    let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(
+        title: String,
+        height: Height = .small,
+        style: Style = .plain,
+        expands: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.height = height
+        self.style = style
+        self.expands = expands
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(
+                    style == .primary ? Theme.primaryForeground : Theme.foreground
+                )
+                .lineLimit(1)
+                .padding(.horizontal, 9)
+                .frame(maxWidth: expands ? CGFloat.infinity : nil)
+                .frame(height: height.value)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                        .fill(style == .primary ? Theme.primary : Theme.background)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                        .strokeBorder(
+                            style == .primary ? Color.clear : Theme.border,
+                            lineWidth: 1
+                        )
+                )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .opacity(isEnabled ? 1 : 0.5)
+        }
+        .buttonStyle(.plain)
     }
 }

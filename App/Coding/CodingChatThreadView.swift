@@ -555,26 +555,6 @@ private struct HistoryDivider: View {
 }
 
 @MainActor
-private struct ContextRing: View {
-    let fraction: Double
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(Theme.border, lineWidth: 2.4)
-            Circle()
-                .trim(from: 0, to: min(max(fraction, 0), 1))
-                .stroke(
-                    Theme.primary,
-                    style: StrokeStyle(lineWidth: 2.4, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: 15, height: 15)
-    }
-}
-
-@MainActor
 private struct ModelPill: View {
     let model: String
     let effort: String
