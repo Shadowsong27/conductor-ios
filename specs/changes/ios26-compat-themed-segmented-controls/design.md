@@ -24,7 +24,7 @@ Facts at `origin/main @ 27ad9a5`:
   padding.
 - `UITests/ScreenshotTests.swift` captures `coding-model-sheet` already. No capture shows the
   terminal screen. The Terminals list fixture has a `Build shell` row (`App/UIFixtures.swift:324`).
-- Eligible build hosts (`devmachine`, `macbookpro-13`) are Linux. Only CI on `macos-15` can
+- Eligible build hosts are Linux. Only CI on `macos-15` can
   build and render the app.
 
 ## Goals / Non-Goals
