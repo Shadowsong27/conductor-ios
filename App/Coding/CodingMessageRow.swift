@@ -95,7 +95,7 @@ private struct CodeBlockView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
-                .fill(Theme.card)
+                .fill(Theme.code)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)

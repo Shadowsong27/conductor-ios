@@ -11,14 +11,23 @@ private struct CodingChatRoute: Identifiable, Hashable {
 struct CodingChatsView: View {
     @ObservedObject var model: CodingChatsModel
     private let credentials: ServerCredentials
+    private let store: CredentialStore
+    private let transport: HTTPTransport
     @State private var openedRoute: CodingChatRoute?
     @State private var showingNewChat = false
     @State private var pendingClose: CodingChatSummary?
     @State private var closedExpanded = false
 
-    init(credentials: ServerCredentials, model: CodingChatsModel) {
+    init(
+        credentials: ServerCredentials,
+        model: CodingChatsModel,
+        store: CredentialStore = KeychainCredentialStore(),
+        transport: HTTPTransport = URLSessionTransport()
+    ) {
         self.credentials = credentials
         self._model = ObservedObject(wrappedValue: model)
+        self.store = store
+        self.transport = transport
     }
 
     var body: some View {
@@ -47,6 +56,8 @@ struct CodingChatsView: View {
                     chatId: route.id,
                     title: route.title,
                     credentials: credentials,
+                    store: store,
+                    transport: transport,
                     onMarkSeen: { id, lastTurnAt in
                         model.markSeen(id: id, lastTurnAt: lastTurnAt)
                     }
@@ -178,7 +189,7 @@ struct CodingChatsView: View {
                 showingNewChat = true
             } label: {
                 Text("New chat")
-                    .foregroundStyle(Theme.background)
+                    .foregroundStyle(Theme.primaryForeground)
                     .frame(minHeight: 44)
                     .padding(.horizontal, 12)
             }
@@ -227,7 +238,7 @@ private struct CodingChatListRow: View {
                 if isUnseen {
                     Circle()
                         .fill(Theme.needsYou)
-                        .frame(width: 6, height: 6)
+                        .frame(width: 7, height: 7)
                         .accessibilityLabel("New reply")
                 }
                 Text(chat.label)

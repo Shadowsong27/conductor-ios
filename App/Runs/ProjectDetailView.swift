@@ -147,7 +147,7 @@ struct ProjectDetailView: View {
             .padding(.vertical, 3)
             .background(
                 Capsule()
-                    .fill(Theme.elevated)
+                    .fill(Theme.card)
             )
     }
 

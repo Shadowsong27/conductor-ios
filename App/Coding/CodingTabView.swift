@@ -1,36 +1,82 @@
 import SwiftUI
 import ConductorCore
 
+/// The two sides of the Code tab.
+enum CodingSide: Hashable, CaseIterable {
+    case chats
+    case terminals
+
+    var title: String {
+        switch self {
+        case .chats: "Chats"
+        case .terminals: "Terminals"
+        }
+    }
+}
+
+/// Code holds Chats and Terminals behind a switcher. Terminals works on every server,
+/// so only the Chats side waits for the server to report Coding Chat.
 @MainActor
 struct CodingTabView: View {
     @EnvironmentObject private var session: AppSession
-    @Binding var selection: AppTab
+    @State private var side: CodingSide = .chats
+    @StateObject private var inboxModel: SessionInboxModel
     private let credentials: ServerCredentials
+    private let store: CredentialStore
+    private let transport: HTTPTransport
 
-    init(credentials: ServerCredentials, selection: Binding<AppTab>) {
+    init(
+        credentials: ServerCredentials,
+        store: CredentialStore = KeychainCredentialStore(),
+        transport: HTTPTransport = URLSessionTransport()
+    ) {
         self.credentials = credentials
-        self._selection = selection
+        self.store = store
+        self.transport = transport
+        _inboxModel = StateObject(
+            wrappedValue: SessionInboxModel(store: store, transport: transport)
+        )
     }
 
     var body: some View {
-        Group {
-            if let summary = session.summary {
-                if summary.capabilities.codingChats {
-                    CodingChatsView(
-                        credentials: credentials,
-                        model: session.codingChatsModel
-                    )
-                } else {
-                    absentView
+        VStack(spacing: 0) {
+            SegmentedSwitcher(options: CodingSide.allCases, selection: $side) { $0.title }
+                .background(Theme.sidebar)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Theme.border)
+                        .frame(height: 1)
                 }
-            } else if let error = session.refreshError {
-                errorView(error)
-            } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            switch side {
+            case .chats:
+                chatsContent
+            case .terminals:
+                SessionInboxView(model: inboxModel, store: store, transport: transport)
             }
         }
         .background(Theme.background.ignoresSafeArea())
+    }
+
+    @ViewBuilder
+    private var chatsContent: some View {
+        if let summary = session.summary {
+            if summary.capabilities.codingChats {
+                CodingChatsView(
+                    credentials: credentials,
+                    model: session.codingChatsModel,
+                    store: store,
+                    transport: transport
+                )
+            } else {
+                absentView
+            }
+        } else if let error = session.refreshError {
+            errorView(error)
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     private var absentView: some View {
@@ -41,10 +87,10 @@ struct CodingTabView: View {
             )
         } actions: {
             Button {
-                selection = .terminals
+                side = .terminals
             } label: {
                 Text("Open Terminals")
-                    .foregroundStyle(Theme.background)
+                    .foregroundStyle(Theme.primaryForeground)
                     .frame(minHeight: 44)
                     .padding(.horizontal, 12)
             }

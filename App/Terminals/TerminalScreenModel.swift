@@ -57,7 +57,8 @@ final class TerminalScreenModel: ObservableObject {
 
         let host = TerminalHostController(
             fontSize: initialFontSize,
-            mode: route.initialMode
+            mode: route.initialMode,
+            palette: ThemeStore.shared.palette.terminal
         )
         let client = TerminalWebSocketClient(
             target: route.target,

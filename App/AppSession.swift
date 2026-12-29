@@ -26,6 +26,8 @@ final class AppSession: ObservableObject {
         }
     }
 
+    let store: CredentialStore
+    let transport: HTTPTransport
     let preferences: AppPreferences
     let runsModel: RunsModel
     let projectsModel: ProjectsModel
@@ -48,6 +50,8 @@ final class AppSession: ObservableObject {
         preferences: AppPreferences? = nil
     ) {
         let resolvedPreferences = preferences ?? AppPreferences(store: UserDefaults.standard)
+        self.store = store
+        self.transport = transport
         self.preferences = resolvedPreferences
         self.refreshInterval = resolvedPreferences.refreshInterval
         self.runsWindow = resolvedPreferences.runsWindow
@@ -73,6 +77,16 @@ final class AppSession: ObservableObject {
         core.onChange = { [weak self] state in
             self?.apply(state)
         }
+    }
+
+    /// The session for this launch: fixture data when a debug build gets `-ui-fixtures`, otherwise the live session.
+    static func launched() -> AppSession {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-fixtures") {
+            return UIFixtures.makeSession()
+        }
+        #endif
+        return AppSession()
     }
 
     func refreshSummary() async {

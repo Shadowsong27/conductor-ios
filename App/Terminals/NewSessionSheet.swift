@@ -31,7 +31,7 @@ struct NewSessionSheet: View {
                                 .tag(item)
                         }
                     }
-                    .listRowBackground(Theme.elevated)
+                    .listRowBackground(Theme.card)
                     .disabled(isStarting)
                 }
 
@@ -40,7 +40,7 @@ struct NewSessionSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .disabled(isStarting)
-                        .listRowBackground(Theme.elevated)
+                        .listRowBackground(Theme.card)
                 }
 
                 Section {
@@ -48,7 +48,7 @@ struct NewSessionSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .disabled(isStarting)
-                        .listRowBackground(Theme.elevated)
+                        .listRowBackground(Theme.card)
                 } header: {
                     Text("Folder")
                 } footer: {
@@ -56,7 +56,7 @@ struct NewSessionSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background.ignoresSafeArea())
+            .background(Theme.popover.ignoresSafeArea())
             .navigationTitle("New Session")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

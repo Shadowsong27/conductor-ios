@@ -11,10 +11,15 @@ struct ChatThreadView: View {
     init(
         source: ChatThreadCore.Source,
         credentials: ServerCredentials,
+        transport: HTTPTransport = URLSessionTransport(),
         title: String = "Chat"
     ) {
         _model = StateObject(
-            wrappedValue: ChatThreadModel(source: source, credentials: credentials)
+            wrappedValue: ChatThreadModel(
+                source: source,
+                credentials: credentials,
+                transport: transport
+            )
         )
         self.title = title
     }
@@ -180,7 +185,7 @@ struct ChatThreadView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Theme.card)
+        .background(Theme.sidebar)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(Theme.border)

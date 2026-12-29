@@ -4,13 +4,12 @@ import SwiftUI
 @MainActor
 struct ConductorMobileApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var session = AppSession()
+    @StateObject private var session = AppSession.launched()
 
     var body: some Scene {
         WindowGroup {
             RootTabView()
                 .environmentObject(session)
-                .preferredColorScheme(.dark)
                 .task {
                     await session.refreshSummary()
                 }

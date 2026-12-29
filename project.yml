@@ -44,7 +44,6 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Conductor
         UILaunchScreen: {}
-        UIUserInterfaceStyle: Dark
         UIRequiresFullScreen: false
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Conductor uses the microphone for dictation in coding chats.
@@ -54,11 +53,31 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
 
+  ConductorMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ConductorMobile
+    settings:
+      base:
+        SWIFT_VERSION: 5.0
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.conductormobile.uitests
+        CODE_SIGN_IDENTITY: "-"
+
 schemes:
   ConductorMobile:
     build:
       targets:
         ConductorMobile: all
+        ConductorMobileUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - ConductorMobileUITests
     run:
       config: Debug
     profile:

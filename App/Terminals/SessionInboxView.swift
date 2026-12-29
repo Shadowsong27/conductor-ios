@@ -5,11 +5,23 @@ import ConductorCore
 
 @MainActor
 struct SessionInboxView: View {
-    @StateObject private var model = SessionInboxModel()
+    @ObservedObject private var model: SessionInboxModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingNewSession = false
     @State private var pendingStop: InboxSession?
     @State private var activeRoute: TerminalRoute?
+    private let store: CredentialStore
+    private let transport: HTTPTransport
+
+    init(
+        model: SessionInboxModel,
+        store: CredentialStore = KeychainCredentialStore(),
+        transport: HTTPTransport = URLSessionTransport()
+    ) {
+        self.model = model
+        self.store = store
+        self.transport = transport
+    }
 
     var body: some View {
         Group {
@@ -50,7 +62,11 @@ struct SessionInboxView: View {
             }
         }
         .navigationDestination(item: $activeRoute) { route in
-            TerminalScreen(route: route) { message in
+            TerminalScreen(
+                route: route,
+                store: store,
+                transport: transport
+            ) { message in
                 model.reportStopError(message)
             }
         }
@@ -122,7 +138,7 @@ struct SessionInboxView: View {
                 showingNewSession = true
             } label: {
                 Text("New Session")
-                    .foregroundStyle(Theme.background)
+                    .foregroundStyle(Theme.primaryForeground)
                     .frame(minHeight: 44)
                     .padding(.horizontal, 12)
             }
@@ -205,7 +221,7 @@ private struct SessionInboxRow: View {
             HStack(spacing: 8) {
                 Circle()
                     .fill(stateColor)
-                    .frame(width: 6, height: 6)
+                    .frame(width: 7, height: 7)
                 Text(session.label)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.foreground)
@@ -293,13 +309,13 @@ private struct SessionInboxRow: View {
         case .permission:
             return "needs you · permission"
         case .question:
-            return "question"
+            return "needs you · question"
         case .yesNo:
-            return "y/n"
+            return "needs you · y/n"
         case .turnFinished:
-            return "reply"
+            return "needs you · reply"
         case .unrecognized(let raw):
-            return raw.isEmpty ? "needs you" : raw
+            return raw.isEmpty ? "needs you" : "needs you · \(raw)"
         case nil:
             return "needs you"
         }

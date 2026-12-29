@@ -13,15 +13,13 @@ struct RunsTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("View", selection: $selection) {
-                ForEach(Page.allCases, id: \.self) { page in
-                    Text(page.rawValue).tag(page)
+            SegmentedSwitcher(options: Page.allCases, selection: $selection) { $0.rawValue }
+                .background(Theme.sidebar)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Theme.border)
+                        .frame(height: 1)
                 }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Theme.background)
 
             switch selection {
             case .runs:

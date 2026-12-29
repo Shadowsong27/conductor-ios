@@ -28,7 +28,7 @@ struct TerminalKeybar: View {
             }
             keyRow
         }
-        .background(Theme.card.ignoresSafeArea(edges: .bottom))
+        .background(Theme.sidebar.ignoresSafeArea(edges: .bottom))
     }
 
     private var keyRow: some View {
@@ -80,7 +80,7 @@ struct TerminalKeybar: View {
                         cornerRadius: Theme.controlCornerRadius,
                         style: .continuous
                     )
-                    .fill(Theme.background)
+                    .fill(Theme.card)
                 )
                 .overlay(
                     RoundedRectangle(
@@ -105,7 +105,7 @@ struct TerminalKeybar: View {
                 } label: {
                     Text("Send")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.background)
+                        .foregroundStyle(Theme.primaryForeground)
                         .frame(minHeight: 44)
                         .padding(.horizontal, 12)
                 }
@@ -116,7 +116,7 @@ struct TerminalKeybar: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Theme.card)
+        .background(Theme.sidebar)
     }
 
     private var composerHeight: CGFloat {
@@ -160,7 +160,7 @@ struct TerminalKeybar: View {
 
     private func keyForeground(primary: Bool) -> Color {
         if primary {
-            return model.isLive ? Theme.background : Theme.mutedForeground
+            return model.isLive ? Theme.primaryForeground : Theme.mutedForeground
         }
         return model.isLive ? Theme.foreground : Theme.mutedForeground
     }
@@ -169,7 +169,7 @@ struct TerminalKeybar: View {
         guard primary else {
             return Color.clear
         }
-        return model.isLive ? Theme.primary : Theme.elevated
+        return model.isLive ? Theme.primary : Theme.accent
     }
 
     private func keyTitle(_ key: TerminalKey) -> String {

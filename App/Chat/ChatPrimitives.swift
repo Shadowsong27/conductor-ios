@@ -11,13 +11,25 @@ struct UserMessageBubble: View {
                 .font(.body)
                 .foregroundStyle(Theme.foreground)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.vertical, 9)
                 .background(
-                    RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                        .fill(Theme.elevated)
+                    bubbleShape.fill(Theme.userBubbleBackground)
+                )
+                .overlay(
+                    bubbleShape.strokeBorder(Theme.userBubbleBorder, lineWidth: 1)
                 )
                 .opacity(isPending ? 0.6 : 1)
         }
+    }
+
+    private var bubbleShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: 14,
+            bottomLeadingRadius: 14,
+            bottomTrailingRadius: 4,
+            topTrailingRadius: 14,
+            style: .continuous
+        )
     }
 }
 
@@ -34,8 +46,12 @@ struct ComposerTextField: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
-                    .fill(Theme.elevated)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Theme.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Theme.border, lineWidth: 1)
             )
             .disabled(isDisabled)
     }
@@ -47,9 +63,11 @@ struct ComposerSendButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "arrow.up.circle.fill")
-                .font(.system(size: 28))
-                .foregroundStyle(canSend ? Theme.primary : Theme.mutedForeground)
+            Image(systemName: "arrow.up")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(canSend ? Theme.primaryForeground : Theme.mutedForeground)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(canSend ? Theme.primary : Theme.accent))
                 .frame(width: 44, height: 44)
         }
         .disabled(!canSend)

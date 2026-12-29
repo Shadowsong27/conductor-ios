@@ -20,17 +20,24 @@ struct CodingChatThreadView: View {
     @State private var isVisible = false
     @State private var isAtBottom = true
     private let title: String
+    private let store: CredentialStore
+    private let transport: HTTPTransport
 
     init(
         chatId: String,
         title: String,
         credentials: ServerCredentials,
+        store: CredentialStore = KeychainCredentialStore(),
+        transport: HTTPTransport = URLSessionTransport(),
         onMarkSeen: @escaping @MainActor (String, Date?) -> Void
     ) {
+        self.store = store
+        self.transport = transport
         _model = StateObject(
             wrappedValue: CodingChatThreadModel(
                 chatId: chatId,
                 credentials: credentials,
+                transport: transport,
                 onMarkSeen: onMarkSeen
             )
         )
@@ -48,6 +55,7 @@ struct CodingChatThreadView: View {
                     terminalButton
                 }
             }
+            .toolbar(.hidden, for: .tabBar)
             .task {
                 await model.activate()
             }
@@ -88,7 +96,7 @@ struct CodingChatThreadView: View {
                 model.clearOpenedTerminal()
             }
             .navigationDestination(item: $terminalRoute) { route in
-                TerminalScreen(route: route)
+                TerminalScreen(route: route, store: store, transport: transport)
             }
     }
 
@@ -320,7 +328,7 @@ struct CodingChatThreadView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Theme.card)
+        .background(Theme.sidebar)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(Theme.border)

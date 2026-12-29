@@ -3,107 +3,32 @@ import ConductorCore
 
 enum AppTab: Hashable {
     case code
-    case terminals
     case desk
     case conductor
     case runs
+    case settings
 }
 
 struct RootTabView: View {
     @EnvironmentObject private var session: AppSession
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showingSettings = false
     @State private var selection: AppTab = .code
 
     var body: some View {
+        SystemAppearanceReader {
+            tabs
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $selection) {
-            NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
-                    if let credentials = session.credentials {
-                        CodingTabView(credentials: credentials, selection: $selection)
-                            .id(credentials)
-                    }
-                }
-                .navigationTitle("Code")
-                .toolbar { settingsToolbar }
-            }
-            .tabItem {
-                Label(
-                    "Code",
-                    systemImage: "chevron.left.forwardslash.chevron.right"
-                )
-            }
-            .tag(AppTab.code)
-            .badge(session.codingUnseenCount)
-
-            NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
-                    SessionInboxView()
-                }
-                .navigationTitle("Terminals")
-                .toolbar { settingsToolbar }
-            }
-            .tabItem {
-                Label("Terminals", systemImage: "terminal")
-            }
-            .tag(AppTab.terminals)
-
-            NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
-                    if let credentials = session.credentials {
-                        DeskListView(
-                            credentials: credentials,
-                            onSummaryRefresh: {
-                                Task { @MainActor in
-                                    await session.refreshSummary()
-                                }
-                            }
-                        )
-                        .id(credentials)
-                    }
-                }
-                .navigationTitle("Desk")
-                .toolbar { settingsToolbar }
-            }
-            .tabItem {
-                Label("Desk", systemImage: "tray.full")
-            }
-            .tag(AppTab.desk)
-            .badge(deskWaitingCount)
-
-            NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
-                    if let credentials = session.credentials {
-                        ConductorChatsView(credentials: credentials)
-                            .id(credentials)
-                    }
-                }
-                .navigationTitle("Conductor")
-                .toolbar { settingsToolbar }
-            }
-            .tabItem {
-                Label("Conductor", systemImage: "bubble.left.and.bubble.right")
-            }
-            .tag(AppTab.conductor)
-
-            NavigationStack {
-                ServerGate(showingSettings: $showingSettings) {
-                    RunsTabView()
-                }
-                .navigationTitle("Runs")
-                .toolbar { settingsToolbar }
-            }
-            .tabItem {
-                Label("Runs", systemImage: "play.circle")
-            }
-            .tag(AppTab.runs)
+            codeTab
+            deskTab
+            conductorTab
+            runsTab
+            settingsTab
         }
         .tint(Theme.primary)
-        .preferredColorScheme(.dark)
-        .sheet(isPresented: $showingSettings) {
-            PairingSettingsSheet()
-                .environmentObject(session)
-        }
         .onAppear {
             let isActive = scenePhase == .active
             Task { @MainActor in
@@ -120,17 +45,108 @@ struct RootTabView: View {
                 session.codingChatsModel.refreshIntervalChanged()
             }
         }
+        .onChange(of: session.codingUnseenCount) { _, _ in
+            Task { @MainActor in
+                ThemeStore.shared.applyBarAppearance()
+            }
+        }
+        .onChange(of: deskWaitingCount) { _, _ in
+            Task { @MainActor in
+                ThemeStore.shared.applyBarAppearance()
+            }
+        }
     }
 
-    private var settingsToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                showingSettings = true
-            } label: {
-                Image(systemName: "gearshape")
+    private var codeTab: some View {
+        NavigationStack {
+            ServerGate {
+                if let credentials = session.credentials {
+                    CodingTabView(
+                        credentials: credentials,
+                        store: session.store,
+                        transport: session.transport
+                    )
+                    .id(credentials)
+                }
             }
-            .accessibilityLabel("Settings")
+            .navigationTitle("Code")
         }
+        .tabItem {
+            Label(
+                "Code",
+                systemImage: "chevron.left.forwardslash.chevron.right"
+            )
+        }
+        .tag(AppTab.code)
+        .badge(session.codingUnseenCount)
+    }
+
+    private var deskTab: some View {
+        NavigationStack {
+            ServerGate {
+                if let credentials = session.credentials {
+                    DeskListView(
+                        credentials: credentials,
+                        transport: session.transport,
+                        onSummaryRefresh: {
+                            Task { @MainActor in
+                                await session.refreshSummary()
+                            }
+                        }
+                    )
+                    .id(credentials)
+                }
+            }
+            .navigationTitle("Desk")
+        }
+        .tabItem {
+            Label("Desk", systemImage: "tray.full")
+        }
+        .tag(AppTab.desk)
+        .badge(deskWaitingCount)
+    }
+
+    private var conductorTab: some View {
+        NavigationStack {
+            ServerGate {
+                if let credentials = session.credentials {
+                    ConductorChatsView(
+                        credentials: credentials,
+                        transport: session.transport
+                    )
+                    .id(credentials)
+                }
+            }
+            .navigationTitle("Conductor")
+        }
+        .tabItem {
+            Label("Conductor", systemImage: "bubble.left.and.bubble.right")
+        }
+        .tag(AppTab.conductor)
+    }
+
+    private var runsTab: some View {
+        NavigationStack {
+            ServerGate {
+                RunsTabView()
+            }
+            .navigationTitle("Runs")
+        }
+        .tabItem {
+            Label("Runs", systemImage: "play.circle")
+        }
+        .tag(AppTab.runs)
+    }
+
+    private var settingsTab: some View {
+        NavigationStack {
+            SettingsTabView()
+                .navigationTitle("Settings")
+        }
+        .tabItem {
+            Label("Settings", systemImage: "gearshape")
+        }
+        .tag(AppTab.settings)
     }
 
     private var deskWaitingCount: Int {
@@ -138,13 +154,32 @@ struct RootTabView: View {
     }
 }
 
-struct ServerGate<Content: View>: View {
-    @EnvironmentObject private var session: AppSession
-    @Binding var showingSettings: Bool
+/// Passes the root view's colour scheme to the theme store, at first appearance and on change.
+/// The app-level environment does not reliably carry the window's scheme, so this view sits
+/// inside the WindowGroup.
+private struct SystemAppearanceReader<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     private let content: () -> Content
 
-    init(showingSettings: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) {
-        self._showingSettings = showingSettings
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        content()
+            .onChange(of: colorScheme, initial: true) { _, newScheme in
+                ThemeStore.shared.setSystemIsDark(newScheme == .dark)
+            }
+    }
+}
+
+/// Shows the content once a server is paired. Otherwise it offers Connect server, which opens the Change Server sheet.
+struct ServerGate<Content: View>: View {
+    @EnvironmentObject private var session: AppSession
+    @State private var showingConnection = false
+    private let content: () -> Content
+
+    init(@ViewBuilder content: @escaping () -> Content) {
         self.content = content
     }
 
@@ -162,10 +197,10 @@ struct ServerGate<Content: View>: View {
                 }
             } actions: {
                 Button {
-                    showingSettings = true
+                    showingConnection = true
                 } label: {
                     Text("Connect server")
-                        .foregroundStyle(Theme.background)
+                        .foregroundStyle(Theme.primaryForeground)
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
@@ -173,6 +208,10 @@ struct ServerGate<Content: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background.ignoresSafeArea())
+            .sheet(isPresented: $showingConnection) {
+                ConnectionSheet()
+                    .environmentObject(session)
+            }
         } else {
             content()
         }
@@ -267,6 +306,7 @@ func chatEngineText(_ summary: MobileSummary?) -> String {
     return name
 }
 
+@MainActor
 func chatEngineColor(_ summary: MobileSummary?) -> Color {
     guard let name = summary?.server.chatEngineName, !name.isEmpty else {
         return Theme.mutedForeground
@@ -293,6 +333,7 @@ func countText(_ value: Int?) -> String {
     return String(value)
 }
 
+@MainActor
 func countColor(_ value: Int?, highlightWhenPositive: Bool = false) -> Color {
     guard let value else {
         return Theme.mutedForeground

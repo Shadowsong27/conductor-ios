@@ -14,11 +14,19 @@ struct ConductorChatsView: View {
     @State private var openedRoute: ConductorChatRoute?
     @State private var showingCloseConfirm = false
     private let credentials: ServerCredentials
+    private let transport: HTTPTransport
 
-    init(credentials: ServerCredentials) {
+    init(
+        credentials: ServerCredentials,
+        transport: HTTPTransport = URLSessionTransport()
+    ) {
         self.credentials = credentials
+        self.transport = transport
         _model = StateObject(
-            wrappedValue: ConductorChatsModel(credentials: credentials)
+            wrappedValue: ConductorChatsModel(
+                credentials: credentials,
+                transport: transport
+            )
         )
     }
 
@@ -57,6 +65,7 @@ struct ConductorChatsView: View {
             ChatThreadView(
                 source: .session(id: route.id),
                 credentials: credentials,
+                transport: transport,
                 title: route.title
             )
         }
@@ -116,7 +125,7 @@ struct ConductorChatsView: View {
                 requestNewChat()
             } label: {
                 Text("New chat")
-                    .foregroundStyle(Theme.background)
+                    .foregroundStyle(Theme.primaryForeground)
                     .frame(minHeight: 44)
                     .padding(.horizontal, 12)
             }
@@ -131,11 +140,20 @@ struct ConductorChatsView: View {
 
     private func chatRow(_ ref: ConductorChatRef) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(ref.label)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Theme.foreground)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
+            HStack(spacing: 8) {
+                Text(ref.label)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.foreground)
+                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                if ref.open {
+                    Text("open")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(Theme.mutedForeground)
+                        .lineLimit(1)
+                }
+            }
             Text(ref.kind)
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(Theme.mutedForeground)

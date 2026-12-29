@@ -1,25 +1,64 @@
+import ConductorCore
 import SwiftUI
 
+/// Colour tokens for the active Conductor Web theme. Views read these; they never use literal colours.
+/// Each property reads `ThemeStore.shared`, so a view repaints when the theme changes.
+@MainActor
 enum Theme {
-    static let background = Color(hex: 0x09090B)
-    static let card = Color(hex: 0x18181B)
-    static let elevated = Color(hex: 0x27272A)
-    static let border = Color.white.opacity(0.10)
-    static let foreground = Color(hex: 0xFAFAFA)
-    static let mutedForeground = Color(hex: 0x9F9FA9)
-    static let primary = Color(hex: 0xE4E4E7)
-    static let needsYou = Color(hex: 0xE9B949)
-    static let success = Color(hex: 0x4DAB9A)
-    static let destructive = Color(hex: 0xFF6467)
+    private static var palette: ThemePalette { ThemeStore.shared.palette }
+
+    static var sidebar: Color { Color(palette.sidebar) }
+    static var background: Color { Color(palette.background) }
+    static var card: Color { Color(palette.card) }
+    static var popover: Color { Color(palette.popover) }
+    static var accent: Color { Color(palette.accent) }
+    static var code: Color { Color(palette.code) }
+    static var border: Color { Color(palette.border) }
+    static var foreground: Color { Color(palette.foreground) }
+    static var mutedForeground: Color { Color(palette.mutedForeground) }
+    static var primary: Color { Color(palette.primary) }
+    static var primaryForeground: Color { Color(palette.primaryForeground) }
+    static var needsYou: Color { Color(palette.warning) }
+    static var success: Color { Color(palette.success) }
+    static var destructive: Color { Color(palette.destructive) }
+
+    /// User message bubble: 16% primary over card, with a 28% primary border over the normal border.
+    static var userBubbleBackground: Color {
+        Color(palette.primary.mixed(with: palette.card, ratio: 0.16))
+    }
+
+    static var userBubbleBorder: Color {
+        Color(palette.primary.mixed(with: palette.border, ratio: 0.28))
+    }
+
+    /// Tinted row for the active theme in the Settings picker.
+    static var selectedRowBackground: Color {
+        Color(palette.primary.mixed(with: palette.card, ratio: 0.10))
+    }
+
     static let panelCornerRadius: CGFloat = 8
     static let controlCornerRadius: CGFloat = 6
 }
 
 extension Color {
-    init(hex: UInt32) {
-        let red = Double((hex >> 16) & 0xFF) / 255.0
-        let green = Double((hex >> 8) & 0xFF) / 255.0
-        let blue = Double(hex & 0xFF) / 255.0
-        self.init(.sRGB, red: red, green: green, blue: blue, opacity: 1.0)
+    init(_ rgb: RGB) {
+        self.init(
+            .sRGB,
+            red: Double(rgb.red) / 255.0,
+            green: Double(rgb.green) / 255.0,
+            blue: Double(rgb.blue) / 255.0,
+            opacity: 1.0
+        )
+    }
+}
+
+extension UIColor {
+    convenience init(_ rgb: RGB) {
+        self.init(
+            red: CGFloat(rgb.red) / 255.0,
+            green: CGFloat(rgb.green) / 255.0,
+            blue: CGFloat(rgb.blue) / 255.0,
+            alpha: 1.0
+        )
     }
 }
