@@ -18,6 +18,7 @@ public final class CodingChatThreadCore {
         public var chat: CodingChatSummary?
         public var messages: [CodingMessage]
         public var liveTurn: LiveTurn?
+        public var turnStartedAt: Date?
         public var pendingText: String?
         public var turnOptions: CodingTurnOptions
         public var options: CodingChatOptions?
@@ -33,6 +34,7 @@ public final class CodingChatThreadCore {
             chat: CodingChatSummary? = nil,
             messages: [CodingMessage] = [],
             liveTurn: LiveTurn? = nil,
+            turnStartedAt: Date? = nil,
             pendingText: String? = nil,
             turnOptions: CodingTurnOptions = CodingTurnOptions(),
             options: CodingChatOptions? = nil,
@@ -47,6 +49,7 @@ public final class CodingChatThreadCore {
             self.chat = chat
             self.messages = messages
             self.liveTurn = liveTurn
+            self.turnStartedAt = turnStartedAt
             self.pendingText = pendingText
             self.turnOptions = turnOptions
             self.options = options
@@ -97,6 +100,7 @@ public final class CodingChatThreadCore {
 
     private let client: ConductorAPIClient
     private let sleep: @MainActor (TimeInterval) async -> Void
+    private let now: @MainActor () -> Date
     private let retryDelay: TimeInterval
 
     private var isActive = false
@@ -112,6 +116,7 @@ public final class CodingChatThreadCore {
         chatId: String,
         client: ConductorAPIClient,
         retryDelay: TimeInterval = 2,
+        now: @escaping @MainActor () -> Date = { Date() },
         sleep: @escaping @MainActor (TimeInterval) async -> Void = { seconds in
             try? await Task<Never, Never>.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
         }
@@ -119,6 +124,7 @@ public final class CodingChatThreadCore {
         self.chatId = chatId
         self.client = client
         self.retryDelay = retryDelay
+        self.now = now
         self.sleep = sleep
         self.state = State()
     }
@@ -241,6 +247,7 @@ public final class CodingChatThreadCore {
             state.isLoading = false
             state.hasLoaded = true
             state.liveTurn = LiveTurn()
+            state.turnStartedAt = now()
             state.isSending = false
             if pendingMessageIsStored(in: state.messages) {
                 state.pendingText = nil
@@ -333,6 +340,15 @@ public final class CodingChatThreadCore {
         if !view.summary.buildAllowed {
             state.turnOptions.mode = .plan
         }
+        let resumedStartedAt: Date?
+        if let startedAt = view.activeTurn?.startedAt {
+            resumedStartedAt = startedAt
+        } else if view.activeTurn != nil {
+            resumedStartedAt = state.turnStartedAt ?? now()
+        } else {
+            resumedStartedAt = nil
+        }
+        state.turnStartedAt = resumedStartedAt
         state.liveTurn = nil
         if state.pendingText != nil {
             let stored = pendingMessageIsStored(in: view.messages)

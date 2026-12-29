@@ -35,7 +35,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Extend `MarkdownBlocks.split` and `MarkdownBlock` in
+- [x] 1.1 Extend `MarkdownBlocks.split` and `MarkdownBlock` in
       `Packages/ConductorCore/Sources/ConductorCore/Chat/MarkdownBlocks.swift` with headings, lists, quotes,
       pipe tables and rules, per design D1. Add `MarkdownListItem` and `MarkdownTableAlignment`. Keep the fence
       handling and the existing `.paragraph`/`.code` output unchanged. Extend `MarkdownBlocksTests.swift`.
@@ -53,7 +53,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC6: a fenced block containing "# x", "- y" and "| a | b |" lines → one .code block with those lines verbatim (fences still win)
     - TC7: existing fence, CRLF, unclosed and empty-input behaviour: covered by testSplitsParagraphsAndBacktickCodeBlock, testSplitsTildeFenceAndUnclosedFenceToEnd, testSplitsEmptyAndPlainText
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add `Packages/ConductorCore/Sources/ConductorCore/Chat/CodingToolGroups.swift` with `CodingPartGroup`
+- [x] 1.2 Add `Packages/ConductorCore/Sources/ConductorCore/Chat/CodingToolGroups.swift` with `CodingPartGroup`
       and `CodingToolGroups.group`, `summary` and `isRunning`, per design D3 (wording table included). Add
       `CodingToolGroupsTests.swift`.
       Validation: `swift test --package-path Packages/ConductorCore --filter CodingToolGroupsTests`.
@@ -67,7 +67,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC3: summary of [Read finished, Edit unfinished with path "Tests/SnapshotTests.swift"] → "Editing SnapshotTests.swift · 2 steps"; single unfinished Bash with inputSummary "swift test" → "Running swift test"; unfinished unknown tool "Foo" with no path or input → "Running Foo"
     - TC4: isRunning → true when any tool is unfinished, false when all are finished
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add `Packages/ConductorCore/Sources/ConductorCore/Chat/CodingTurnStatus.swift` with `label(for:)` and
+- [x] 1.3 Add `Packages/ConductorCore/Sources/ConductorCore/Chat/CodingTurnStatus.swift` with `label(for:)` and
       `elapsedText(_:)`, per design D5. Add its cases to `CodingToolGroupsTests.swift` (one test file for the
       two small helpers).
       Validation: `swift test --package-path Packages/ConductorCore --filter CodingToolGroupsTests`.
@@ -79,7 +79,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: CodingTurnStatus.label(for:) with a live turn whose last part is an unfinished Edit tool → "Running Edit…"; last part text → "Writing…"; empty live turn or nil → "Working…"
     - TC2: elapsedText for [-3, 0, 8, 59, 60, 65, 3599, 3600, 3725] → ["0s","0s","8s","59s","1m 00s","1m 05s","59m 59s","1h 00m","1h 02m"]
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 Add `turnStartedAt` to `CodingChatThreadCore.State` and the injected `now` clock to
+- [x] 1.4 Add `turnStartedAt` to `CodingChatThreadCore.State` and the injected `now` clock to
       `CodingChatThreadCore.init`; set it on `send` success and in `applyView`, per design D5. Extend
       `testSendPostsTurnOptionsShowsPendingUntilReloadAndHandlesConflict` and
       `testActivateFollowsActiveTurnThenReloadsStoredRows` in `CodingChatThreadCoreTests.swift`.
@@ -92,7 +92,7 @@ The `testing` context has the full rules. It wins over any other test instructio
     - TC1: CodingChatThreadCore(now: fixed T) → send() succeeds → state.turnStartedAt == T (extend testSendPostsTurnOptionsShowsPendingUntilReloadAndHandlesConflict)
     - TC2: activate() on a view with active_turn started_at 2026-12-26T03:04:00Z → state.turnStartedAt equals that date; after the follow-up reload of an idle view → nil (extend testActivateFollowsActiveTurnThenReloadsStoredRows)
 <!-- opsx:tdd:1.4:end -->
-- [ ] 1.5 Make `CodingChatDraft.selectWorkspace` set the mode from the workspace (folder → plan, otherwise
+- [x] 1.5 Make `CodingChatDraft.selectWorkspace` set the mode from the workspace (folder → plan, otherwise
       build), per design D6. Extend `testSelectHarnessFolderModeAndEffortDefault` in `CodingChatDraftTests.swift`.
       Validation: `swift test --package-path Packages/ConductorCore --filter CodingChatDraftTests`.
 <!-- opsx:tdd:1.5:begin -->
@@ -102,7 +102,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Test Cases (behaviours to cover):**
     - TC1: draft.selectWorkspace(.folder(path:)) → request.mode == .plan; then selectWorkspace(.repository(id: "repo-1")) with worktree true → mode == .build and request.mode == .build (extend testSelectHarnessFolderModeAndEffortDefault)
 <!-- opsx:tdd:1.5:end -->
-- [ ] 1.6 Delete `Packages/ConductorCore/Sources/ConductorCore/Chat/DictationText.swift` and
+- [x] 1.6 Delete `Packages/ConductorCore/Sources/ConductorCore/Chat/DictationText.swift` and
       `Packages/ConductorCore/Tests/ConductorCoreTests/DictationTextTests.swift`, per design D7. This task lands
       in the same commit as task 2.5, which removes the last user (`SpeechDictation`).
       Validation: `swift test --package-path Packages/ConductorCore` passes and
@@ -118,29 +118,29 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `App/Coding/MarkdownBlockView.swift` that renders every `MarkdownBlock` case with `Theme.*` tokens,
+- [x] 2.1 Add `App/Coding/MarkdownBlockView.swift` that renders every `MarkdownBlock` case with `Theme.*` tokens,
       per design D2. Move the private `CodeBlockView` from `CodingMessageRow.swift` into it unchanged. Switch
       `CodingMessageRow.textBlocks` to the new view.
       Validation: the unsigned Simulator build in CI (`xcodegen generate && xcodebuild build -scheme
       ConductorMobile -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO`) passes.
-- [ ] 2.2 Add `ToolGroupCard` to `App/Coding/ToolCallCard.swift` and an `isEmbedded` flag on `ToolCallCard`;
+- [x] 2.2 Add `ToolGroupCard` to `App/Coding/ToolCallCard.swift` and an `isEmbedded` flag on `ToolCallCard`;
       render `CodingToolGroups.group(message.parts)` in `CodingMessageRow`, with the group key, the
       `groupOverrides` state in `CodingChatThreadView` and the expand rule, per design D3 and D4.
       Validation: the CI Simulator build passes.
-- [ ] 2.3 Add `CodingStatusRow` (pulse dot, `CodingTurnStatus.label`, `TimelineView` timer from
+- [x] 2.3 Add `CodingStatusRow` (pulse dot, `CodingTurnStatus.label`, `TimelineView` timer from
       `state.turnStartedAt`) at the end of the transcript, shown while `hasTurnRunning`. Remove
       `showsWorkingLine` and the "Working…" line, per design D5.
       Validation: the CI Simulator build passes.
-- [ ] 2.4 Remove the Plan/Build `modePicker` from `CodingChatThreadView`, `modeSection` (and its use at line 52)
+- [x] 2.4 Remove the Plan/Build `modePicker` from `CodingChatThreadView`, `modeSection` (and its use at line 52)
       from `App/Coding/NewCodingChatSheet.swift`, and `selectMode` from `CodingChatThreadModel`, per design D6.
       Validation: the CI Simulator build passes and
       `git grep -n -E 'Text\("(Plan|Build)"\)|modePicker|modeSection' -- App` prints nothing.
-- [ ] 2.5 Remove dictation: delete `App/Coding/SpeechDictation.swift`, every `dictation` reference and the mic
+- [x] 2.5 Remove dictation: delete `App/Coding/SpeechDictation.swift`, every `dictation` reference and the mic
       button in `CodingChatThreadView`, and the two usage keys in `project.yml`, per design D7.
       Validation: the CI Simulator build passes and
       `git grep -n -E 'SpeechDictation|dictation|NSMicrophoneUsageDescription|NSSpeechRecognitionUsageDescription' -- App project.yml`
       prints nothing.
-- [ ] 2.6 Add keyboard collapse to `CodingChatThreadView`: `@FocusState` on the composer at the call site,
+- [x] 2.6 Add keyboard collapse to `CodingChatThreadView`: `@FocusState` on the composer at the call site,
       `.scrollDismissesKeyboard(.interactively)` and a simultaneous tap gesture on the transcript, and the
       "Hide keyboard" button in `controlsBar` shown only while focused, per design D8. Do not change
       `ComposerTextField`.
@@ -156,12 +156,12 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Update `App/UIFixtures.swift`: rich `chat-1` assistant row (tool run + Markdown that keeps the
+- [x] 3.1 Update `App/UIFixtures.swift`: rich `chat-1` assistant row (tool run + Markdown that keeps the
       sentence the UI test waits for), the `chat-2` running thread route, and a `lines(_:)` override on
       `FixtureTransport` that yields the fixture stream and stays open until cancelled, per design D9.
       Validation: the CI screenshot step writes `notion-light-coding-thread.png` and
       `notion-light-coding-thread-live.png`.
-- [ ] 3.2 Update `UITests/ScreenshotTests.swift`: the Hide keyboard steps after `coding-thread`, then open
+- [x] 3.2 Update `UITests/ScreenshotTests.swift`: the Hide keyboard steps after `coding-thread`, then open
       "Review the release notes", wait for "Running Edit…" and capture `coding-thread-live`, per design D9.
       Validation: the CI "Run Simulator screenshot tests" step passes.
 <!-- opsx:tdd:3.2:begin -->
@@ -169,7 +169,7 @@ The `testing` context has the full rules. It wins over any other test instructio
   - **Expected Output**: testNotionLightScreens and testCatppuccinFrappeScreensAndNordSwitch pass and write both coding-thread-live PNG files
   - **Validation**: CI step exits 0
 <!-- opsx:tdd:3.2:end -->
-- [ ] 3.3 Add `coding-thread-live` to the screen list in `.github/workflows/ci.yml` and change "of 17" to
+- [x] 3.3 Add `coding-thread-live` to the screen list in `.github/workflows/ci.yml` and change "of 17" to
       "of 19"; change "17 named PNG files" to "19" in `AGENTS.md`.
       Validation: the CI screenshot step prints "Screenshots written: 19 of 19".
 
