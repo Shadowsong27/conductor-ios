@@ -156,11 +156,12 @@ private enum EpicTestFixtures {
         sessionId: String? = nil,
         turns: Int = 0,
         turnInProgress: Bool = false,
+        truncated: Bool = false,
         actionJSON: [String] = []
     ) -> String {
         let sessionJSON = sessionId.map { "{\"id\": \"\($0)\", \"turns\": \(turns)}" } ?? "null"
         return """
-        {"session": \(sessionJSON), "turn_in_progress": \(turnInProgress), "truncated": false, "actions": [\(actionJSON.joined(separator: ","))]}
+        {"session": \(sessionJSON), "turn_in_progress": \(turnInProgress), "truncated": \(truncated), "actions": [\(actionJSON.joined(separator: ","))]}
         """
     }
 
@@ -836,6 +837,112 @@ final class EpicChatCoreTests: XCTestCase {
         XCTAssertEqual(core.state.session?.id, "s2")
         XCTAssertTrue(core.state.actions.isEmpty)
         XCTAssertFalse(core.state.actionsTruncated)
+    }
+
+    @MainActor
+    func testLateActionPollForPreviousSessionIsDroppedAfterStartNewChat() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(
+            transport.respondJSON(at: 0, EpicTestFixtures.snapshot(sessionId: "s1", turns: 1))
+        )
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertTrue(
+            transport.respondJSON(at: 1, EpicTestFixtures.policy(epicMode: "standard"))
+        )
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(transport.respondJSON(at: 2, "[]"))
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(transport.respondJSON(at: 3, EpicTestFixtures.options))
+        _ = await transport.waitForRequestCount(5)
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 4,
+                EpicTestFixtures.actions(
+                    sessionId: "s1",
+                    turns: 1,
+                    actionJSON: [EpicTestFixtures.action(id: "a1")]
+                )
+            )
+        )
+        await activateTask.value
+        XCTAssertEqual(core.state.actions.map(\.id), ["a1"])
+
+        let pollTask = Task { @MainActor in await core.pollActions() }
+        let heldRequests = await transport.waitForRequestCount(6)
+        XCTAssertTrue(
+            heldRequests[5].url?.absoluteString.contains("autopilot-chat/actions") == true
+        )
+
+        let newChatTask = Task { @MainActor in await core.startNewChat() }
+        let newChatRequests = await transport.waitForRequestCount(7)
+        XCTAssertEqual(newChatRequests[6].httpMethod, "POST")
+        XCTAssertTrue(
+            newChatRequests[6].url?.absoluteString.hasSuffix("/autopilot-chat/new") == true
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 6,
+                status: 201,
+                EpicTestFixtures.snapshot(sessionId: "s2", turns: 0)
+            )
+        )
+        _ = await transport.waitForRequestCount(8)
+        XCTAssertTrue(
+            transport.respondJSON(at: 7, "[\(EpicTestFixtures.sessionEntry(id: "s2"))]")
+        )
+        await newChatTask.value
+        XCTAssertEqual(core.state.session?.id, "s2")
+
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 5,
+                EpicTestFixtures.actions(
+                    sessionId: "s1",
+                    turns: 1,
+                    truncated: true,
+                    actionJSON: [EpicTestFixtures.action(id: "a1")]
+                )
+            )
+        )
+        await pollTask.value
+        XCTAssertEqual(core.state.session?.id, "s2")
+        XCTAssertTrue(core.state.actions.isEmpty)
+        XCTAssertFalse(core.state.actionsTruncated)
+
+        let nextPollTask = Task { @MainActor in await core.pollActions() }
+        let nextPollRequests = await transport.waitForRequestCount(9)
+        XCTAssertTrue(
+            nextPollRequests[8].url?.absoluteString.contains("autopilot-chat/actions") == true
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 8,
+                EpicTestFixtures.actions(sessionId: "s2", turns: 0)
+            )
+        )
+        _ = await transport.waitForRequestCount(10)
+        XCTAssertTrue(
+            transport.respondJSON(at: 9, "[\(EpicTestFixtures.sessionEntry(id: "s2"))]")
+        )
+        _ = await transport.waitForRequestCount(11)
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 10,
+                EpicTestFixtures.snapshot(
+                    sessionId: "s2",
+                    turns: 0,
+                    messages: [EpicTestFixtures.user("fresh"), EpicTestFixtures.assistant("reply")]
+                )
+            )
+        )
+        await nextPollTask.value
+        XCTAssertEqual(core.state.messages.map(\.text), ["fresh", "reply"])
+        XCTAssertTrue(core.state.actions.isEmpty)
     }
 
     @MainActor
