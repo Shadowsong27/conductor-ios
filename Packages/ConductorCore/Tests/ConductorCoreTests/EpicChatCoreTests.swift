@@ -545,6 +545,26 @@ final class EpicChatCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testStopBeforeFirstSessionExistsStillSendsStopRequest() async throws {
+        let (core, transport) = try makeCore(responses: [
+            EpicTestFixtures.success(EpicTestFixtures.snapshot(turnInProgress: true)),
+            EpicTestFixtures.success("{\"stopped\": true, \"queued_messages\": []}"),
+            EpicTestFixtures.success(EpicTestFixtures.snapshot(turnInProgress: false)),
+        ])
+
+        await core.load()
+        XCTAssertNil(core.state.session)
+        XCTAssertTrue(core.state.turnInProgress)
+
+        await core.stop()
+
+        let stopRequests = transport.requests.filter {
+            $0.url?.absoluteString.contains("stop") == true
+        }
+        XCTAssertEqual(stopRequests.count, 1)
+    }
+
+    @MainActor
     func testTC6StopMergesQueueAboveComposerText() async throws {
         let queued = [
             EpicTestFixtures.queuedMessage("q1", "first"),
@@ -795,6 +815,27 @@ final class EpicChatCoreTests: XCTestCase {
             request.url?.absoluteString.contains("actions?session_id=past-1") == true
         }
         XCTAssertNotNil(pastActionsRequest)
+    }
+
+    @MainActor
+    func testStartNewChatClearsPreviousActionCards() async throws {
+        let (core, _) = try makeCore(responses: EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(sessionId: "s1", turns: 1),
+            mode: "standard",
+            sessions: "[\(EpicTestFixtures.sessionEntry(id: "s1", turns: 1))]",
+            actions: EpicTestFixtures.actions(sessionId: "s1", turns: 1, actionJSON: [EpicTestFixtures.action(id: "a1")])
+        ) + [
+            EpicTestFixtures.success(EpicTestFixtures.snapshot(sessionId: "s2", turns: 0), status: 201),
+            EpicTestFixtures.success("[\(EpicTestFixtures.sessionEntry(id: "s2"))]"),
+        ])
+
+        await core.activate()
+        XCTAssertFalse(core.state.actions.isEmpty)
+
+        await core.startNewChat()
+        XCTAssertEqual(core.state.session?.id, "s2")
+        XCTAssertTrue(core.state.actions.isEmpty)
+        XCTAssertFalse(core.state.actionsTruncated)
     }
 
     @MainActor

@@ -91,6 +91,25 @@ final class EpicBriefCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testLoadDropsDecisionRepeatedAcrossPageBoundary() async throws {
+        let firstPage = BriefTestFixtures.page(200, prefix: "a")
+        let repeated = BriefTestFixtures.decision("a199")
+        let secondPage = "[" + repeated + "," + BriefTestFixtures.decision("b0") + "]"
+        let (core, _) = try makeCore([
+            BriefTestFixtures.success(BriefTestFixtures.policy()),
+            BriefTestFixtures.success(firstPage),
+            BriefTestFixtures.success(secondPage),
+        ])
+
+        await core.load()
+
+        XCTAssertEqual(core.state.decisions.count, 201)
+        XCTAssertEqual(core.state.decisions.filter { $0.decision.id == "a199" }.count, 1)
+        XCTAssertEqual(core.state.decisions.first?.number, 201)
+        XCTAssertEqual(core.state.decisions.last?.number, 1)
+    }
+
+    @MainActor
     func testTC2OverrideSendsReopenAndHandlesBlankAndPromotedRefusal() async throws {
         let (core, transport) = try makeCore([
             BriefTestFixtures.success(BriefTestFixtures.policy()),
