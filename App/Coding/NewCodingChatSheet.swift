@@ -1,6 +1,22 @@
 import SwiftUI
 import ConductorCore
 
+enum CodingChatSheetMode: String, CaseIterable, Hashable, Identifiable {
+    case new
+    case existing
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .new:
+            return "New"
+        case .existing:
+            return "Existing"
+        }
+    }
+}
+
 private enum CodingWorkspaceKind: String, CaseIterable {
     case repository
     case newFolder
@@ -22,8 +38,11 @@ private enum CodingWorkspaceKind: String, CaseIterable {
 struct NewCodingChatSheet: View {
     @ObservedObject var model: CodingChatsModel
     let onCreated: (CodingChatSummary) -> Void
+    let onOpenExisting: (String, String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var mode: CodingChatSheetMode
+    @StateObject private var resumeModel: ResumeExistingModel
     @State private var draft = CodingChatDraft()
     @State private var workspaceKind: CodingWorkspaceKind = .repository
     @State private var selectedRepoId: String?
@@ -34,55 +53,63 @@ struct NewCodingChatSheet: View {
 
     private let harnesses: [CodingHarness] = [.claude, .agy, .codex]
 
-    init(model: CodingChatsModel, onCreated: @escaping (CodingChatSummary) -> Void) {
+    init(
+        model: CodingChatsModel,
+        credentials: ServerCredentials,
+        transport: HTTPTransport = URLSessionTransport(),
+        initialMode: CodingChatSheetMode = .new,
+        onCreated: @escaping (CodingChatSummary) -> Void,
+        onOpenExisting: @escaping (String, String) -> Void
+    ) {
         self._model = ObservedObject(wrappedValue: model)
+        self._mode = State(initialValue: initialMode)
+        self._resumeModel = StateObject(
+            wrappedValue: ResumeExistingModel(credentials: credentials, transport: transport)
+        )
         self.onCreated = onCreated
+        self.onOpenExisting = onOpenExisting
     }
 
     var body: some View {
         NavigationStack {
-            Form {
-                if let errorMessage {
-                    Section {
-                        InlineErrorLine(text: errorMessage)
-                            .listRowBackground(Theme.card)
-                    }
+            VStack(spacing: 0) {
+                SegmentedSwitcher(
+                    options: CodingChatSheetMode.allCases,
+                    selection: $mode,
+                    title: { $0.title }
+                )
+                .disabled(isCreating || resumeModel.isResuming)
+                .background(Theme.popover)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Theme.border)
+                        .frame(height: 1)
                 }
-                toolSection
-                workspaceSection
-                modelSection
-                labelSection
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                footer
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.popover.ignoresSafeArea())
-            .navigationTitle("New Coding Chat")
+            .navigationTitle("Coding Chat")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         dismiss()
                     }
-                    .disabled(isCreating)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if isCreating {
-                        ProgressView()
-                    } else {
-                        Button("Start") {
-                            start()
-                        }
-                        .disabled(draft.request == nil || !draft.harnessReady)
-                    }
+                    .disabled(isCreating || resumeModel.isResuming)
                 }
             }
-            .task {
-                await loadInitialData()
+            .task(id: mode) {
+                if mode == .new {
+                    await loadInitialData()
+                }
             }
             .onChange(of: model.state.options) { _, _ in
                 syncOptions()
             }
         }
-        .interactiveDismissDisabled(isCreating)
+        .interactiveDismissDisabled(isCreating || resumeModel.isResuming)
         .sheet(isPresented: $showModelSheet) {
             ModelEffortSheet(
                 models: modelsForHarness,
@@ -91,6 +118,111 @@ struct NewCodingChatSheet: View {
                 onSelectModel: { draft.selectModel($0) },
                 onSelectEffort: { draft.selectEffort($0) }
             )
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch mode {
+        case .new:
+            newBody
+        case .existing:
+            ResumeExistingView(model: resumeModel)
+        }
+    }
+
+    private var newBody: some View {
+        Form {
+            if let errorMessage {
+                Section {
+                    InlineErrorLine(text: errorMessage)
+                        .listRowBackground(Theme.card)
+                }
+            }
+            toolSection
+            workspaceSection
+            modelSection
+            labelSection
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.popover.ignoresSafeArea())
+    }
+
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Theme.border)
+                .frame(height: 1)
+            Button {
+                footerAction()
+            } label: {
+                HStack(spacing: 6) {
+                    if isBusy {
+                        ProgressView()
+                            .tint(Theme.primaryForeground)
+                    } else {
+                        Text(footerTitle)
+                    }
+                }
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(Theme.primaryForeground)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                        .fill(Theme.primary)
+                )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!footerEnabled)
+            .opacity(footerEnabled ? 1 : 0.45)
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 16)
+        }
+        .background(Theme.sidebar)
+    }
+
+    private var isBusy: Bool {
+        isCreating || resumeModel.isResuming
+    }
+
+    private var footerTitle: String {
+        switch mode {
+        case .new:
+            return "Start New Coding Chat"
+        case .existing:
+            return resumeModel.buttonText
+        }
+    }
+
+    private var footerEnabled: Bool {
+        switch mode {
+        case .new:
+            return draft.request != nil && draft.harnessReady && !isBusy
+        case .existing:
+            return resumeModel.canResume && !isBusy
+        }
+    }
+
+    private func footerAction() {
+        switch mode {
+        case .new:
+            start()
+        case .existing:
+            Task { @MainActor in
+                guard let outcome = await resumeModel.resume(using: model) else {
+                    return
+                }
+                dismiss()
+                switch outcome {
+                case .created(let summary):
+                    onCreated(summary)
+                case .existing(let chatId, let title):
+                    onOpenExisting(chatId, title)
+                }
+            }
         }
     }
 

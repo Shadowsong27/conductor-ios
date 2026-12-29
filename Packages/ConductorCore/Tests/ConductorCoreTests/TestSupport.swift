@@ -791,6 +791,7 @@ enum Fixtures {
       "messages": [
         {
           "role": "user",
+          "imported": true,
           "text": "hello",
           "operatorText": "hello from operator",
           "freshTurn": true,
@@ -799,6 +800,7 @@ enum Fixtures {
         },
         {
           "role": "assistant",
+          "imported": true,
           "parts": [
             {"type": "text", "text": "working"},
             {
@@ -814,6 +816,12 @@ enum Fixtures {
             {"type": "compact", "trigger": "auto", "createdAt": "2026-12-26T03:02:00+00:00"}
           ],
           "createdAt": "2026-12-26T03:03:00+00:00"
+        },
+        {
+          "role": "user",
+          "text": "follow-up from operator",
+          "operatorText": "follow-up from operator",
+          "createdAt": "2026-12-26T03:04:00+00:00"
         }
       ],
       "error": {"code": "run_error", "message": "The agent failed."},

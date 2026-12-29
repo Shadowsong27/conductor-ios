@@ -14,11 +14,18 @@ enum CodingSide: Hashable, CaseIterable {
     }
 }
 
+private struct PollKey: Hashable {
+    let side: CodingSide
+    let active: Bool
+    let interval: RefreshInterval
+}
+
 /// Code holds Chats and Terminals behind a switcher. Terminals works on every server,
 /// so only the Chats side waits for the server to report Coding Chat.
 @MainActor
 struct CodingTabView: View {
     @EnvironmentObject private var session: AppSession
+    @Environment(\.scenePhase) private var scenePhase
     @State private var side: CodingSide = .chats
     @StateObject private var inboxModel: SessionInboxModel
     private let credentials: ServerCredentials
@@ -40,8 +47,22 @@ struct CodingTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SegmentedSwitcher(options: CodingSide.allCases, selection: $side) { $0.title }
-                .background(Theme.sidebar)
+            SegmentedSwitcher(
+                options: CodingSide.allCases,
+                selection: $side,
+                title: { $0.title },
+                count: { option in
+                    switch option {
+                    case .chats:
+                        return session.codingChatsModel.state.chats
+                            .filter { $0.status != .closed }
+                            .count
+                    case .terminals:
+                        return inboxModel.sessions.count
+                    }
+                }
+            )
+            .background(Theme.sidebar)
                 .overlay(alignment: .bottom) {
                     Rectangle()
                         .fill(Theme.border)
@@ -56,6 +77,28 @@ struct CodingTabView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .task(id: PollKey(side: side, active: scenePhase == .active, interval: session.refreshInterval)) {
+            // Terminals polls itself. On Chats, keep the switcher count alive,
+            // only while the app is active; a return to active refreshes at once.
+            guard side == .chats, scenePhase == .active else {
+                return
+            }
+            await inboxModel.poll()
+            // Auto-refresh Off means one fetch on arrival and no repeats.
+            guard session.refreshInterval != .off else {
+                return
+            }
+            while !Task.isCancelled {
+                // The Settings interval applies; Low Power Mode polls half as often.
+                let base = UInt64(session.refreshInterval.rawValue)
+                let seconds = ProcessInfo.processInfo.isLowPowerModeEnabled ? base * 2 : base
+                try? await Task<Never, Never>.sleep(nanoseconds: seconds * 1_000_000_000)
+                guard !Task.isCancelled else {
+                    return
+                }
+                await inboxModel.poll()
+            }
+        }
     }
 
     @ViewBuilder

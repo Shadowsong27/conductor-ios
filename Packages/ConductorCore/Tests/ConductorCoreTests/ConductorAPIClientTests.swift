@@ -436,6 +436,39 @@ final class ConductorAPIClientTests: XCTestCase {
         XCTAssertEqual(external.value(forHTTPHeaderField: "Authorization"), "Bearer test-token-123")
         let externalURL = try XCTUnwrap(external.url?.absoluteString)
         XCTAssertFalse(externalURL.contains("test-token-123"))
+
+        let herdrWorkspace = try client.terminalStreamRequest(
+            target: .external(name: "default", source: .herdr, workspaceId: "w 1"),
+            cols: 45,
+            rows: 40,
+            observe: true
+        )
+        XCTAssertEqual(
+            herdrWorkspace.url?.absoluteString,
+            "wss://conductor.example.test/api/v1/terminals/external/default/ws?cols=45&rows=40&observe=1&source=herdr&workspace_id=w%201"
+        )
+
+        let herdr = try client.terminalStreamRequest(
+            target: .external(name: "default", source: .herdr),
+            cols: 45,
+            rows: 40,
+            observe: true
+        )
+        XCTAssertEqual(
+            herdr.url?.absoluteString,
+            "wss://conductor.example.test/api/v1/terminals/external/default/ws?cols=45&rows=40&observe=1&source=herdr"
+        )
+
+        let tmux = try client.terminalStreamRequest(
+            target: .external(name: "ops"),
+            cols: 45,
+            rows: 40,
+            observe: true
+        )
+        XCTAssertEqual(
+            tmux.url?.absoluteString,
+            "wss://conductor.example.test/api/v1/terminals/external/ops/ws?cols=45&rows=40&observe=1"
+        )
     }
 
     #if os(macOS)
@@ -706,6 +739,7 @@ final class ConductorAPIClientTests: XCTestCase {
             jsonResponse(200, Fixtures.codingChatListJSON),
             jsonResponse(201, Fixtures.codingChatSummaryJSON),
             jsonResponse(200, Fixtures.codingChatViewJSON),
+            jsonResponse(200, Fixtures.codingChatViewJSON),
             jsonResponse(202, Fixtures.codingTurnStartedJSON),
             jsonResponse(202, queuedTurnJSON),
             jsonResponse(200, "{\"stopped\": true}"),
@@ -735,9 +769,13 @@ final class ConductorAPIClientTests: XCTestCase {
 
         let view = try await client.codingChat(id: chatID)
         XCTAssertEqual(view.id, "11111111-1111-1111-1111-111111111111")
-        XCTAssertEqual(view.messages.count, 2)
+        XCTAssertEqual(view.messages.count, 3)
         XCTAssertEqual(view.usage?.contextPercent, 42)
         XCTAssertEqual(view.queuedMessages.map(\.id), ["q1"])
+
+        let options = try await client.codingChatOptions(chatId: chatID)
+        XCTAssertEqual(options?.harnesses.count, 3)
+        XCTAssertEqual(options?.harnesses.first?.harness, .claude)
 
         let turnRequest = CodingTurnRequest(
             message: "fix it",
@@ -774,10 +812,11 @@ final class ConductorAPIClientTests: XCTestCase {
         XCTAssertEqual(closed.status, .closed)
 
         let requests = transport.requests
-        XCTAssertEqual(requests.count, 8)
+        XCTAssertEqual(requests.count, 9)
         let expected: [(String, String)] = [
             ("GET", "/api/v1/coding-chats"),
             ("POST", "/api/v1/coding-chats"),
+            ("GET", "/api/v1/coding-chats/a%2Fb%20c"),
             ("GET", "/api/v1/coding-chats/a%2Fb%20c"),
             ("POST", "/api/v1/coding-chats/a%2Fb%20c/turns"),
             ("POST", "/api/v1/coding-chats/a%2Fb%20c/turns"),
@@ -815,7 +854,7 @@ final class ConductorAPIClientTests: XCTestCase {
 
         let turnObject = try XCTUnwrap(
             JSONSerialization.jsonObject(
-                with: try XCTUnwrap(requests[3].httpBody)
+                with: try XCTUnwrap(requests[4].httpBody)
             ) as? [String: Any]
         )
         XCTAssertEqual(turnObject["message"] as? String, "fix it")
@@ -1023,5 +1062,91 @@ final class ConductorAPIClientTests: XCTestCase {
             transport.requests[0].url?.absoluteString,
             "https://conductor.example.test/api/v1/coding-chats/options"
         )
+    }
+
+    func testCreateCodingChatResumeBodyOmitsForbiddenFields() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(201, Fixtures.codingChatSummaryJSON),
+            jsonResponse(201, Fixtures.codingChatSummaryJSON),
+        ])
+        let client = try makeClient(transport: transport)
+        let sessionID = "11111111-1111-1111-1111-111111111111"
+
+        let resumeRequest = CodingChatCreate(
+            harness: .codex,
+            cwd: "/srv/x",
+            resumeSessionId: sessionID
+        )
+        _ = try await client.createCodingChat(resumeRequest)
+        _ = try await client.createCodingChat(
+            CodingChatCreate(harness: .codex, cwd: "/srv/x")
+        )
+
+        XCTAssertEqual(transport.requests.count, 2)
+        let resumeObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: try XCTUnwrap(transport.requests[0].httpBody)
+            ) as? [String: Any]
+        )
+        XCTAssertEqual(
+            Set(resumeObject.keys),
+            ["harness", "cwd", "resume_session_id"]
+        )
+        XCTAssertEqual(resumeObject["harness"] as? String, "codex")
+        XCTAssertEqual(resumeObject["cwd"] as? String, "/srv/x")
+        XCTAssertEqual(resumeObject["resume_session_id"] as? String, sessionID)
+        XCTAssertFalse(resumeObject.keys.contains("mode"))
+        XCTAssertFalse(resumeObject.keys.contains("repo_id"))
+        XCTAssertFalse(resumeObject.keys.contains("worktree"))
+
+        let plainObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: try XCTUnwrap(transport.requests[1].httpBody)
+            ) as? [String: Any]
+        )
+        XCTAssertEqual(Set(plainObject.keys), ["harness", "cwd"])
+        XCTAssertFalse(plainObject.keys.contains("resume_session_id"))
+    }
+
+    func testExternalCodingSessionsRequestsLimitAndKeepsServedOrder() async throws {
+        let json = """
+        {
+          "sessions": [
+            {
+              "session_id": "b-session",
+              "harness": "agy",
+              "title": "Newest",
+              "cwd": "/srv/b",
+              "updated_at": "2026-12-26T04:00:00Z",
+              "in_herdr": true,
+              "coding_chat_id": null
+            },
+            {
+              "session_id": "a-session",
+              "harness": "claude",
+              "title": "Older",
+              "cwd": "/srv/a",
+              "updated_at": "2026-12-26T03:00:00Z",
+              "in_herdr": false,
+              "coding_chat_id": "chat-1"
+            }
+          ]
+        }
+        """
+        let transport = StubTransport(httpResponses: [jsonResponse(200, json)])
+        let client = try makeClient(transport: transport)
+
+        let sessions = try await client.externalCodingSessions(limit: 200)
+        XCTAssertEqual(sessions.map(\.sessionId), ["b-session", "a-session"])
+        XCTAssertEqual(sessions.first?.inHerdr, true)
+        XCTAssertEqual(sessions.last?.codingChatId, "chat-1")
+
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(
+            request.url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/external?limit=200"
+        )
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-token-123")
     }
 }

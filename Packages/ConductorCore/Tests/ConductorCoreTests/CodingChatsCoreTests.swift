@@ -456,4 +456,62 @@ final class CodingChatsCoreTests: XCTestCase {
             "https://conductor.example.test/api/v1/coding-chats"
         )
     }
+
+    @MainActor
+    func testCreateWithResumeSessionIdRecordsResumedIDsAndPrunesOnLoad() async throws {
+        let store = CodingTestPreferenceStore()
+        let created = summaryJSON(id: "c-resumed", status: "idle")
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(201, created),
+            jsonResponse(200, listJSON([created])),
+        ])
+        let core = CodingChatsCore(
+            client: try testClient(transport: transport),
+            preferences: store
+        )
+        let request = CodingChatCreate(
+            harness: .claude,
+            cwd: "/work/resumed",
+            resumeSessionId: "11111111-1111-1111-1111-111111111111"
+        )
+        let result = await core.create(request)
+        XCTAssertEqual(result?.id, "c-resumed")
+        XCTAssertEqual(core.state.resumedIDs, ["c-resumed"])
+        XCTAssertEqual(
+            store.object(forKey: CodingChatsCore.resumedKey) as? [String],
+            ["c-resumed"]
+        )
+
+        let secondTransport = StubTransport(httpResponses: [
+            jsonResponse(200, listJSON([])),
+        ])
+        let secondCore = CodingChatsCore(
+            client: try testClient(transport: secondTransport),
+            preferences: store
+        )
+        XCTAssertEqual(secondCore.state.resumedIDs, ["c-resumed"])
+        await secondCore.load()
+        XCTAssertTrue(secondCore.state.resumedIDs.isEmpty)
+        XCTAssertEqual(
+            store.object(forKey: CodingChatsCore.resumedKey) as? [String],
+            []
+        )
+
+        let plainStore = CodingTestPreferenceStore()
+        let plain = summaryJSON(id: "c-plain", status: "idle")
+        let plainTransport = StubTransport(httpResponses: [
+            jsonResponse(201, plain),
+            jsonResponse(200, listJSON([plain])),
+        ])
+        let plainCore = CodingChatsCore(
+            client: try testClient(transport: plainTransport),
+            preferences: plainStore
+        )
+        let plainResult = await plainCore.create(
+            CodingChatCreate(harness: .claude, cwd: "/work/plain")
+        )
+        XCTAssertEqual(plainResult?.id, "c-plain")
+        XCTAssertTrue(plainCore.state.resumedIDs.isEmpty)
+        XCTAssertNil(plainStore.object(forKey: CodingChatsCore.resumedKey))
+    }
 }

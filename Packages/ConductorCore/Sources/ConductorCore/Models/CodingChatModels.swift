@@ -440,11 +440,61 @@ private struct CodingErrorBody: Decodable {
     }
 }
 
+public struct ExternalCodingSession: Sendable, Equatable, Decodable {
+    public let sessionId: String
+    public let harness: CodingHarness
+    public let title: String
+    public let cwd: String?
+    public let updatedAt: Date
+    public let inHerdr: Bool
+    public let codingChatId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case harness
+        case title
+        case cwd
+        case updatedAt = "updated_at"
+        case inHerdr = "in_herdr"
+        case codingChatId = "coding_chat_id"
+    }
+
+    public init(
+        sessionId: String,
+        harness: CodingHarness,
+        title: String,
+        cwd: String? = nil,
+        updatedAt: Date,
+        inHerdr: Bool = false,
+        codingChatId: String? = nil
+    ) {
+        self.sessionId = sessionId
+        self.harness = harness
+        self.title = title
+        self.cwd = cwd
+        self.updatedAt = updatedAt
+        self.inHerdr = inHerdr
+        self.codingChatId = codingChatId
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = try container.decode(String.self, forKey: .sessionId)
+        harness = CodingHarness(rawValue: container.lenientString(forKey: .harness))
+        title = container.lenientString(forKey: .title)
+        cwd = container.lenientOptionalString(forKey: .cwd)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        inHerdr = container.lenientBool(forKey: .inHerdr)
+        codingChatId = container.lenientOptionalString(forKey: .codingChatId)
+    }
+}
+
 public struct CodingMessage: Sendable, Equatable, Decodable {
     public let role: String
     public let text: String
     public let parts: [CodingPart]
     public let createdAt: Date?
+    public let imported: Bool
 
     public var isUser: Bool { role == "user" }
     public var isAssistant: Bool { role == "assistant" }
@@ -455,18 +505,21 @@ public struct CodingMessage: Sendable, Equatable, Decodable {
         case operatorText
         case parts
         case createdAt
+        case imported
     }
 
     public init(
         role: String,
         text: String = "",
         parts: [CodingPart] = [],
-        createdAt: Date? = nil
+        createdAt: Date? = nil,
+        imported: Bool = false
     ) {
         self.role = role
         self.text = text
         self.parts = parts
         self.createdAt = createdAt
+        self.imported = imported
     }
 
     public init(from decoder: Decoder) throws {
@@ -492,6 +545,7 @@ public struct CodingMessage: Sendable, Equatable, Decodable {
             }.joined()
         }
         createdAt = container.lenientDate(forKey: .createdAt)
+        imported = container.lenientBool(forKey: .imported)
     }
 }
 
@@ -721,6 +775,7 @@ public struct CodingChatCreate: Sendable, Equatable, Encodable {
     public let repoId: String?
     public let cwd: String?
     public let worktree: Bool?
+    public let resumeSessionId: String?
 
     enum CodingKeys: String, CodingKey {
         case label
@@ -731,6 +786,7 @@ public struct CodingChatCreate: Sendable, Equatable, Encodable {
         case repoId = "repo_id"
         case cwd
         case worktree
+        case resumeSessionId = "resume_session_id"
     }
 
     public init(
@@ -741,7 +797,8 @@ public struct CodingChatCreate: Sendable, Equatable, Encodable {
         mode: CodingMode? = nil,
         repoId: String? = nil,
         cwd: String? = nil,
-        worktree: Bool? = nil
+        worktree: Bool? = nil,
+        resumeSessionId: String? = nil
     ) {
         self.label = label
         self.harness = harness
@@ -751,6 +808,7 @@ public struct CodingChatCreate: Sendable, Equatable, Encodable {
         self.repoId = repoId
         self.cwd = cwd
         self.worktree = worktree
+        self.resumeSessionId = resumeSessionId
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -763,6 +821,7 @@ public struct CodingChatCreate: Sendable, Equatable, Encodable {
         try container.encodeIfPresent(repoId, forKey: .repoId)
         try container.encodeIfPresent(cwd, forKey: .cwd)
         try container.encodeIfPresent(worktree, forKey: .worktree)
+        try container.encodeIfPresent(resumeSessionId, forKey: .resumeSessionId)
     }
 }
 

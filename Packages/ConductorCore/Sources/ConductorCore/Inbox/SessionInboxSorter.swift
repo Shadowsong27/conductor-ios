@@ -21,7 +21,7 @@ public struct InboxSession: Sendable, Equatable, Identifiable {
         case .conductor(let record):
             return "conductor:\(record.id)"
         case .external(let terminal):
-            return "external:\(terminal.name)"
+            return "external:\(terminal.source.rawValue):\(terminal.name)"
         }
     }
 
@@ -84,7 +84,7 @@ public struct InboxSession: Sendable, Equatable, Identifiable {
         case .conductor(let record):
             return .conductor(id: record.id)
         case .external(let terminal):
-            return .external(name: terminal.name)
+            return .external(name: terminal.name, source: terminal.source)
         }
     }
 
