@@ -86,6 +86,20 @@ enum UIFixtures {
             ISO8601DateFormatter().string(from: now.addingTimeInterval(-minutesAgo * 60))
         }
 
+        let codingOptions: [String: Any] = [
+            "harnesses": [
+                [
+                    "harness": "claude",
+                    "chat_ready": true,
+                    "models": [
+                        ["model": "claude-opus", "efforts": ["low", "medium", "high", "max"]],
+                        ["model": "claude-sonnet", "efforts": ["low", "medium", "high"]],
+                    ],
+                ],
+            ],
+            "models": ["claude-opus", "claude-sonnet"],
+            "efforts": ["low", "medium", "high", "max"],
+        ]
         let chat: [String: Any] = [
             "id": "chat-1",
             "label": "Fix the build",
@@ -94,11 +108,23 @@ enum UIFixtures {
             "effort": "high",
             "mode": "build",
             "cwd": "/srv/conductor",
-            "isolated": false,
+            "branch": "feat/ios-theme-parity",
+            "isolated": true,
             "build_allowed": true,
+            "session_id": "session-1",
             "status": "idle",
             "last_preview": "Tests pass on the branch.",
-            "turns": 3,
+            "turns": 12,
+            "usage": [
+                "input_tokens": 2200,
+                "output_tokens": 500,
+                "cache_read_tokens": 9000,
+                "cache_write_tokens": 340,
+                "cost_usd": 0.34,
+                "context_tokens": 84000,
+                "context_window": 200000,
+            ],
+            "options": codingOptions,
             "created_at": iso(minutesAgo: 90),
             "updated_at": iso(minutesAgo: 5),
             "last_turn_at": iso(minutesAgo: 5),
@@ -276,6 +302,21 @@ enum UIFixtures {
             "active_turn": activeTurn,
             "error": NSNull(),
         ]) { _, new in new }
+
+        let queuedMessage: [String: Any] = [
+            "id": "queued-1",
+            "text": "Also capture the Settings theme picker in both Light and Dark.",
+            "created_at": iso(minutesAgo: 0),
+            "updated_at": iso(minutesAgo: 0),
+        ]
+        let queuedTurn: [String: Any] = [
+            "chat_id": "chat-2",
+            "state": "queued",
+            "queued_message": queuedMessage,
+            "queued_messages": [queuedMessage],
+            "turn_id": "turn-1",
+            "stream": "/api/v1/coding-chats/chat-2/turns/turn-1/stream",
+        ]
 
         let terminal: [String: Any] = [
             "id": "term-1",
@@ -542,12 +583,14 @@ enum UIFixtures {
             "/api/v1/mobile/summary": json(summary),
             "/api/v1/state": json(["paused": false, "service_health": []]),
             "/api/v1/coding-chats": json(["chats": [chat, chatResumed, chatTwo]]),
+            "/api/v1/coding-chats/options": json(codingOptions),
             "/api/v1/coding-chats/chat-1": json(thread),
             "/api/v1/coding-chats/chat-resumed": json(resumedThread),
             "/api/v1/coding-chats/external": json([
                 "sessions": [externalOne, externalTwo, externalThree, externalFour],
             ]),
             "/api/v1/coding-chats/chat-2": json(chatTwoThread),
+            "/api/v1/coding-chats/chat-2/turns": json(queuedTurn),
             "/api/v1/terminals": json(["terminals": [terminal, terminalTwo]]),
             "/api/v1/terminals/external": json([
                 "sessions": [herdrDefault, herdrMosh, tmuxOne, tmuxTwo],

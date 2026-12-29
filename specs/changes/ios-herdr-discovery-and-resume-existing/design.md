@@ -64,7 +64,7 @@ tests run locally with
 - Board screens 1–3 at full fidelity, and screen 4's header and badge (D9).
 - Every parse, filter, count, sort, text and request-shape rule is in ConductorCore, with unit
   tests.
-- 23 Simulator screenshots in `notion-light` and `catppuccin-frappe`.
+- 29 Simulator screenshots in `notion-light` and `catppuccin-frappe`.
 
 **Non-Goals:**
 
@@ -194,7 +194,7 @@ server's reason through `conductorErrorMessage`, which covers `session_not_found
 `session_cwd_mismatch` and the unknown-field refusal from an old server. An external list with no
 `source` field decodes as tmux (D1).
 
-**D12 [planner-decided, H3] — Screenshots: two new screens per theme, 23 in total.**
+**D12 [planner-decided, H3] — Screenshots: two new screens per theme, 29 in total.**
 `UIFixtures` adds:
 - two herdr sessions (`default` with 3 workspaces and agents; `mosh-trial` with 1) and two tmux
   sessions, all served at `/api/v1/terminals/external`;

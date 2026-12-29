@@ -284,30 +284,30 @@ final class CodingChatsCoreTests: XCTestCase {
     }
 
     @MainActor
-    func testLoadOptionsRetriesAfterFailureAndMissingChat() async throws {
+    func testLoadOptionsRetriesAfterFailure() async throws {
         let transport = StubTransport(httpResponses: [
             jsonResponse(500, "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"),
-            jsonResponse(
-                404,
-                "{\"detail\": {\"code\": \"coding_chat_not_found\", \"reason\": \"missing\"}}"
-            ),
-            jsonResponse(200, Fixtures.codingChatViewJSON),
+            jsonResponse(200, Fixtures.codingChatOptionsJSON),
         ])
         let core = CodingChatsCore(
             client: try testClient(transport: transport),
             preferences: CodingTestPreferenceStore()
         )
 
-        await core.loadOptions(chatId: "c1")
+        XCTAssertTrue(core.state.chats.isEmpty)
+        await core.loadOptions()
         XCTAssertNil(core.state.options)
-        await core.loadOptions(chatId: "c1")
-        XCTAssertNil(core.state.options)
-        await core.loadOptions(chatId: "c1")
+        await core.loadOptions()
         XCTAssertEqual(core.state.options?.harnesses.count, 3)
-        XCTAssertEqual(transport.requests.count, 3)
+        XCTAssertEqual(core.state.chats.count, 0)
+        XCTAssertEqual(transport.requests.count, 2)
         XCTAssertEqual(
             transport.requests[0].url?.absoluteString,
-            "https://conductor.example.test/api/v1/coding-chats/c1"
+            "https://conductor.example.test/api/v1/coding-chats/options"
+        )
+        XCTAssertEqual(
+            transport.requests[1].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/options"
         )
     }
 
@@ -329,24 +329,9 @@ final class CodingChatsCoreTests: XCTestCase {
             """
         }
 
-        func chatView(options: String) -> String {
-            """
-            {
-              "id": "c1",
-              "harness": "claude",
-              "model": "m-claude",
-              "effort": "low",
-              "mode": "build",
-              "cwd": "/work/c1",
-              "status": "idle",
-              "options": \(options)
-            }
-            """
-        }
-
         let transport = StubTransport(httpResponses: [
-            jsonResponse(200, chatView(options: optionsJSON("m-old"))),
-            jsonResponse(200, chatView(options: optionsJSON("m-new"))),
+            jsonResponse(200, optionsJSON("m-old")),
+            jsonResponse(200, optionsJSON("m-new")),
             jsonResponse(500, "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"),
         ])
         let core = CodingChatsCore(
@@ -354,28 +339,32 @@ final class CodingChatsCoreTests: XCTestCase {
             preferences: CodingTestPreferenceStore()
         )
 
-        await core.loadOptions(chatId: "c1")
+        await core.loadOptions()
         XCTAssertEqual(
             core.state.options?.option(for: .claude)?.models.map(\.model),
             ["m-old"]
         )
 
-        await core.loadOptions(chatId: "c1")
+        await core.loadOptions()
         XCTAssertEqual(transport.requests.count, 1)
 
-        await core.loadOptions(chatId: "c1", forceRefresh: true)
+        await core.loadOptions(forceRefresh: true)
         XCTAssertEqual(
             core.state.options?.option(for: .claude)?.models.map(\.model),
             ["m-new"]
         )
         XCTAssertEqual(transport.requests.count, 2)
 
-        await core.loadOptions(chatId: "c1", forceRefresh: true)
+        await core.loadOptions(forceRefresh: true)
         XCTAssertEqual(
             core.state.options?.option(for: .claude)?.models.map(\.model),
             ["m-new"]
         )
         XCTAssertEqual(transport.requests.count, 3)
+        XCTAssertEqual(
+            transport.requests[0].url?.absoluteString,
+            "https://conductor.example.test/api/v1/coding-chats/options"
+        )
     }
 
     @MainActor

@@ -775,6 +775,105 @@ final class ModelDecodingTests: XCTestCase {
             ["low", "medium", "high"]
         )
         XCTAssertFalse(view.options?.option(for: .codex)?.chatReady ?? true)
+
+        let usage = try XCTUnwrap(view.summary.usage)
+        XCTAssertEqual(usage.inputTokens, 2200)
+        XCTAssertEqual(usage.outputTokens, 500)
+        XCTAssertEqual(usage.cacheReadTokens, 9000)
+        XCTAssertEqual(usage.cacheWriteTokens, 340)
+        XCTAssertEqual(usage.costUSD, 0.34)
+        XCTAssertEqual(usage.contextTokens, 84000)
+        XCTAssertEqual(usage.contextWindow, 200_000)
+        XCTAssertEqual(usage.contextPercent, 42)
+        XCTAssertEqual(usage.contextFraction ?? 0, 0.42, accuracy: 0.0001)
+        XCTAssertEqual(usage.cacheHitPercent, 78)
+
+        XCTAssertEqual(view.queuedMessages.count, 1)
+        let queued = view.queuedMessages[0]
+        XCTAssertEqual(queued.id, "q1")
+        XCTAssertEqual(queued.text, "Also capture the Settings theme picker in both Light and Dark.")
+        XCTAssertEqual(queued.createdAt, ConductorJSON.parseDate("2026-12-26T03:04:30+00:00"))
+    }
+
+    func testDecodesCodingTurnSendResultStartedAndQueued() throws {
+        let queuedJSON = """
+        {
+          "chat_id": "chat-2",
+          "state": "queued",
+          "turn_id": "turn-1",
+          "stream": "/api/v1/coding-chats/chat-2/turns/turn-1/stream",
+          "queued_message": {"id": "q1", "text": "first", "created_at": "2026-12-26T03:04:30+00:00"},
+          "queued_messages": [
+            {"id": "q1", "text": "first", "created_at": "2026-12-26T03:04:30+00:00"},
+            {"id": "q2", "text": "second"}
+          ]
+        }
+        """
+        let queued = try decode(CodingTurnSendResult.self, from: queuedJSON)
+        guard case .queued(let single, let queue) = queued else {
+            return XCTFail("expected queued result, got \(queued)")
+        }
+        XCTAssertEqual(single?.id, "q1")
+        XCTAssertEqual(queue.map(\.id), ["q1", "q2"])
+        XCTAssertEqual(queue.map(\.text), ["first", "second"])
+
+        let started = try decode(CodingTurnSendResult.self, from: Fixtures.codingTurnStartedJSON)
+        guard case .started(let turn) = started else {
+            return XCTFail("expected started result, got \(started)")
+        }
+        XCTAssertEqual(turn.turnId, "turn-1")
+        XCTAssertEqual(
+            turn.streamPath,
+            "/api/v1/coding-chats/11111111-1111-1111-1111-111111111111/chat-turns/chats/11111111-1111-1111-1111-111111111111/turns/turn-1/stream"
+        )
+    }
+
+    func testCodingUsageTextFormatsTokensContextAndDetail() throws {
+        let tokenCases: [(Int, String)] = [
+            (0, "0"),
+            (950, "950"),
+            (8_400, "8.4k"),
+            (84_000, "84k"),
+            (200_000, "200k"),
+            (1_000_000, "1M"),
+            (1_200_000, "1.2M"),
+        ]
+        for (count, expected) in tokenCases {
+            XCTAssertEqual(CodingUsageText.tokens(count), expected, "tokens(\(count))")
+        }
+
+        let withContext = try decode(
+            CodingChatUsage.self,
+            from: """
+            {"input_tokens": 2200, "cache_read_tokens": 9000, "cache_write_tokens": 340,
+             "cost_usd": 0.34, "context_tokens": 84000, "context_window": 200000}
+            """
+        )
+        XCTAssertEqual(CodingUsageText.contextLine(withContext), "42% · 84k / 200k")
+        XCTAssertEqual(
+            CodingUsageText.detailLine(withContext, turns: 12),
+            "Cache hit 78% · 12 turns · $0.34"
+        )
+
+        let withoutWindow = try decode(
+            CodingChatUsage.self,
+            from: "{\"context_tokens\": 84000}"
+        )
+        XCTAssertNil(CodingUsageText.contextLine(withoutWindow))
+        XCTAssertEqual(
+            CodingUsageText.detailLine(withoutWindow, turns: 2),
+            "2 turns"
+        )
+        XCTAssertEqual(CodingUsageText.detailLine(nil, turns: 1), "1 turn")
+
+        let withoutCost = try decode(
+            CodingChatUsage.self,
+            from: "{\"input_tokens\": 2200, \"cache_read_tokens\": 9000, \"cache_write_tokens\": 340}"
+        )
+        XCTAssertEqual(
+            CodingUsageText.detailLine(withoutCost, turns: 2),
+            "Cache hit 78% · 2 turns"
+        )
     }
 
     func testDropsMalformedCodingRowsAndUnknownPartsAndDecodesUnknownEnums() throws {
@@ -818,6 +917,84 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(tool.name, "Grep")
         XCTAssertTrue(tool.isFinished)
         XCTAssertEqual(view.messages[1].text, "hi")
+
+        // Missing usage, null usage and malformed usage decode to nil without failing the chat.
+        XCTAssertNil(view.summary.usage)
+        let nullUsage = try decode(
+            CodingChatView.self,
+            from: "{\"id\": \"chat-null\", \"status\": \"idle\", \"messages\": [], \"usage\": null}"
+        )
+        XCTAssertNil(nullUsage.summary.usage)
+        let stringUsage = try decode(
+            CodingChatView.self,
+            from: "{\"id\": \"chat-string\", \"status\": \"idle\", \"messages\": [], \"usage\": \"nope\"}"
+        )
+        XCTAssertNil(stringUsage.summary.usage)
+
+        // Missing token counts read as 0; a zero or null window leaves the context numbers nil.
+        let zeroWindow = try decode(
+            CodingChatView.self,
+            from: """
+            {"id": "chat-zero", "status": "idle", "messages": [],
+             "usage": {"input_tokens": 100, "context_tokens": 50, "context_window": 0}}
+            """
+        )
+        let zeroUsage = try XCTUnwrap(zeroWindow.summary.usage)
+        XCTAssertEqual(zeroUsage.inputTokens, 100)
+        XCTAssertEqual(zeroUsage.outputTokens, 0)
+        XCTAssertEqual(zeroUsage.cacheReadTokens, 0)
+        XCTAssertEqual(zeroUsage.cacheWriteTokens, 0)
+        XCTAssertNil(zeroUsage.contextFraction)
+        XCTAssertNil(zeroUsage.contextPercent)
+        XCTAssertNil(zeroUsage.costUSD)
+
+        let nullWindow = try decode(
+            CodingChatView.self,
+            from: """
+            {"id": "chat-null-window", "status": "idle", "messages": [],
+             "usage": {"context_tokens": 50, "context_window": null}}
+            """
+        )
+        let nullUsageValue = try XCTUnwrap(nullWindow.summary.usage)
+        XCTAssertEqual(nullUsageValue.contextTokens, 50)
+        XCTAssertNil(nullUsageValue.contextWindow)
+        XCTAssertNil(nullUsageValue.contextFraction)
+        XCTAssertNil(nullUsageValue.contextPercent)
+
+        // Cache hit is nil with a zero denominator; an over-full context clamps to 1.0.
+        let emptyUsage = try decode(
+            CodingChatView.self,
+            from: """
+            {"id": "chat-empty", "status": "idle", "messages": [],
+             "usage": {"input_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
+                       "context_tokens": 250, "context_window": 200}}
+            """
+        )
+        let emptyValue = try XCTUnwrap(emptyUsage.summary.usage)
+        XCTAssertNil(emptyValue.cacheHitPercent)
+        XCTAssertEqual(emptyValue.contextFraction ?? 0, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(emptyValue.contextPercent, 100)
+
+        // Queued entries without an id or text are dropped; a missing list reads [].
+        XCTAssertTrue(view.queuedMessages.isEmpty)
+        let queuedView = try decode(
+            CodingChatView.self,
+            from: """
+            {"id": "chat-queued", "status": "idle", "messages": [],
+             "queued_messages": [
+               {"text": "missing id"},
+               {"id": "q-missing-text"},
+               {"id": "q1", "text": "kept", "created_at": "2026-12-26T03:04:30+00:00"},
+               "not an object"
+             ]}
+            """
+        )
+        XCTAssertEqual(queuedView.queuedMessages.map(\.id), ["q1"])
+        XCTAssertEqual(queuedView.queuedMessages.first?.text, "kept")
+        XCTAssertEqual(
+            queuedView.queuedMessages.first?.createdAt,
+            ConductorJSON.parseDate("2026-12-26T03:04:30+00:00")
+        )
     }
 
     func testDerivesCodingToolInputSummaryFromCardAndInput() throws {

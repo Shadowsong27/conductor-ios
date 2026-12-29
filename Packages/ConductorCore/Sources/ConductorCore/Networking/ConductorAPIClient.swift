@@ -235,6 +235,10 @@ public struct ConductorAPIClient: Sendable {
         }
     }
 
+    public func codingOptions() async throws -> CodingChatOptions {
+        try await get("/api/v1/coding-chats/options")
+    }
+
     public func createCodingChat(_ request: CodingChatCreate) async throws -> CodingChatSummary {
         try await postJSON(path: "/api/v1/coding-chats", body: request, timeout: 60)
     }
@@ -247,12 +251,42 @@ public struct ConductorAPIClient: Sendable {
     public func startCodingTurn(
         chatId: String,
         _ request: CodingTurnRequest
-    ) async throws -> CodingTurnStarted {
+    ) async throws -> CodingTurnSendResult {
         let segment = try Self.percentEncodedSegment(chatId)
         return try await postJSON(
             path: "/api/v1/coding-chats/\(segment)/turns",
             body: request
         )
+    }
+
+    public func compactCodingChat(chatId: String) async throws -> CodingTurnStarted {
+        let segment = try Self.percentEncodedSegment(chatId)
+        return try await post(
+            "/api/v1/coding-chats/\(segment)/compact",
+            body: nil,
+            as: CodingTurnStarted.self
+        )
+    }
+
+    public func codingChatQueue(chatId: String) async throws -> [CodingQueuedMessage] {
+        let segment = try Self.percentEncodedSegment(chatId)
+        let response: CodingQueueResponse = try await get(
+            "/api/v1/coding-chats/\(segment)/queue"
+        )
+        return response.queuedMessages
+    }
+
+    public func removeQueuedCodingMessage(
+        chatId: String,
+        messageId: String
+    ) async throws {
+        let chatSegment = try Self.percentEncodedSegment(chatId)
+        let messageSegment = try Self.percentEncodedSegment(messageId)
+        let request = try makeRequest(
+            method: "DELETE",
+            path: "/api/v1/coding-chats/\(chatSegment)/queue/\(messageSegment)"
+        )
+        try await performNoContent(request)
     }
 
     public func codingTurnStream(path: String) async throws -> AsyncThrowingStream<CodingTurnEvent, any Error> {
@@ -311,20 +345,21 @@ public struct ConductorAPIClient: Sendable {
         }
     }
 
-    public func stopCodingTurn(chatId: String) async throws {
+    public func stopCodingTurn(chatId: String) async throws -> [CodingQueuedMessage] {
         let segment = try Self.percentEncodedSegment(chatId)
         do {
-            _ = try await post(
+            let response: CodingStopResponse = try await post(
                 "/api/v1/coding-chats/\(segment)/stop",
                 body: nil,
                 as: CodingStopResponse.self
             )
+            return response.queuedMessages
         } catch let error as ConductorAPIError {
             if case .server(let status, let code, _) = error,
                status == 409,
                code == "no_turn_in_progress"
             {
-                return
+                return []
             }
             throw error
         }
@@ -520,6 +555,12 @@ public struct ConductorAPIClient: Sendable {
         } catch {
             throw ConductorAPIError.decoding(Self.describeDecodingFailure(error))
         }
+    }
+
+    /// Sends a request whose success answer is a 2xx with no body (for example a 204).
+    private func performNoContent(_ request: URLRequest) async throws {
+        let response = try await sendTransport(request, untilStream: false)
+        try verifyStatus(response)
     }
 
     private static func streamError(from error: Error) -> any Error {
@@ -752,14 +793,40 @@ private struct ExternalCodingSessionListResponse: Decodable, Sendable {
 
 private struct CodingStopResponse: Decodable, Sendable {
     let stopped: Bool
+    let queuedMessages: [CodingQueuedMessage]
 
     enum CodingKeys: String, CodingKey {
         case stopped
+        case queuedMessages = "queued_messages"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         stopped = container.lenientBool(forKey: .stopped)
+        let wrappers = lenientDecode(
+            [FailableDecodable<CodingQueuedMessage>].self,
+            from: container,
+            forKey: .queuedMessages
+        ) ?? []
+        queuedMessages = wrappers.compactMap(\.value)
+    }
+}
+
+private struct CodingQueueResponse: Decodable, Sendable {
+    let queuedMessages: [CodingQueuedMessage]
+
+    enum CodingKeys: String, CodingKey {
+        case queuedMessages = "queued_messages"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let wrappers = lenientDecode(
+            [FailableDecodable<CodingQueuedMessage>].self,
+            from: container,
+            forKey: .queuedMessages
+        ) ?? []
+        queuedMessages = wrappers.compactMap(\.value)
     }
 }
 

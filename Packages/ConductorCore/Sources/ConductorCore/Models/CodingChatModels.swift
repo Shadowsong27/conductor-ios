@@ -147,6 +147,129 @@ public struct CodingActiveTurn: Sendable, Equatable, Decodable {
     }
 }
 
+public struct CodingChatUsage: Sendable, Equatable, Decodable {
+    public let inputTokens: Int
+    public let outputTokens: Int
+    public let cacheReadTokens: Int
+    public let cacheWriteTokens: Int
+    public let costUSD: Double?
+    public let contextTokens: Int?
+    public let contextWindow: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case inputTokens = "input_tokens"
+        case outputTokens = "output_tokens"
+        case cacheReadTokens = "cache_read_tokens"
+        case cacheWriteTokens = "cache_write_tokens"
+        case costUSD = "cost_usd"
+        case contextTokens = "context_tokens"
+        case contextWindow = "context_window"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        inputTokens = container.lenientInt(forKey: .inputTokens)
+        outputTokens = container.lenientInt(forKey: .outputTokens)
+        cacheReadTokens = container.lenientInt(forKey: .cacheReadTokens)
+        cacheWriteTokens = container.lenientInt(forKey: .cacheWriteTokens)
+        costUSD = lenientDecode(Double.self, from: container, forKey: .costUSD)
+        contextTokens = lenientDecode(Int.self, from: container, forKey: .contextTokens)
+        contextWindow = lenientDecode(Int.self, from: container, forKey: .contextWindow)
+    }
+
+    public var contextFraction: Double? {
+        guard let tokens = contextTokens,
+              let window = contextWindow,
+              tokens >= 0,
+              window > 0
+        else {
+            return nil
+        }
+        return min(1, Double(tokens) / Double(window))
+    }
+
+    public var contextPercent: Int? {
+        guard let fraction = contextFraction else {
+            return nil
+        }
+        return Int((fraction * 100).rounded())
+    }
+
+    public var cacheHitPercent: Int? {
+        let total = inputTokens + cacheReadTokens + cacheWriteTokens
+        guard total > 0 else {
+            return nil
+        }
+        return Int((Double(cacheReadTokens) / Double(total) * 100).rounded())
+    }
+}
+
+public struct CodingQueuedMessage: Sendable, Equatable, Decodable {
+    public let id: String
+    public let text: String
+    public let createdAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case text
+        case createdAt = "created_at"
+    }
+
+    public init(id: String, text: String, createdAt: Date? = nil) {
+        self.id = id
+        self.text = text
+        self.createdAt = createdAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard let id = trimmedNonEmpty(container.lenientOptionalString(forKey: .id)),
+              let text = trimmedNonEmpty(container.lenientOptionalString(forKey: .text))
+        else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "queued message needs id and text"
+                )
+            )
+        }
+        self.id = id
+        self.text = text
+        self.createdAt = container.lenientDate(forKey: .createdAt)
+    }
+}
+
+public enum CodingTurnSendResult: Sendable, Equatable, Decodable {
+    case started(CodingTurnStarted)
+    case queued(queued: CodingQueuedMessage?, queue: [CodingQueuedMessage])
+
+    enum CodingKeys: String, CodingKey {
+        case state
+        case queuedMessage = "queued_message"
+        case queuedMessages = "queued_messages"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let state = container.lenientString(forKey: .state)
+        if state == "queued" {
+            let queuedMessage = lenientDecode(
+                CodingQueuedMessage.self,
+                from: container,
+                forKey: .queuedMessage
+            )
+            let wrappers = lenientDecode(
+                [FailableDecodable<CodingQueuedMessage>].self,
+                from: container,
+                forKey: .queuedMessages
+            ) ?? []
+            self = .queued(queued: queuedMessage, queue: wrappers.compactMap(\.value))
+        } else {
+            self = .started(try CodingTurnStarted(from: decoder))
+        }
+    }
+}
+
 public struct CodingChatSummary: Sendable, Equatable, Decodable {
     public let id: String
     public let label: String
@@ -164,6 +287,7 @@ public struct CodingChatSummary: Sendable, Equatable, Decodable {
     public let status: CodingChatStatus
     public let lastPreview: String?
     public let turns: Int
+    public let usage: CodingChatUsage?
     public let createdAt: Date?
     public let updatedAt: Date?
     public let lastTurnAt: Date?
@@ -187,6 +311,7 @@ public struct CodingChatSummary: Sendable, Equatable, Decodable {
         case status
         case lastPreview = "last_preview"
         case turns
+        case usage
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case lastTurnAt = "last_turn_at"
@@ -212,6 +337,7 @@ public struct CodingChatSummary: Sendable, Equatable, Decodable {
         status = CodingChatStatus(rawValue: container.lenientString(forKey: .status))
         lastPreview = container.lenientOptionalString(forKey: .lastPreview)
         turns = container.lenientInt(forKey: .turns)
+        usage = lenientDecode(CodingChatUsage.self, from: container, forKey: .usage)
         createdAt = container.lenientDate(forKey: .createdAt)
         updatedAt = container.lenientDate(forKey: .updatedAt)
         lastTurnAt = container.lenientDate(forKey: .lastTurnAt)
@@ -225,6 +351,7 @@ public struct CodingChatView: Sendable, Equatable, Decodable {
     public let messages: [CodingMessage]
     public let error: String?
     public let options: CodingChatOptions?
+    public let queuedMessages: [CodingQueuedMessage]
 
     public var id: String { summary.id }
     public var label: String { summary.label }
@@ -242,6 +369,7 @@ public struct CodingChatView: Sendable, Equatable, Decodable {
     public var status: CodingChatStatus { summary.status }
     public var lastPreview: String? { summary.lastPreview }
     public var turns: Int { summary.turns }
+    public var usage: CodingChatUsage? { summary.usage }
     public var createdAt: Date? { summary.createdAt }
     public var updatedAt: Date? { summary.updatedAt }
     public var lastTurnAt: Date? { summary.lastTurnAt }
@@ -252,6 +380,7 @@ public struct CodingChatView: Sendable, Equatable, Decodable {
         case messages
         case error
         case options
+        case queuedMessages = "queued_messages"
     }
 
     public init(from decoder: Decoder) throws {
@@ -265,6 +394,12 @@ public struct CodingChatView: Sendable, Equatable, Decodable {
         messages = messageWrappers.compactMap(\.value)
         error = Self.decodeError(from: container)
         options = lenientDecode(CodingChatOptions.self, from: container, forKey: .options)
+        let queuedWrappers = lenientDecode(
+            [FailableDecodable<CodingQueuedMessage>].self,
+            from: container,
+            forKey: .queuedMessages
+        ) ?? []
+        queuedMessages = queuedWrappers.compactMap(\.value)
     }
 
     private static func decodeError(

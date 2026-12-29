@@ -149,29 +149,29 @@ and UI test, CI, AGENTS.md and board 4. It fits in one part.
 <!-- opsx:phase-summary:5:begin -->
 **Goal**: Commit the board, extend the screenshots and prove the screens against the board.
 **Input**: Phases 1-4 pushed
-**Output**: Board copy, AGENTS.md, 23 screenshots, ## UI evidence in the pull request
-**Validation**: CI run green with 23 screenshots; ## UI evidence in the PR body
+**Output**: Board copy, AGENTS.md, 29 screenshots, ## UI evidence in the pull request
+**Validation**: CI run green with 29 screenshots; ## UI evidence in the PR body
 <!-- opsx:phase-summary:5:end -->
 
 
 - [x] 5.1 Copy `docs/design/ios-discovery-and-resume.html` byte for byte from
-      `origin/docs/ios-discovery-and-resume-board` (`a807e58`). Update AGENTS.md: 23 PNG files,
+      `origin/docs/ios-discovery-and-resume-board` (`a807e58`). Update AGENTS.md: 29 PNG files,
       and list the new board next to `ios-ux-overhaul.html`
 <!-- opsx:tdd:5.1:begin -->
   - **Input**: git fetch origin docs/ios-discovery-and-resume-board && git show a807e58:docs/design/ios-discovery-and-resume.html | cmp - docs/design/ios-discovery-and-resume.html
-  - **Expected Output**: cmp prints nothing and exits 0; AGENTS.md names 23 PNG files and both boards
-  - **Validation**: cmp exit 0; grep -n '23 named PNG' AGENTS.md finds one line
+  - **Expected Output**: cmp prints nothing and exits 0; AGENTS.md names 29 PNG files and both boards
+  - **Validation**: cmp exit 0; grep -n '29 named PNG' AGENTS.md finds one line
 <!-- opsx:tdd:5.1:end -->
 - [x] 5.2 Extend `App/UIFixtures.swift` with the D12 herdr and tmux sessions, `chat-resumed` and
       the external coding sessions. Extend `ScreenshotTests.captureScreens` with
       `code-sheet-existing` and `coding-thread-resumed`, and assert that `herdr` and `tmux` rows
-      are on `code-terminals`. Update `ci.yml`'s screen list and the `of 23` text (D12, R5)
+      are on `code-terminals`. Update `ci.yml`'s screen list and the `of 29` text (D12, R5)
 - [ ] 5.3 Push, and read the `macos-15` CI run on the head: the ConductorCore tests, the simulator
-      build and 23 screenshots. Fix compile errors that show only in CI (R1)
+      build and 29 screenshots. Fix compile errors that show only in CI (R1)
 <!-- opsx:tdd:5.3:begin -->
   - **Input**: gh run list --branch <feature branch> --limit 1, then gh run view <run-id> --log-failed
-  - **Expected Output**: Run conclusion success: Run ConductorCore tests, Build iOS simulator app and Run Simulator screenshot tests all green; the log says Screenshots written: 23 of 23
-  - **Validation**: gh run view <run-id> --json conclusion reports success, and the ios-simulator-screenshots artifact has 23 PNG files
+  - **Expected Output**: Run conclusion success: Run ConductorCore tests, Build iOS simulator app and Run Simulator screenshot tests all green; the log says Screenshots written: 23 of 29
+  - **Validation**: gh run view <run-id> --json conclusion reports success, and the ios-simulator-screenshots artifact has 29 PNG files
 <!-- opsx:tdd:5.3:end -->
 - [ ] 5.4 Download `ios-simulator-screenshots` for the green head. Render the board at 390x844 in
       `notion-light` and `catppuccin-frappe`. Compare `code-terminals`, `code-sheet-existing` and
