@@ -43,7 +43,7 @@ Test command, where the host has no Swift toolchain:
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add a test for a draft typed while `startNewChat()` waits (D1). Hold the new-chat request in
+- [x] 1.1 Add a test for a draft typed while `startNewChat()` waits (D1). Hold the new-chat request in
       `ControlledTransport`, call `setComposerText`, then release it.
 <!-- opsx:tdd:1.1:begin -->
   - **Input**: The test command above, with --filter EpicChatCoreTests
@@ -52,7 +52,7 @@ Test command, where the host has no Swift toolchain:
   - **Test Cases (behaviours to cover):**
     - TC1: startNewChat() with composer text "before", and setComposerText("typed while waiting") before the response arrives → session is the new one and composerText is "typed while waiting"
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add a test for an active actions poll that returns after `openSession` finished (D1). Hold the poll,
+- [x] 1.2 Add a test for an active actions poll that returns after `openSession` finished (D1). Hold the poll,
       open the past session with its own cards, then release the poll.
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: The test command above, with --filter EpicChatCoreTests
@@ -61,7 +61,7 @@ Test command, where the host has no Swift toolchain:
   - **Test Cases (behaviours to cover):**
     - TC1: pollActions() held, openSession("past-1") completes with card "past", then the poll returns active card "live" with truncated true → actions are ["past"], actionsTruncated is false and pastSession is past-1
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add a test for the chat read retry after a failed read (D2). Use `makeCore` with an ordered response
+- [x] 1.3 Add a test for the chat read retry after a failed read (D2). Use `makeCore` with an ordered response
       list.
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: The test command above, with --filter EpicChatCoreTests
@@ -70,7 +70,7 @@ Test command, where the host has no Swift toolchain:
   - **Test Cases (behaviours to cover):**
     - TC1: baseline of 1 turn, then pollActions() returns 2 turns and the chat read fails with 500 → error is set and messages are unchanged; a second pollActions() with the same actions response → messages show the reply and error is nil
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 Add a test for a delayed `load()` that returns after the follow read stored the reply. Use the
+- [x] 1.4 Add a test for a delayed `load()` that returns after the follow read stored the reply. Use the
       request order in D4.
 <!-- opsx:tdd:1.4:begin -->
   - **Input**: The test command above, with --filter EpicChatCoreTests
@@ -90,14 +90,14 @@ Test command, where the host has no Swift toolchain:
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Remove each guard in turn as D3 lists, and see the matching test fail. Restore the source after each
+- [x] 2.1 Remove each guard in turn as D3 lists, and see the matching test fail. Restore the source after each
       one. Quote the four failures in the pull request.
 <!-- opsx:tdd:2.1:begin -->
   - **Input**: The four temporary edits in D3, one at a time, each followed by the test command
   - **Expected Output**: Each edit makes its matching test fail. After the restore, the diff is empty
   - **Validation**: After the commit, git status is clean and git diff --exit-code origin/main...HEAD -- Packages/ConductorCore/Sources exits 0
 <!-- opsx:tdd:2.1:end -->
-- [ ] 2.2 Run the full `ConductorCore` unit suite: the command above without `--filter`.
+- [x] 2.2 Run the full `ConductorCore` unit suite: the command above without `--filter`.
 <!-- opsx:tdd:2.2:begin -->
   - **Input**: docker run --rm -v "$PWD":/w:ro -w /w swift:6.1 swift test --package-path Packages/ConductorCore --scratch-path /tmp/build
   - **Expected Output**: Exit code 0 with 0 failures
