@@ -1,9 +1,11 @@
 import SwiftUI
 import ConductorCore
 
-enum CodingChatSheetMode: String, CaseIterable, Hashable {
+enum CodingChatSheetMode: String, CaseIterable, Hashable, Identifiable {
     case new
     case existing
+
+    var id: String { rawValue }
 
     var title: String {
         switch self {

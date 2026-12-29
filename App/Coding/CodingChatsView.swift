@@ -14,8 +14,7 @@ struct CodingChatsView: View {
     private let store: CredentialStore
     private let transport: HTTPTransport
     @State private var openedRoute: CodingChatRoute?
-    @State private var showingSheet = false
-    @State private var sheetMode: CodingChatSheetMode = .new
+    @State private var sheetMode: CodingChatSheetMode?
     @State private var pendingClose: CodingChatSummary?
     @State private var closedExpanded = false
 
@@ -47,12 +46,12 @@ struct CodingChatsView: View {
                     .accessibilityLabel("New coding chat")
                 }
             }
-            .sheet(isPresented: $showingSheet) {
+            .sheet(item: $sheetMode) { mode in
                 NewCodingChatSheet(
                     model: model,
                     credentials: credentials,
                     transport: transport,
-                    initialMode: sheetMode,
+                    initialMode: mode,
                     onCreated: { created in
                         openedRoute = CodingChatRoute(id: created.id, title: created.label)
                     },
@@ -229,7 +228,6 @@ struct CodingChatsView: View {
 
     private func openSheet(_ mode: CodingChatSheetMode) {
         sheetMode = mode
-        showingSheet = true
     }
 
     private func canClose(_ chat: CodingChatSummary) -> Bool {
