@@ -1,0 +1,960 @@
+<!doctype html>
+<html lang="en" data-theme="catppuccin-frappe">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<link rel="icon" href="data:," />
+<title>Conductor iOS — Native Epic Chat (Autopilot &amp; Standard) Preview</title>
+<style>
+  :root {
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, monospace;
+    --r-lg: 8px;
+    --r-md: 6px;
+    --r-pill: 9999px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* Exact Conductor Web theme tokens */
+  html[data-theme="notion-light"] {
+    --sidebar: #f2f2ef; --bg: #fafaf9; --card: #ffffff; --popover: #ffffff;
+    --fg: #37352f; --muted: #6b6964; --border: #e6e6e3; --accent: #efefed;
+    --primary: #2383e2; --primary-fg: #ffffff; --code: #f7f6f3;
+    --success: #0f7b6c; --warning: #d9730d; --destructive: #d44c47;
+  }
+  html[data-theme="catppuccin-frappe"] {
+    --sidebar: #232634; --bg: #292c3c; --card: #303446; --popover: #3a3f54;
+    --fg: #c6d0f5; --muted: #b5bfe2; --border: #454a60; --accent: #414559;
+    --primary: #ca9ee6; --primary-fg: #292c3c; --code: #232634;
+    --success: #a6d189; --warning: #ef9f76; --destructive: #e78284;
+  }
+  html[data-theme="tokyo-night"] {
+    --sidebar: #13141c; --bg: #1a1b26; --card: #222433; --popover: #2b2e42;
+    --fg: #c0caf5; --muted: #a9b1d6; --border: #363b54; --accent: #292e42;
+    --primary: #7aa2f7; --primary-fg: #1a1b26; --code: #16161e;
+    --success: #9ece6a; --warning: #ff9e64; --destructive: #f7768e;
+  }
+  html[data-theme="catppuccin-latte"] {
+    --sidebar: #dce0e8; --bg: #e6e9ef; --card: #eff1f5; --popover: #f8f9fc;
+    --fg: #4c4f69; --muted: #5c5f77; --border: #ccd0da; --accent: #dce0e8;
+    --primary: #8839ef; --primary-fg: #eff1f5; --code: #e6e9ef;
+    --success: #40a02b; --warning: #fe640b; --destructive: #d20f39;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: var(--sans); font-size: 14px; line-height: 1.45;
+    background: color-mix(in srgb, var(--sidebar) 75%, #000 25%);
+    color: var(--fg);
+  }
+  button { font-family: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  input, textarea { font-family: inherit; color: inherit; }
+  .mono { font-family: var(--mono); }
+
+  .page { min-height: 100%; display: flex; flex-direction: column; }
+
+  /* Top Review Strip */
+  .review-bar {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px 14px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .rb-tag {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+    border-radius: 5px; padding: 2px 7px;
+  }
+  .rb-sep { width: 1px; height: 16px; background: var(--border); }
+  .rb-btn {
+    padding: 4px 9px; border-radius: var(--r-md);
+    border: 1px solid transparent; color: var(--muted); font-size: 11.5px; font-weight: 500;
+  }
+  .rb-btn:hover { color: var(--fg); background: var(--accent); }
+  .rb-btn.active { background: var(--card); color: var(--fg); border-color: var(--border); font-weight: 600; }
+
+  .stage {
+    flex: 1; display: flex; align-items: flex-start; justify-content: center;
+    padding: 20px 12px 36px; gap: 24px; flex-wrap: wrap;
+  }
+
+  /* iPhone Frame */
+  .iphone {
+    width: 390px; height: 844px; max-width: 100%;
+    border-radius: 42px; overflow: hidden; position: relative;
+    background: var(--bg); color: var(--fg);
+    border: 8px solid #121216;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255,255,255,0.08);
+    display: flex; flex-direction: column;
+  }
+  @media (max-width: 440px) {
+    .stage { padding: 0; }
+    .iphone { width: 100vw; height: calc(100dvh - 46px); border: none; border-radius: 0; box-shadow: none; }
+  }
+
+  .status-bar {
+    height: 44px; flex-shrink: 0; padding: 0 22px;
+    background: var(--sidebar);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12.5px; font-weight: 600;
+  }
+  .notch { width: 110px; height: 24px; border-radius: 14px; background: #000; }
+
+  .nav-bar {
+    min-height: 48px; flex-shrink: 0; padding: 6px 12px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .nav-back {
+    display: inline-flex; align-items: center; gap: 3px;
+    color: var(--primary); font-size: 14px; font-weight: 500; padding: 4px 4px 4px 0;
+  }
+  .nav-title-col { flex: 1; min-width: 0; }
+  .nav-title { font-size: 15px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn {
+    min-width: 32px; height: 32px; padding: 0 7px; border-radius: var(--r-md);
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    color: var(--muted); border: 1px solid transparent; font-size: 12px;
+  }
+  .icon-btn:hover { background: var(--accent); color: var(--fg); }
+  .icon-btn.bordered { border-color: var(--border); background: var(--card); color: var(--fg); }
+
+  /* Control Strip under Nav (Epic Mode + Context %) */
+  .mode-strip {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 12px; background: var(--sidebar); border-bottom: 1px solid var(--border);
+  }
+  .seg {
+    display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--r-md); padding: 2px; gap: 2px;
+  }
+  .seg-btn {
+    padding: 4px 9px; border-radius: 4px; font-size: 11.5px; font-weight: 550; color: var(--muted);
+    transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
+  }
+  .seg-btn.active { background: var(--card); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+  .seg-btn.active.autopilot { color: var(--primary); }
+  .seg-btn.active.standard { color: var(--success); }
+
+  .ctx-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 26px; padding: 0 9px; border-radius: var(--r-pill);
+    background: var(--card); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+  .ctx-ring {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: conic-gradient(var(--primary) 0 38%, var(--border) 38% 100%);
+    -webkit-mask: radial-gradient(circle, transparent 42%, #000 44%);
+    mask: radial-gradient(circle, transparent 42%, #000 44%);
+  }
+
+  .past-banner {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 12px; background: color-mix(in srgb, var(--warning) 10%, var(--card));
+    border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border));
+    font-size: 12px;
+  }
+  .past-banner-btn {
+    color: var(--primary); font-weight: 600; font-size: 12px; white-space: nowrap;
+  }
+
+  /* Scrollable Screen Body */
+  .screen-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+
+  .section-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--muted); padding: 4px 2px 0;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg);
+    padding: 11px 12px; display: flex; flex-direction: column; gap: 5px;
+    text-align: left; width: 100%;
+  }
+  .card.tappable:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+  .card-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .card-title { font-size: 13.5px; font-weight: 600; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-sub { font-size: 12px; color: var(--muted); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .dot.primary { background: var(--primary); }
+  .dot.success { background: var(--success); }
+  .dot.warning { background: var(--warning); }
+  .dot.muted { background: var(--muted); opacity: 0.45; }
+  .pill {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 2px 7px; border-radius: var(--r-pill);
+    border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+    white-space: nowrap;
+  }
+  .pill.primary { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 38%, var(--border)); background: color-mix(in srgb, var(--primary) 10%, var(--bg)); }
+  .pill.success { color: var(--success); border-color: color-mix(in srgb, var(--success) 38%, var(--border)); background: color-mix(in srgb, var(--success) 10%, var(--bg)); }
+  .pill.warning { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 42%, var(--border)); background: color-mix(in srgb, var(--warning) 10%, var(--bg)); }
+
+  /* Desk Autopilot Strip */
+  .ap-strip {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+    padding: 9px 12px; border-radius: var(--r-lg);
+    background: var(--card); border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+    font-size: 12.5px;
+  }
+  .ap-strip-main { flex: 1; min-width: 0; }
+  .ap-strip-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ap-strip-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ap-strip-cta { color: var(--primary); font-weight: 600; font-size: 12px; white-space: nowrap; }
+
+  /* Chat Messages */
+  .msg-user {
+    align-self: flex-end; max-width: 84%;
+    background: var(--primary); color: var(--primary-fg);
+    padding: 9px 12px; border-radius: 14px 14px 4px 14px;
+    font-size: 13.5px; line-height: 1.4;
+  }
+  .msg-asst {
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .msg-speaker {
+    font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--primary);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .msg-speaker .ts { color: var(--muted); font-weight: 400; }
+  .msg-prose { font-size: 13.5px; line-height: 1.5; }
+  .msg-prose ul { margin: 4px 0 0 18px; padding: 0; }
+  .msg-prose li { margin-bottom: 3px; }
+  .msg-prose code {
+    font-family: var(--mono); font-size: 12px;
+    background: var(--code); border: 1px solid var(--border);
+    padding: 1px 4px; border-radius: 4px;
+  }
+
+  /* Anchored Autopilot Action Cards (matches Web AutopilotActionCard) */
+  .action-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg);
+    padding: 10px 11px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .action-card.handoff {
+    border-color: color-mix(in srgb, var(--warning) 50%, var(--border));
+  }
+  .ac-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  }
+  .ac-head.with-rule { padding-bottom: 7px; border-bottom: 1px solid var(--border); }
+  .ac-title { font-size: 13px; font-weight: 600; line-height: 1.35; }
+  .ac-time { font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .ac-body { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .ac-body.clamped {
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .ac-more { font-size: 11.5px; color: var(--primary); font-weight: 550; align-self: flex-start; }
+  .ac-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-top: 7px; border-top: 1px solid var(--border);
+  }
+  .ac-state { font-size: 11px; color: var(--muted); }
+  .ac-actions { display: flex; gap: 6px; }
+  .btn-sm {
+    height: 28px; padding: 0 9px; border-radius: var(--r-md);
+    border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+    font-size: 11.5px; font-weight: 550;
+  }
+  .btn-sm:hover { background: var(--accent); }
+  .btn-sm.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+
+  /* Live Status & Queued Card */
+  .status-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 2px;
+    font-size: 12px; color: var(--muted);
+  }
+  .pulse {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--primary);
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 0.35; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.1); } }
+
+  .queued-card {
+    background: var(--card); border: 1px dashed var(--border); border-radius: var(--r-lg);
+    padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .queued-label { font-family: var(--mono); font-size: 10.5px; color: var(--warning); font-weight: 600; }
+  .queued-text { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+  /* Composer */
+  .composer-wrap {
+    flex-shrink: 0; background: var(--sidebar); border-top: 1px solid var(--border);
+    padding: 7px 10px 10px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .composer-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .model-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: var(--r-md);
+    background: var(--card); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+  .composer-row { display: flex; align-items: flex-end; gap: 8px; }
+  .composer-input {
+    flex: 1; min-height: 36px; max-height: 88px; resize: none;
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+    padding: 8px 13px; font-size: 13.5px; outline: none; line-height: 1.35;
+  }
+  .composer-input:focus { border-color: var(--primary); }
+  .send-btn {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    background: var(--primary); color: var(--primary-fg);
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
+  }
+  .stop-btn {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    background: var(--destructive); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
+  }
+
+  /* Bottom Tab Bar (5 tabs matching live app) */
+  .tab-bar {
+    height: 64px; flex-shrink: 0; padding: 6px 6px 14px;
+    background: var(--sidebar); border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(5, 1fr);
+  }
+  .tab-item {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    color: var(--muted); font-size: 10px; font-weight: 550;
+  }
+  .tab-item.active { color: var(--primary); }
+  .tab-icon { font-size: 16px; line-height: 1; }
+
+  /* Bottom Sheet Overlay (Brief & Log / Sessions) */
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 30;
+    background: rgba(0, 0, 0, 0.48);
+    display: none; flex-direction: column; justify-content: flex-end;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    background: var(--bg); border-top: 1px solid var(--border);
+    border-radius: 18px 18px 0 0; max-height: 82%;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sheet-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 8px auto 4px; }
+  .sheet-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 14px 10px; border-bottom: 1px solid var(--border);
+  }
+  .sheet-title { font-size: 15px; font-weight: 650; }
+  .sheet-body { overflow-y: auto; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 10px; }
+
+  .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kv { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 10px; }
+  .kv-k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .kv-v { font-family: var(--mono); font-size: 12px; font-weight: 600; margin-top: 2px; }
+
+  /* Side Annotation Panel (desktop review aid) */
+  .notes {
+    width: 310px; max-width: 100%;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg);
+    padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 12.5px;
+  }
+  .notes h3 { margin: 0; font-size: 13.5px; }
+  .notes ul { margin: 0; padding-left: 17px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
+  .notes strong { color: var(--fg); }
+  @media (max-width: 760px) { .notes { display: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="review-bar">
+    <span class="rb-tag">iOS Epic Chat</span>
+    <span class="rb-sep"></span>
+    <button class="rb-btn active" data-view="chat">Epic Chat</button>
+    <button class="rb-btn" data-view="conductor">Conductor Tab</button>
+    <button class="rb-btn" data-view="desk">Desk Strip</button>
+    <button class="rb-btn" data-view="projects">Projects → Epics</button>
+    <button class="rb-btn" data-view="past">Past Session</button>
+    <span class="rb-sep"></span>
+    <button class="rb-btn active" data-theme-pick="catppuccin-frappe">Dark (Frappé)</button>
+    <button class="rb-btn" data-theme-pick="notion-light">Light (Notion)</button>
+  </div>
+
+  <div class="stage">
+    <div class="iphone" id="phone">
+      <div class="status-bar">
+        <span>9:41</span>
+        <div class="notch"></div>
+        <span>5G 100%</span>
+      </div>
+
+      <!-- Dynamic App Content -->
+      <div id="appRoot" style="flex:1; min-height:0; display:flex; flex-direction:column; position:relative;"></div>
+
+      <!-- Brief & Log Bottom Sheet -->
+      <div class="sheet-backdrop" id="briefSheet">
+        <div class="sheet">
+          <div class="sheet-grab"></div>
+          <div class="sheet-hdr">
+            <span class="sheet-title">HARN-4897 · Brief &amp; Log</span>
+            <button class="btn-sm" id="closeBrief">Done</button>
+          </div>
+          <div style="padding: 10px 14px 0;">
+            <div class="seg" style="width:100%; display:grid; grid-template-columns:1fr 1fr;">
+              <button class="seg-btn active" id="tabPolicy">Policy</button>
+              <button class="seg-btn" id="tabLog">Decisions (5)</button>
+            </div>
+          </div>
+          <div class="sheet-body" id="briefBody"></div>
+        </div>
+      </div>
+
+      <!-- Sessions Switcher Bottom Sheet -->
+      <div class="sheet-backdrop" id="sessionsSheet">
+        <div class="sheet">
+          <div class="sheet-grab"></div>
+          <div class="sheet-hdr">
+            <span class="sheet-title">Autopilot Sessions</span>
+            <button class="btn-sm" id="closeSessions">Done</button>
+          </div>
+          <div class="sheet-body">
+            <button class="card tappable" data-pick-session="open">
+              <div class="card-row">
+                <span class="dot primary"></span>
+                <span class="card-title">Session #2 · Wave 4 iOS push</span>
+                <span class="pill primary">open</span>
+              </div>
+              <div class="card-sub mono">14 turns · active 2m ago</div>
+            </button>
+            <button class="card tappable" data-pick-session="past">
+              <div class="card-row">
+                <span class="dot muted"></span>
+                <span class="card-title">Session #1 · Theme parity &amp; policy guards</span>
+                <span class="pill">closed</span>
+              </div>
+              <div class="card-sub mono">22 turns · Dec 28</div>
+            </button>
+            <div style="display:flex; gap:8px; margin-top:4px;">
+              <button class="btn-sm" style="flex:1; height:36px;" id="compactBtn">Compact chat</button>
+              <button class="btn-sm primary" style="flex:1; height:36px;" id="freshBtn">Start fresh chat</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <h3>Zero-backend iOS Epic Chat (All Modes)</h3>
+      <ul>
+        <li><strong>Works in every mode:</strong> chat with any open epic whether it is in <strong>Autopilot</strong>, <strong>Standard</strong> (co-pilot), or <strong>Paused</strong> — the composer is always active.</li>
+        <li><strong>3 entry points:</strong> top <em>Epic Chats</em> section in the <strong>Conductor</strong> tab (all open epics across modes), 1-tap strip on <strong>Desk</strong>, and tapping any epic in <strong>Runs → Projects</strong>.</li>
+        <li><strong>Mode + Context in 1 row:</strong> switch <code>Paused | Standard | Autopilot</code> and check/compact context right inside the thread.</li>
+        <li><strong>Anchored Action Cards:</strong> autonomous answers, waves filed, and Desk hand-offs appear inline under their turn with <strong>Override</strong> &amp; <strong>Promote to Rule</strong>.</li>
+      </ul>
+    </aside>
+  </div>
+</div>
+
+<script>
+const EPICS = {
+  "HARN-4897": { key: "HARN-4897", title: "iOS UX Overhaul", mode: "autopilot", briefCount: 5 },
+  "HARN-4970": { key: "HARN-4970", title: "Core Seam Hardening & RSI v2", mode: "standard", briefCount: 2 },
+  "HARN-4548": { key: "HARN-4548", title: "Epic Autopilot Mode", mode: "autopilot", briefCount: 8 },
+  "HARN-4610": { key: "HARN-4610", title: "Mobile Push Notifications", mode: "paused", briefCount: 0 }
+};
+
+const state = {
+  view: "chat",
+  epicKey: "HARN-4897",
+  mode: "autopilot",
+  briefTab: "policy",
+  streaming: false,
+  promoted: {},
+  overridden: {},
+  expanded: {},
+  queued: [],
+  userMessages: [
+    { text: "Keep going on the remaining iOS PRs and let me know when it's ready to run in Xcode.", ts: "4m ago" }
+  ],
+  draft: ""
+};
+
+function tabBar(active) {
+  const tabs = [
+    ["code", "Code", "⌘"],
+    ["desk", "Desk", "⌸"],
+    ["conductor", "Conductor", "✦"],
+    ["runs", "Runs", "▸"],
+    ["settings", "Settings", "⚙"]
+  ];
+  return `<nav class="tab-bar">${tabs.map(([id, label, ico]) => `
+    <button class="tab-item ${active === id ? "active" : ""}" data-tab="${id}">
+      <span class="tab-icon">${ico}</span><span>${label}</span>
+    </button>
+  `).join("")}</nav>`;
+}
+
+function renderConductorTab() {
+  return `
+    <div class="nav-bar">
+      <div class="nav-title-col"><div class="nav-title">Conductor</div></div>
+      <button class="icon-btn" title="New main chat">✎</button>
+    </div>
+    <div class="screen-body">
+      <div class="section-hdr"><span>Epic Chats</span><span class="mono">4 open</span></div>
+      <button class="card tappable" data-open-epic="HARN-4897">
+        <div class="card-row">
+          <span class="dot primary"></span>
+          <span class="mono" style="font-size:11.5px; color:var(--primary); font-weight:600;">HARN-4897</span>
+          <span class="card-title">Conductor iOS UX Overhaul</span>
+          <span class="pill primary">autopilot</span>
+        </div>
+        <div class="card-sub mono">2 running · 5 decisions · replied 2m ago</div>
+      </button>
+      <button class="card tappable" data-open-epic="HARN-4970">
+        <div class="card-row">
+          <span class="dot success"></span>
+          <span class="mono" style="font-size:11.5px; color:var(--success); font-weight:600;">HARN-4970</span>
+          <span class="card-title">Core Seam Hardening &amp; RSI v2</span>
+          <span class="pill success">standard</span>
+        </div>
+        <div class="card-sub mono">4 running · co-pilot chat open</div>
+      </button>
+      <button class="card tappable" data-open-epic="HARN-4548">
+        <div class="card-row">
+          <span class="dot primary"></span>
+          <span class="mono" style="font-size:11.5px; color:var(--primary); font-weight:600;">HARN-4548</span>
+          <span class="card-title">Epic Autopilot Mode</span>
+          <span class="pill primary">autopilot</span>
+        </div>
+        <div class="card-sub mono">0 running · 14/15 done · idle</div>
+      </button>
+      <button class="card tappable" data-open-epic="HARN-4610">
+        <div class="card-row">
+          <span class="dot muted"></span>
+          <span class="mono" style="font-size:11.5px; color:var(--muted); font-weight:600;">HARN-4610</span>
+          <span class="card-title">Mobile Push Notifications</span>
+          <span class="pill">paused</span>
+        </div>
+        <div class="card-sub mono">draft brief in chat before starting</div>
+      </button>
+
+      <div class="section-hdr" style="margin-top:4px;"><span>Conductor Chats</span></div>
+      <div class="card">
+        <div class="card-row">
+          <span class="card-title">main Conductor chat</span>
+          <span class="pill">open</span>
+        </div>
+        <div class="card-sub mono">main</div>
+      </div>
+      <div class="card">
+        <div class="card-row">
+          <span class="card-title">HARN Conductor chat</span>
+          <span class="pill">open</span>
+        </div>
+        <div class="card-sub mono">project</div>
+      </div>
+
+      <div class="section-hdr" style="margin-top:4px;"><span>Decision Chats</span></div>
+      <div class="card">
+        <div class="card-row">
+          <span class="card-title">decision chat · PR #2246</span>
+          <span class="pill">open</span>
+        </div>
+        <div class="card-sub mono">decision</div>
+      </div>
+    </div>
+    ${tabBar("conductor")}
+  `;
+}
+
+function renderDeskTab() {
+  return `
+    <div class="nav-bar">
+      <div class="nav-title-col"><div class="nav-title">Desk</div></div>
+      <span class="pill warning">2 open</span>
+    </div>
+    <div class="screen-body">
+      <button class="ap-strip" data-open-epic="HARN-4897">
+        <span class="dot primary"></span>
+        <div class="ap-strip-main">
+          <div class="ap-strip-title">Autopilot: HARN-4897, HARN-4548</div>
+          <div class="ap-strip-meta">2 running · 5 decisions · Gate: Act</div>
+        </div>
+        <span class="ap-strip-cta">Open chat →</span>
+      </button>
+
+      <div class="card">
+        <div class="card-row">
+          <span class="pill warning">Red Line · Money</span>
+          <span class="card-sub mono" style="margin-left:auto;">HARN-4911</span>
+        </div>
+        <div class="card-title" style="white-space:normal;">GitHub Actions macOS quota exhausted on private repo</div>
+        <div class="card-sub">Passed to your Desk by Autopilot · touches billing/visibility.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-row">
+          <span class="pill">Architecture</span>
+          <span class="card-sub mono" style="margin-left:auto;">HARN-4826</span>
+        </div>
+        <div class="card-title" style="white-space:normal;">Finish last bug on PR #2246 past replan cap?</div>
+        <div class="card-sub">Recommend O1 finish by hand, keep the alert.</div>
+      </div>
+    </div>
+    ${tabBar("desk")}
+  `;
+}
+
+function renderProjectsTab() {
+  return `
+    <div class="nav-bar">
+      <button class="nav-back" data-goto="chat">‹ Projects</button>
+      <div class="nav-title-col"><div class="nav-title">Harness Improvements</div></div>
+    </div>
+    <div class="screen-body">
+      <div class="section-hdr"><span>Epics · tap to open Autopilot Chat</span></div>
+      <button class="card tappable" data-open-epic="HARN-4897">
+        <div class="card-row">
+          <span class="mono" style="font-size:11.5px; color:var(--primary); font-weight:600;">HARN-4897</span>
+          <span class="card-title">Conductor iOS UX Overhaul</span>
+          <span class="pill primary">autopilot</span>
+          <span style="color:var(--muted);">›</span>
+        </div>
+        <div class="card-sub mono">in_progress · 10/10 features done</div>
+      </button>
+      <button class="card tappable" data-open-epic="HARN-4970">
+        <div class="card-row">
+          <span class="mono" style="font-size:11.5px; color:var(--muted); font-weight:600;">HARN-4970</span>
+          <span class="card-title">Core Seam Hardening &amp; RSI v2</span>
+          <span class="pill success">standard</span>
+          <span style="color:var(--muted);">›</span>
+        </div>
+        <div class="card-sub mono">in_progress · 4 running</div>
+      </button>
+      <button class="card tappable" data-open-epic="HARN-4548">
+        <div class="card-row">
+          <span class="mono" style="font-size:11.5px; color:var(--primary); font-weight:600;">HARN-4548</span>
+          <span class="card-title">Epic Autopilot Mode</span>
+          <span class="pill primary">autopilot</span>
+          <span style="color:var(--muted);">›</span>
+        </div>
+        <div class="card-sub mono">planned · 14/15 features done</div>
+      </button>
+    </div>
+    ${tabBar("runs")}
+  `;
+}
+
+function renderActionCard(a) {
+  const isHandoff = a.kind === "handoff";
+  const hasFooter = !isHandoff;
+  const promoted = state.promoted[a.id];
+  const overridden = state.overridden[a.id];
+  const expanded = state.expanded[a.id];
+  return `
+    <div class="action-card ${isHandoff ? "handoff" : ""}">
+      <div class="ac-head ${hasFooter ? "with-rule" : ""}">
+        <div class="ac-title">${a.title}</div>
+        <span class="ac-time">${a.time}</span>
+      </div>
+      <div class="ac-body ${a.long && !expanded ? "clamped" : ""}">${a.summary}</div>
+      ${a.long ? `<button class="ac-more" data-expand="${a.id}">${expanded ? "Show less" : "Show more"}</button>` : ""}
+      ${hasFooter ? `
+        <div class="ac-foot">
+          ${overridden
+            ? `<span class="ac-state" style="color:var(--warning);">Overridden: ${overridden}</span>`
+            : `<span class="ac-state">${promoted ? "Promoted to CoS Rule" : "Logged in Decisions"}</span>
+               <div class="ac-actions">
+                 <button class="btn-sm" data-override="${a.id}">Override</button>
+                 ${promoted ? "" : `<button class="btn-sm" data-promote="${a.id}">Promote</button>`}
+               </div>`
+          }
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+function renderChat(isPast) {
+  const epic = EPICS[state.epicKey] || EPICS["HARN-4897"];
+  const actions = [
+    {
+      id: "a1", kind: "answer", time: "12m ago",
+      title: "Answered HARN-4948 · O1 Finish as is",
+      summary: "PR #2287 passed all unit tests and conductor-review on a CLEAN head; answered prose O1 so the daemon finishes the merge without restarting the build.",
+      long: true
+    },
+    {
+      id: "a2", kind: "handoff", time: "2h ago",
+      title: "Passed HARN-4911 to your Desk",
+      summary: "GitHub Actions macOS quota exhausted: It involves money. It is settled."
+    }
+  ];
+  return `
+    <div class="nav-bar">
+      <button class="nav-back" data-goto="conductor">‹</button>
+      <div class="nav-title-col">
+        <div class="nav-title"><span class="mono" style="color:var(--primary); font-size:13px;">${epic.key}</span> ${epic.title}</div>
+      </div>
+      <button class="icon-btn bordered" id="openBriefBtn" title="Brief & Log">📖 <span class="mono" style="font-size:11px;">${epic.briefCount}</span></button>
+      <button class="icon-btn" id="openSessionsBtn" title="Sessions & tools">⋯</button>
+    </div>
+
+    <div class="mode-strip">
+      <div class="seg" role="radiogroup" aria-label="Epic mode">
+        <button class="seg-btn ${state.mode === "paused" ? "active" : ""}" data-mode="paused">Paused</button>
+        <button class="seg-btn standard ${state.mode === "standard" ? "active" : ""}" data-mode="standard">Standard</button>
+        <button class="seg-btn autopilot ${state.mode === "autopilot" ? "active" : ""}" data-mode="autopilot">Autopilot</button>
+      </div>
+      <button class="ctx-pill" id="ctxBtn" title="Context usage">
+        <span class="ctx-ring"></span>
+        <span>38%</span>
+      </button>
+    </div>
+
+    ${isPast ? `
+      <div class="past-banner">
+        <span>Past session #1 · closed · 22 turns</span>
+        <button class="past-banner-btn" data-goto="chat">Open active</button>
+      </div>
+    ` : ""}
+
+    <div class="screen-body" id="threadScroll">
+      ${state.userMessages.map((m, idx) => `
+        <div class="msg-user">${m.text}</div>
+        ${idx === 0 ? `
+          <div class="msg-asst">
+            <div class="msg-speaker"><span>HARN-4897</span><span class="ts">2m ago</span></div>
+            <div class="msg-prose">
+              All 4 iOS overhaul waves and your <code>herdr</code>/resume PRs are merged on <code>main</code>:
+              <ul>
+                <li><strong>PR #14</strong> — Model/Effort sheet, context ring + <code>/compact</code>, message queueing.</li>
+                <li><strong>PR #13</strong> — unified <code>herdr</code> + <code>tmux</code> discovery &amp; <code>New | Existing</code> resume.</li>
+              </ul>
+            </div>
+            ${actions.map(renderActionCard).join("")}
+          </div>
+        ` : ""}
+      `).join("")}
+
+      ${state.streaming ? `
+        <div class="status-row">
+          <span class="pulse"></span>
+          <span>Autopilot is replying · 0:04</span>
+        </div>
+      ` : ""}
+
+      ${state.queued.map((q, i) => `
+        <div class="queued-card">
+          <div>
+            <div class="queued-label">QUEUED</div>
+            <div class="queued-text">${q}</div>
+          </div>
+          <button class="btn-sm" data-drop-q="${i}">Remove</button>
+        </div>
+      `).join("")}
+    </div>
+
+    ${isPast ? `
+      <div class="composer-wrap" style="align-items:center; padding:12px;">
+        <button class="btn-sm primary" style="width:100%; height:36px;" data-goto="chat">Open active session</button>
+      </div>
+    ` : `
+      <div class="composer-wrap">
+        <div class="composer-meta">
+          <button class="model-btn" id="modelBtn">claude · sonnet · high ▾</button>
+          <button class="btn-sm" id="simStreamBtn">${state.streaming ? "Finish turn" : "Simulate replying"}</button>
+        </div>
+        <div class="composer-row">
+          <textarea class="composer-input" id="composerInput" rows="1" placeholder="${state.streaming ? "Queue a follow-up for HARN-4897…" : "Message HARN-4897…"}">${state.draft}</textarea>
+          ${state.streaming
+            ? `<button class="send-btn" id="sendBtn" title="Queue">↑</button><button class="stop-btn" id="stopBtn" title="Stop">■</button>`
+            : `<button class="send-btn" id="sendBtn" title="Send">↑</button>`
+          }
+        </div>
+      </div>
+    `}
+  `;
+}
+
+function renderBriefBody() {
+  const body = document.getElementById("briefBody");
+  if (state.briefTab === "policy") {
+    body.innerHTML = `
+      <div class="kv-grid">
+        <div class="kv"><div class="kv-k">UI Design Board</div><div class="kv-v" style="color:var(--primary);">required</div></div>
+        <div class="kv"><div class="kv-k">Release Closeout</div><div class="kv-v">manual</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">North-Star Brief</div>
+        <div class="card-sub">Deliver visual and UX parity between Conductor iOS and Conductor Web (17 themes, 5-tab nav, Settings), upgrade Coding Chat, and add deterministic UI evidence guards.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Guardrails (5)</div>
+        <div class="card-sub">• Never waive UI design boards.<br>• Port exact Web theme tokens.<br>• Never commit .xcodeproj or signing secrets.</div>
+      </div>
+      <button class="btn-sm primary" style="height:36px;" id="stageBriefBtn">Ask Autopilot to update brief</button>
+    `;
+    document.getElementById("stageBriefBtn").onclick = () => {
+      state.draft = "Update the North-Star Brief for HARN-4897: ";
+      document.getElementById("briefSheet").classList.remove("open");
+      state.view = "chat";
+      render();
+      document.getElementById("composerInput")?.focus();
+    };
+  } else {
+    body.innerHTML = `
+      <div class="card">
+        <div class="card-row"><span class="card-title">#D-5 · HARN-4948 Finish as is</span><span class="pill success">active</span></div>
+        <div class="card-sub">PR #2287 100% green and CLEAN after await_pr cap.</div>
+      </div>
+      <div class="card">
+        <div class="card-row"><span class="card-title">#D-4 · HARN-4946 Continue build</span><span class="pill success">active</span></div>
+        <div class="card-sub">Converging cleanly on 5/5 commits; approved up to 10.</div>
+      </div>
+      <div class="card">
+        <div class="card-row"><span class="card-title">#D-3 · HARN-4911 Resume after public flip</span><span class="pill success">active</span></div>
+        <div class="card-sub">Operator authorized switching conductor-ios to public.</div>
+      </div>
+    `;
+  }
+}
+
+function render() {
+  const root = document.getElementById("appRoot");
+  if (state.view === "conductor") root.innerHTML = renderConductorTab();
+  else if (state.view === "desk") root.innerHTML = renderDeskTab();
+  else if (state.view === "projects") root.innerHTML = renderProjectsTab();
+  else if (state.view === "past") root.innerHTML = renderChat(true);
+  else root.innerHTML = renderChat(false);
+
+  document.querySelectorAll(".rb-btn[data-view]").forEach(b => {
+    b.classList.toggle("active", b.dataset.view === state.view);
+  });
+
+  // Wire navigation & interactions
+  root.querySelectorAll("[data-open-epic]").forEach(el => {
+    el.onclick = () => {
+      const key = el.dataset.openEpic;
+      if (EPICS[key]) {
+        state.epicKey = key;
+        state.mode = EPICS[key].mode;
+      }
+      state.view = "chat";
+      render();
+    };
+  });
+  root.querySelectorAll("[data-goto]").forEach(el => {
+    el.onclick = () => { state.view = el.dataset.goto; render(); };
+  });
+  root.querySelectorAll("[data-tab]").forEach(el => {
+    el.onclick = () => {
+      const t = el.dataset.tab;
+      if (t === "conductor") state.view = "conductor";
+      else if (t === "desk") state.view = "desk";
+      else if (t === "runs") state.view = "projects";
+      render();
+    };
+  });
+  root.querySelectorAll("[data-mode]").forEach(el => {
+    el.onclick = () => { state.mode = el.dataset.mode; render(); };
+  });
+  root.querySelectorAll("[data-expand]").forEach(el => {
+    el.onclick = () => { state.expanded[el.dataset.expand] = !state.expanded[el.dataset.expand]; render(); };
+  });
+  root.querySelectorAll("[data-promote]").forEach(el => {
+    el.onclick = () => { state.promoted[el.dataset.promote] = true; render(); };
+  });
+  root.querySelectorAll("[data-override]").forEach(el => {
+    el.onclick = () => {
+      state.briefTab = "log";
+      document.getElementById("tabPolicy").classList.remove("active");
+      document.getElementById("tabLog").classList.add("active");
+      renderBriefBody();
+      document.getElementById("briefSheet").classList.add("open");
+    };
+  });
+  root.querySelectorAll("[data-drop-q]").forEach(el => {
+    el.onclick = () => { state.queued.splice(Number(el.dataset.dropQ), 1); render(); };
+  });
+
+  const openBrief = document.getElementById("openBriefBtn");
+  if (openBrief) openBrief.onclick = () => { renderBriefBody(); document.getElementById("briefSheet").classList.add("open"); };
+  const openSess = document.getElementById("openSessionsBtn");
+  if (openSess) openSess.onclick = () => document.getElementById("sessionsSheet").classList.add("open");
+  const ctxBtn = document.getElementById("ctxBtn");
+  if (ctxBtn) ctxBtn.onclick = () => document.getElementById("sessionsSheet").classList.add("open");
+
+  const simBtn = document.getElementById("simStreamBtn");
+  if (simBtn) simBtn.onclick = () => { state.streaming = !state.streaming; render(); };
+
+  const input = document.getElementById("composerInput");
+  if (input) input.oninput = (e) => { state.draft = e.target.value; };
+
+  const sendBtn = document.getElementById("sendBtn");
+  if (sendBtn) sendBtn.onclick = () => {
+    const txt = (state.draft || "").trim();
+    if (!txt) return;
+    if (state.streaming) state.queued.push(txt);
+    else state.userMessages.push({ text: txt, ts: "just now" });
+    state.draft = "";
+    render();
+  };
+  const stopBtn = document.getElementById("stopBtn");
+  if (stopBtn) stopBtn.onclick = () => { state.streaming = false; render(); };
+}
+
+document.querySelectorAll(".rb-btn[data-view]").forEach(b => {
+  b.onclick = () => { state.view = b.dataset.view; render(); };
+});
+document.querySelectorAll(".rb-btn[data-theme-pick]").forEach(b => {
+  b.onclick = () => {
+    document.documentElement.dataset.theme = b.dataset.themePick;
+    document.querySelectorAll(".rb-btn[data-theme-pick]").forEach(x => x.classList.toggle("active", x === b));
+  };
+});
+document.getElementById("closeBrief").onclick = () => document.getElementById("briefSheet").classList.remove("open");
+document.getElementById("closeSessions").onclick = () => document.getElementById("sessionsSheet").classList.remove("open");
+document.getElementById("tabPolicy").onclick = () => {
+  state.briefTab = "policy";
+  document.getElementById("tabPolicy").classList.add("active");
+  document.getElementById("tabLog").classList.remove("active");
+  renderBriefBody();
+};
+document.getElementById("tabLog").onclick = () => {
+  state.briefTab = "log";
+  document.getElementById("tabLog").classList.add("active");
+  document.getElementById("tabPolicy").classList.remove("active");
+  renderBriefBody();
+};
+document.querySelectorAll("[data-pick-session]").forEach(b => {
+  b.onclick = () => {
+    state.view = b.dataset.pickSession === "past" ? "past" : "chat";
+    document.getElementById("sessionsSheet").classList.remove("open");
+    render();
+  };
+});
+document.getElementById("compactBtn").onclick = () => {
+  document.getElementById("sessionsSheet").classList.remove("open");
+  state.streaming = true;
+  render();
+};
+document.getElementById("freshBtn").onclick = () => {
+  document.getElementById("sessionsSheet").classList.remove("open");
+  state.userMessages = [];
+  state.queued = [];
+  state.streaming = false;
+  state.view = "chat";
+  render();
+};
+
+render();
+</script>
+</body>
+</html>
