@@ -32,20 +32,20 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 In `.github/workflows/ci.yml`, add a job with id `ui-evidence` and no `name:` key
+- [x] 1.1 In `.github/workflows/ci.yml`, add a job with id `ui-evidence` and no `name:` key
       (design D1): `runs-on: macos-15`, `timeout-minutes: 40`, the same `DEVELOPER_DIR` as
       `macos`, and steps Checkout (`actions/checkout@v4`), Install XcodeGen, Generate Xcode
       project, copied from the `macos` job. No `needs:`.
-- [ ] 1.2 Move the "Run Simulator screenshot tests" step from `macos` into `ui-evidence`,
+- [x] 1.2 Move the "Run Simulator screenshot tests" step from `macos` into `ui-evidence`,
       after Generate Xcode project. Keep its script byte-for-byte (design D2).
-- [ ] 1.3 Move the "Upload Simulator screenshots" step into `ui-evidence`. Keep
+- [x] 1.3 Move the "Upload Simulator screenshots" step into `ui-evidence`. Keep
       `if: always()` and the artifact name `ios-simulator-screenshots`; add `id: upload`;
       change `if-no-files-found: warn` to `error` (design D2).
-- [ ] 1.4 Add a last `ui-evidence` step "Check screenshots artifact uploaded" (default
+- [x] 1.4 Add a last `ui-evidence` step "Check screenshots artifact uploaded" (default
       success condition) that exits 1 with an error message when
       `steps.upload.outputs.artifact-id` is empty (design D2). Pass the value through `env:`,
       not inline in the script.
-- [ ] 1.5 Leave the `macos` job's id, name and other steps unchanged, including
+- [x] 1.5 Leave the `macos` job's id, name and other steps unchanged, including
       "Build iOS simulator app" and the sideload steps. Confirm no screenshot step is left in
       `macos` and no job other than the new one uses the `ui-evidence` id or name.
       Validation: `python3 -c "import yaml,sys; d=yaml.safe_load(open('.github/workflows/ci.yml')); j=d['jobs']; assert set(j)=={'macos','ui-evidence'}, j.keys(); assert 'name' not in j['ui-evidence']; print('ok')"`
@@ -66,7 +66,7 @@ The `testing` context has the full rules. It wins over any other test instructio
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 In `AGENTS.md` line 16, say the `ui-evidence` CI job runs the screenshot test and
+- [x] 2.1 In `AGENTS.md` line 16, say the `ui-evidence` CI job runs the screenshot test and
       uploads the `ios-simulator-screenshots` artifact, and that its check is green only when
       the UI tests passed and all 17 PNG files were written and uploaded (design D3).
 
