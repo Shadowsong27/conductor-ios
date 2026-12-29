@@ -288,6 +288,102 @@ No epic chat code exists in the app.
 | `CodingChatThreadCore`, `ChatThreadCore` | Left as they are (D4) |
 | `App/` primitives | Part 2 extends them, as listed above |
 
+## Re-plan (2026-12-29)
+
+The code is PR #17, head `592ee45efe205483385e5ca4b5417ca9f6b9739a` on
+`feat/harn-5003-ios-epic-chat-core`. Line numbers below are at that head. `origin/main` is at `12e71ad`
+and is already merged into the branch (`09533f6`). The epic owner asked for this re-plan (gate
+`625af8df`, "Replan. Reuse PR #17 ... Plan only remaining core fixes"). D13 to D15 answer each reason.
+The re-plan builds on the branch. It does not restart part 1.
+
+### D13 [planner-decided, H3] A late send or compact success never follows while a past session shows
+
+Defect: `send()` awaits `sendEpicMessage`. On `.started`
+(`Chat/EpicChatCore.swift:275-292`) it sets `turnInProgress`, `liveTurn` and `turnStartedAt`, then
+calls `startFollow()`. `compact()` does the same after `compactEpicChat` (`:366-373`). Both checked
+`pastSession == nil` only before the await. So if `openSession(id:)` finishes while the request is in
+flight, a late 200 marks the past session as running and opens `GET .../stream`. That breaks D4 rule 7
+("A past session never reads as running").
+
+Fix:
+
+- `send()`, on `.started`: if `state.pastSession != nil` after the await, set `isSending = false` and
+  return. Do not set `turnInProgress`, `liveTurn` or `turnStartedAt`, and do not call `startFollow()`.
+  Keep `pendingText` and `pendingBaseline`. The message went to the active chat, so the active thread
+  shows it until a read stores it.
+- `compact()`, on success: if `state.pastSession != nil` after the await, return without changing turn
+  state and without following. `isCompacting` is still cleared by the existing `defer`.
+- Nothing else is needed for the active chat. `openActive()` calls `load()`.
+  `applyLoadedSnapshot` (`:755-756`) already starts following when the read says a turn runs. So a turn
+  that the late send or compact started is followed as soon as the operator returns.
+- The other send paths need no change. The `.queued` branch and the `turn_in_progress` catch call
+  `load()`, and `load()` already returns at once while a past session shows (`:209-212`). A failed send
+  puts the text back in the composer, which is right: nothing was sent.
+
+Rejected:
+
+- Cancelling the send when a past session opens. The server may already have started the turn. The
+  cancel path puts the text back in the composer, so a resend would post the message twice.
+- Blocking `openSession` while a send or compact runs. The Sessions sheet can open at any time on the
+  board, and the screen would need a new disabled state.
+- Comparing a generation number instead of `pastSession`. `openActive()` before the 200 is the one case
+  where following is right, and the `pastSession` check gets it right with no new counter.
+
+### D14 [planner-decided, H3] A failed sessions read clears the reply time
+
+Defect: `loadReplyTime(for:)` (`Chat/EpicChatsListCore.swift:192-214`) ignores any error (`:211`). A
+row that had a reply time keeps it after a later read fails. "replied 2m ago" then shows a time this
+read could not confirm. D9 says a failure leaves that part of the line out.
+
+Fix: on a failure other than `CancellationError`, find the row again by id. If it still exists and is
+not Paused, set its `repliedAt` to nil. Set no screen error: D9 keeps the error line for roadmap reads.
+A cancelled read keeps the value, because it is not a failed read, only a screen that went away.
+
+`hasOpenSession` is left as it is. It drives the Standard text ("co-pilot chat open"), not the reply
+part, and the owner's answer names only `repliedAt`.
+
+Rejected: a per-row error flag. No screen shows it, and nil already omits the part
+(`EpicChatText.listLine`).
+
+### D15. Why the CI jobs were cancelled, and the merge proof
+
+Facts, read with `gh api repos/Shadowsong27/conductor-ios/actions/runs/<id>/jobs`:
+
+| Run | Head | macos | ui-evidence |
+|---|---|---|---|
+| 52474698764 | 56b01c0 | success | success |
+| 52477436401 | 2b9c8dd | cancelled, no runner | cancelled, no runner |
+| 52480321452 | ba0527a | success (core tests ran) | cancelled, no runner |
+| 52483854167, 52484842493 | bb17a15, c5e6dac | cancelled by the next push | cancelled by the next push |
+| 52485911206 | 592ee45 | cancelled, no runner | cancelled, no runner |
+
+- Every "cancelled, no runner" job has an empty `runner_name` and 0 steps. It was cancelled exactly
+  15 minutes after it was queued, with no newer push. So no test ever ran or failed in those jobs. The
+  code did not cause the cancels: they come from macOS runner capacity. In two of the cases, HARN-5010
+  CI jobs on macOS ran at the same time (`52474206681`, 07:36 to 08:32).
+- The two other cancels come from `concurrency: cancel-in-progress` in `.github/workflows/ci.yml`. A
+  push while CI runs cancels the run on the earlier head.
+- The ConductorCore tests did pass on macOS twice (56b01c0 and ba0527a). They have not run on the head
+  after the later fixes.
+
+Merge proof for the final head:
+
+1. Push all fixes as one push. Do not push again while CI runs.
+2. If a job ends cancelled with no runner (empty `runner_name`, 0 steps), re-run it with
+   `gh run rerun <run-id> --failed`. Do not change the workflow: this ticket changes no `.github/` file.
+3. The final head needs `macos` (its `Run ConductorCore tests` step), `ui-evidence`,
+   `public-repo-hygiene` and a fresh `conductor-review` pass. Quote the macOS test summary line in the
+   PR. If a job still gets no runner after two re-runs, the builder escalates it as a runner capacity
+   issue, not a code issue.
+
+### Re-plan reuse
+
+No new symbol. D13 reuses the existing `pastSession` guard and the follow start in
+`applyLoadedSnapshot`. D14 reuses the existing row lookup in `loadReplyTime`. Tests reuse
+`ControlledTransport`, `activateControlled`, `EpicTestFixtures` and `ListTestFixtures`. Search terms:
+`pastSession`, `startFollow`, `loadReplyTime`, `repliedAt`.
+
+
 ## Risks / Trade-offs
 
 - **R1** [A new roadmap read per project is heavy on a phone] -> Four at a time, open epics only, read on
@@ -299,6 +395,10 @@ No epic chat code exists in the app.
   every pull request, and its result is the proof.
 - **R6** [HARN-5010 edits the transport and other shared files] -> No shared contract. A text conflict is
   resolved at merge.
+- **R7** [macOS runners stay busy and jobs are cancelled after 15 minutes in the queue] -> D15: re-run the
+  failed jobs, and push once.
+- **R8** [The send test depends on the order of held responses] -> `ControlledTransport` answers each
+  request by index, so the test fixes the order: the past session opens first, then the 200 arrives.
 
 ## Open Questions
 

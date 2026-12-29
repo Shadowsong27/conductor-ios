@@ -20,10 +20,14 @@ The `testing` context has the full rules. It wins over any other test instructio
 
 | Repo | Path | Branch | Role |
 |------|------|--------|------|
-| `conductor-ios` | `the prepared workspace` | `feat/harn-5003-ios-epic-chat-core` | Code changes — ConductorCore models, client and cores, unit tests, board copy, AGENTS.md |
+| `conductor-ios` | `the prepared workspace` | `feat/harn-5003-ios-epic-chat-core` | Code changes — ConductorCore models, client and cores, unit tests, board copy, AGENTS.md; re-plan fixes in EpicChatCore and EpicChatsListCore |
 | `agentic-conductor` | `read-only sibling checkout` | `main` | Not involved — source of the wire shapes and the web text, read only |
 <!-- opsx:repos-table:end -->
 
+
+Re-plan (2026-12-29): phase 5 edits 4 files that PR #17 already holds:
+`Chat/EpicChatCore.swift`, `Chat/EpicChatsListCore.swift`, `EpicChatCoreTests.swift` and
+`EpicChatsListCoreTests.swift`. Phases 1 to 4 and task 6.1 are done on PR #17.
 
 Files touched (25, tests included). Below `Packages/ConductorCore/Sources/ConductorCore/`: new
 `Models/EpicChatModels.swift`, `Models/RoadmapModels.swift`,
@@ -213,30 +217,70 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC3: a credential change while loadEpicOverviews is in flight -> the late answer is dropped
 <!-- opsx:tdd:4.3:end -->
 
-## 5. Board and checks
+## 5. Late-response fixes (re-plan)
 
 <!-- opsx:phase-summary:5:begin -->
-**Goal**: Put the board in the repository and prove the change in CI
-**Input**: Phases 1 to 4; D12
-**Output**: Board copy, AGENTS.md line, green checks
-**Validation**: The CI checks of task 5.2
+**Goal**: Keep a past session read only when a send or compact answers late, and drop a stale reply time
+**Input**: PR #17 head 592ee45; D13, D14
+**Output**: Guarded send and compact, cleared repliedAt, three deterministic test cases
+**Validation**: swift test on EpicChatCoreTests and EpicChatsListCoreTests (macos CI)
 <!-- opsx:phase-summary:5:end -->
 
 
-- [x] 5.1 Copy the board unchanged from commit `175eb24e32f378dbd07bd0dfd40ed26c76f7e2f8` to
-      `docs/design/ios-epic-chat.html`, and add it to the approved boards line in `AGENTS.md` (D12).
+- [ ] 5.1 In `Chat/EpicChatCore.swift`, guard the `.started` branch of `send()` and the success path of
+      `compact()`: when `state.pastSession != nil` after the await, start no follow and set no turn
+      state (D13). Add one test each to `EpicChatCoreTests.swift`.
 <!-- opsx:tdd:5.1:begin -->
+  - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatCoreTests'
+  - **Expected Output**: All EpicChatCore tests pass, including the two new ones
+  - **Validation**: Zero failures. Each new assertion fails without the fix. With no Swift toolchain on the build host, quote the macos CI job's test step on the final head.
+  - **Note**: Hold the POST with ControlledTransport and answer the session and action reads first, so the order is fixed (R8).
+  - **Note**: Do not touch the three-failed-reads retry test; HARN-5022 owns it.
+  - **Test Cases (behaviours to cover):**
+    - TC1: send() on the active chat; while its POST is held, openSession(id:) reads past-1 and its actions; then the POST answers 200 -> pastSession is still past-1, turnInProgress false, liveTurn nil, isSending false, and no GET .../autopilot-chat/stream request was made; after openActive() with a chat read that says turn_in_progress true, turnInProgress is true and the stream is requested
+    - TC2: compact() on an idle chat with turns; while its POST is held, openSession(id:) reads past-1 and its actions; then the POST answers 200 -> pastSession is still past-1, turnInProgress false, liveTurn nil, isCompacting false, and no stream request was made
+    - TC3: send() and compact() that answer 200 with no past session open -> covered by testTC1SendWithNoSessionStreamsLiveTextThenStoredReply and testTC5CompactGuardsAndFollowsTurn
+<!-- opsx:tdd:5.1:end -->
+- [ ] 5.2 In `Chat/EpicChatsListCore.swift`, clear the row's `repliedAt` when `loadReplyTime(for:)` fails
+      with an error other than cancellation (D14). Extend
+      `testTC3LoadReplyTimeSkipsPausedAndIgnoresFailure`; add no new test function.
+<!-- opsx:tdd:5.2:begin -->
+  - **Input**: swift test --package-path Packages/ConductorCore --filter 'EpicChatsListCoreTests'
+  - **Expected Output**: All EpicChatsListCore tests pass
+  - **Validation**: Zero failures. Each new assertion fails without the fix. With no Swift toolchain on the build host, quote the macos CI job's test step on the final head.
+  - **Note**: Extend testTC3LoadReplyTimeSkipsPausedAndIgnoresFailure; add no new test function.
+  - **Test Cases (behaviours to cover):**
+    - TC1: loadReplyTime(for: e1) succeeds with last_turn_at 11:58, then a second loadReplyTime(for: e1) answers 500 -> e1.repliedAt is nil and state.error stays nil
+<!-- opsx:tdd:5.2:end -->
+
+## 6. Board and checks
+
+<!-- opsx:phase-summary:6:begin -->
+**Goal**: Put the board in the repository and prove the final head in CI
+**Input**: Phases 1 to 5; D12, D15
+**Output**: Board copy, AGENTS.md line, green checks and a fresh review on the final head
+**Validation**: The CI checks of task 6.2
+<!-- opsx:phase-summary:6:end -->
+
+
+- [x] 6.1 Copy the board unchanged from commit `175eb24e32f378dbd07bd0dfd40ed26c76f7e2f8` to
+      `docs/design/ios-epic-chat.html`, and add it to the approved boards line in `AGENTS.md` (D12).
+<!-- opsx:tdd:6.1:begin -->
   - **Input**: git diff --no-index --exit-code <(git show 175eb24e32f378dbd07bd0dfd40ed26c76f7e2f8:docs/design/ios-epic-chat.html) docs/design/ios-epic-chat.html; grep -c ios-epic-chat.html AGENTS.md
   - **Expected Output**: No diff, exit 0; grep prints 1 or more
   - **Validation**: The copied board is byte-identical and AGENTS.md names it
-<!-- opsx:tdd:5.1:end -->
-- [ ] 5.2 Open the pull request and confirm that the `macos`, `ui-evidence` and `public-repo-hygiene`
-      checks pass. State in the pull request that part 1 changes no screen.
-<!-- opsx:tdd:5.2:begin -->
-  - **Input**: gh pr checks --watch; git diff --name-only origin/main...HEAD -- App UITests .github
-  - **Expected Output**: macos, ui-evidence and public-repo-hygiene pass; the diff lists no file
-  - **Validation**: All checks green and no app, UI test or workflow file changed
-<!-- opsx:tdd:5.2:end -->
+<!-- opsx:tdd:6.1:end -->
+- [ ] 6.2 Push the fixes to PR #17 in one push and prove the final head (D15): `macos` (with its
+      ConductorCore test step), `ui-evidence`, `public-repo-hygiene` and a fresh `conductor-review`
+      all pass. Re-run a job that is cancelled with no runner using `gh run rerun <run-id> --failed`.
+      Do not change `.github/`. State in the PR that part 1 changes no screen, and quote the macOS test
+      summary line.
+<!-- opsx:tdd:6.2:begin -->
+  - **Input**: gh pr checks 17 --watch; gh api repos/Shadowsong27/conductor-ios/actions/runs/<run-id>/jobs; git diff --name-only origin/main...HEAD -- App UITests .github project.yml
+  - **Expected Output**: macos, ui-evidence, public-repo-hygiene and conductor-review pass on the final head; the diff lists no file
+  - **Validation**: All four checks green on one head, the macOS ConductorCore test summary line quoted in the PR, and no app, UI test, workflow or project file changed
+  - **Note**: A job cancelled with an empty runner_name and 0 steps never ran: re-run it with gh run rerun <run-id> --failed (D15). Escalate as a runner capacity issue after two re-runs.
+<!-- opsx:tdd:6.2:end -->
 
 <!-- opsx:metadata:begin -->
 ---
@@ -249,8 +293,8 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
 - TDD Workflow Header
 - Repositories & Branches table
 - Phase summaries (Goal/Input/Output/Validation)
-- Task-level TDD criteria on 13 task(s)
-- 44 test case(s) across complex tasks
+- Task-level TDD criteria on 3 task(s)
+- 4 test case(s) across complex tasks
 - 0 task(s) flagged [MANUAL] (blocking pause)
 - 0 task(s) flagged [MANUAL-DEFER] (non-blocking)
 - 0 task(s) flagged [OPS]

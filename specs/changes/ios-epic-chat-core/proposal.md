@@ -36,3 +36,19 @@ No screen changes in part 1. No backend change in either part.
 - API: reads and writes existing Conductor routes. No new route.
 - Dependencies: none added.
 - Existing callers: new fields on shared models are optional or have defaults.
+
+## Re-plan (2026-12-29)
+
+PR #17 (`feat/harn-5003-ios-epic-chat-core`, head `592ee45`) holds part 1. The builder used all five
+coder rounds. The epic owner answered the escalation with Replan (gate `625af8df`): reuse PR #17 and
+plan only the remaining core fixes.
+
+- `EpicChatCore.send` and `compact` must not start the live stream when their 200 arrives after a past
+  session opened (D4 rule 7). See D13.
+- `EpicChatsListCore.loadReplyTime` must clear `repliedAt` when the sessions read fails (D9). See D14.
+- Each of the three cases gets a deterministic unit test.
+- The cancelled `macos` and `ui-evidence` jobs are diagnosed in D15. The final head needs passing
+  `macos` core tests, `ui-evidence` and a fresh review before the daemon merges.
+
+Out of scope: the three-failed-reads retry test in the follow loop stays with HARN-5022. The re-plan
+touches 4 files, all already in PR #17.
