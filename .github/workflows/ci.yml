@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/harn-5096-system-appearance-flake
 
 permissions:
   contents: read
