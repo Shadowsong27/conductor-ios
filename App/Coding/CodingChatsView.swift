@@ -14,7 +14,8 @@ struct CodingChatsView: View {
     private let store: CredentialStore
     private let transport: HTTPTransport
     @State private var openedRoute: CodingChatRoute?
-    @State private var showingNewChat = false
+    @State private var showingSheet = false
+    @State private var sheetMode: CodingChatSheetMode = .new
     @State private var pendingClose: CodingChatSummary?
     @State private var closedExpanded = false
 
@@ -39,17 +40,26 @@ struct CodingChatsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showingNewChat = true
+                        openSheet(.new)
                     } label: {
                         Image(systemName: "square.and.pencil")
                     }
                     .accessibilityLabel("New coding chat")
                 }
             }
-            .sheet(isPresented: $showingNewChat) {
-                NewCodingChatSheet(model: model) { created in
-                    openedRoute = CodingChatRoute(id: created.id, title: created.label)
-                }
+            .sheet(isPresented: $showingSheet) {
+                NewCodingChatSheet(
+                    model: model,
+                    credentials: credentials,
+                    transport: transport,
+                    initialMode: sheetMode,
+                    onCreated: { created in
+                        openedRoute = CodingChatRoute(id: created.id, title: created.label)
+                    },
+                    onOpenExisting: { chatId, title in
+                        openedRoute = CodingChatRoute(id: chatId, title: title)
+                    }
+                )
             }
             .navigationDestination(item: $openedRoute) { route in
                 CodingChatThreadView(
@@ -113,6 +123,7 @@ struct CodingChatsView: View {
 
     private var listContent: some View {
         List {
+            actionStripRow
             if let error = model.state.error {
                 InlineErrorLine(text: error)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
@@ -167,13 +178,58 @@ struct CodingChatsView: View {
         } label: {
             CodingChatListRow(
                 chat: chat,
-                isUnseen: model.state.unseenIDs.contains(chat.id)
+                isUnseen: model.state.unseenIDs.contains(chat.id),
+                isResumed: model.state.resumedIDs.contains(chat.id)
             )
         }
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+    }
+
+    private var actionStripRow: some View {
+        HStack(spacing: 8) {
+            stripButton("＋ New Chat", isPrimary: true) {
+                openSheet(.new)
+            }
+            stripButton("↺ Resume Existing", isPrimary: false) {
+                openSheet(.existing)
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func stripButton(
+        _ title: String,
+        isPrimary: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(isPrimary ? Theme.primaryForeground : Theme.foreground)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                        .fill(isPrimary ? Theme.primary : Theme.card)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                        .strokeBorder(isPrimary ? Theme.primary : Theme.border, lineWidth: 1)
+                )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func openSheet(_ mode: CodingChatSheetMode) {
+        sheetMode = mode
+        showingSheet = true
     }
 
     private func canClose(_ chat: CodingChatSummary) -> Bool {
@@ -186,7 +242,7 @@ struct CodingChatsView: View {
                 .font(.headline)
                 .foregroundStyle(Theme.mutedForeground)
             Button {
-                showingNewChat = true
+                openSheet(.new)
             } label: {
                 Text("New chat")
                     .foregroundStyle(Theme.primaryForeground)
@@ -225,6 +281,7 @@ struct CodingChatsView: View {
 private struct CodingChatListRow: View {
     let chat: CodingChatSummary
     let isUnseen: Bool
+    let isResumed: Bool
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -245,6 +302,12 @@ private struct CodingChatListRow: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.foreground)
                     .lineLimit(1)
+                if let badge = badgeText {
+                    SourceBadge(
+                        text: badge,
+                        style: isResumed ? .primary : .neutral
+                    )
+                }
                 Spacer(minLength: 8)
                 Text(chat.status.rawValue)
                     .font(.system(.caption, design: .monospaced))
@@ -275,6 +338,11 @@ private struct CodingChatListRow: View {
                 .strokeBorder(Theme.border, lineWidth: 1)
         )
         .contentShape(Rectangle())
+    }
+
+    private var badgeText: String? {
+        let text = isResumed ? "resumed" : chat.harness.rawValue
+        return text.isEmpty ? nil : text
     }
 
     private var statusColor: Color {

@@ -48,9 +48,24 @@ struct CodingChatThreadView: View {
     var body: some View {
         content
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle(title)
+            .navigationTitle(displayedTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let subtitle = resumedSubtitle {
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 0) {
+                            Text(displayedTitle)
+                                .font(.headline)
+                                .foregroundStyle(Theme.foreground)
+                                .lineLimit(1)
+                            Text(subtitle)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(Theme.mutedForeground)
+                                .lineLimit(1)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     terminalButton
                 }
@@ -120,6 +135,38 @@ struct CodingChatThreadView: View {
             && chat.status != .closed
             && !model.state.hasTurnRunning
             && !model.isOpeningTerminal
+    }
+
+    private var displayedTitle: String {
+        if resumedSubtitle != nil,
+           let label = model.state.chat?.label,
+           !label.isEmpty
+        {
+            return label
+        }
+        return title
+    }
+
+    private var resumedSubtitle: String? {
+        guard model.state.messages.contains(where: { $0.imported }),
+              let sessionId = model.state.chat?.sessionId,
+              !sessionId.isEmpty
+        else {
+            return nil
+        }
+        let harness = model.state.chat?.harness.rawValue ?? ""
+        let shortId = String(sessionId.prefix(8))
+        let cwd = model.state.chat?.cwd ?? ""
+        let folder = URL(fileURLWithPath: cwd).lastPathComponent
+        var parts: [String] = []
+        if !harness.isEmpty {
+            parts.append(harness)
+        }
+        parts.append("external \(shortId)")
+        if !folder.isEmpty {
+            parts.append(folder)
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func handleScenePhase(_ phase: ScenePhase) {
@@ -200,10 +247,19 @@ struct CodingChatThreadView: View {
     }
 
     private var transcript: some View {
-        ScrollViewReader { proxy in
+        let markers = ImportedHistory.markers(model.state.messages)
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(model.state.messages.indices, id: \.self) { index in
+                        if let start = markers.importedStart, index == start {
+                            HistoryDivider(
+                                text: "Imported external history · \(markers.importedCount) messages"
+                            )
+                        }
+                        if let resumedAt = markers.resumedAt, index == resumedAt {
+                            HistoryDivider(text: "Resumed in Conductor Coding Chat")
+                        }
                         storedRow(index: index)
                     }
                     if let pending = model.state.pendingText {
@@ -511,5 +567,25 @@ struct CodingChatThreadView: View {
         }
         .disabled(model.state.isStopping)
         .accessibilityLabel("Stop")
+    }
+}
+
+private struct HistoryDivider: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Rectangle()
+                .fill(Theme.border)
+                .frame(height: 1)
+            Text(text)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(Theme.mutedForeground)
+                .fixedSize()
+            Rectangle()
+                .fill(Theme.border)
+                .frame(height: 1)
+        }
+        .padding(.vertical, 4)
     }
 }
