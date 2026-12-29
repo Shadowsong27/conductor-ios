@@ -74,7 +74,6 @@ struct SegmentedSwitcher<Option: Hashable>: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(title(option))
         .accessibilityValue(countValue.map { "\($0)" } ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
