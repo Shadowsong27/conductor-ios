@@ -8,6 +8,7 @@ private struct CodingScrollTrigger: Equatable {
     let running: Bool
     let livePartCount: Int
     let liveTextLength: Int
+    let queuedCount: Int
 }
 
 @MainActor
@@ -18,6 +19,8 @@ struct CodingChatThreadView: View {
     @State private var expandedTools: Set<String> = []
     @State private var groupOverrides: [String: Bool] = [:]
     @State private var terminalRoute: TerminalRoute?
+    @State private var showModelSheet = false
+    @State private var showContextSheet = false
     @State private var isVisible = false
     @State private var isAtBottom = true
     private let title: String
@@ -51,7 +54,10 @@ struct CodingChatThreadView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if let percent = model.state.chat?.usage?.contextPercent {
+                        contextPill(percent)
+                    }
                     terminalButton
                 }
             }
@@ -84,6 +90,36 @@ struct CodingChatThreadView: View {
             .navigationDestination(item: $terminalRoute) { route in
                 TerminalScreen(route: route, store: store, transport: transport)
             }
+            .sheet(isPresented: $showContextSheet) {
+                CodingContextSheet(model: model)
+            }
+    }
+
+    private func contextPill(_ percent: Int) -> some View {
+        Button {
+            showContextSheet = true
+        } label: {
+            HStack(spacing: 6) {
+                ContextRing(fraction: model.state.chat?.usage?.contextFraction ?? 0)
+                Text("\(percent)%")
+                    .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(Theme.foreground)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 30)
+            .background(
+                Capsule()
+                    .fill(Theme.card)
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(Theme.border, lineWidth: 1)
+            )
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Context")
     }
 
     private var terminalButton: some View {
@@ -173,7 +209,8 @@ struct CodingChatThreadView: View {
             pendingText: model.state.pendingText,
             running: model.state.hasTurnRunning,
             livePartCount: live?.parts.count ?? 0,
-            liveTextLength: textLength
+            liveTextLength: textLength,
+            queuedCount: model.state.queuedMessages.count
         )
     }
 
@@ -207,6 +244,21 @@ struct CodingChatThreadView: View {
                             live: model.state.liveTurn,
                             startedAt: model.state.turnStartedAt
                         )
+                    }
+                    if !model.state.queuedMessages.isEmpty {
+                        VStack(spacing: 6) {
+                            ForEach(model.state.queuedMessages, id: \.id) { queued in
+                                QueuedMessageCard(
+                                    message: queued,
+                                    isRemoving: model.state.removingQueuedIds.contains(queued.id),
+                                    onRemove: {
+                                        Task { @MainActor in
+                                            await model.removeQueued(id: queued.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                     Color.clear
                         .frame(height: 1)
@@ -274,6 +326,7 @@ struct CodingChatThreadView: View {
             && old.pendingText == new.pendingText
             && old.running == new.running
             && old.livePartCount == new.livePartCount
+            && old.queuedCount == new.queuedCount
             && old.liveTextLength != new.liveTextLength
     }
 
@@ -327,12 +380,26 @@ struct CodingChatThreadView: View {
 
     private var controlsBar: some View {
         HStack(spacing: 8) {
-            modelMenu
-            effortMenu
+            ModelPill(
+                model: model.state.turnOptions.model,
+                effort: model.state.turnOptions.effort,
+                isEnabled: !modelOptions.isEmpty
+            ) {
+                showModelSheet = true
+            }
             Spacer(minLength: 4)
             if composerFocused {
                 hideKeyboardButton
             }
+        }
+        .sheet(isPresented: $showModelSheet) {
+            ModelEffortSheet(
+                models: modelOptions,
+                selectedModel: model.state.turnOptions.model,
+                selectedEffort: model.state.turnOptions.effort,
+                onSelectModel: { model.selectModel($0) },
+                onSelectEffort: { model.selectEffort($0) }
+            )
         }
     }
 
@@ -358,79 +425,11 @@ struct CodingChatThreadView: View {
         model.state.options?.option(for: chatHarness)?.models ?? []
     }
 
-    private var effortOptions: [String] {
-        modelOptions.first { $0.model == model.state.turnOptions.model }?.efforts ?? []
-    }
-
-    private var modelMenu: some View {
-        Menu {
-            ForEach(modelOptions, id: \.model) { option in
-                Button {
-                    model.selectModel(option.model)
-                } label: {
-                    if option.model == model.state.turnOptions.model {
-                        Label(option.model, systemImage: "checkmark")
-                    } else {
-                        Text(option.model)
-                    }
-                }
-            }
-        } label: {
-            menuLabel(modelTitle, maxWidth: 120)
-        }
-        .disabled(modelOptions.isEmpty)
-        .accessibilityLabel("Model")
-    }
-
-    private var effortMenu: some View {
-        Menu {
-            ForEach(effortOptions, id: \.self) { effort in
-                Button {
-                    model.selectEffort(effort)
-                } label: {
-                    if effort == model.state.turnOptions.effort {
-                        Label(effort, systemImage: "checkmark")
-                    } else {
-                        Text(effort)
-                    }
-                }
-            }
-        } label: {
-            menuLabel(effortTitle, maxWidth: 80)
-        }
-        .disabled(effortOptions.isEmpty)
-        .accessibilityLabel("Effort")
-    }
-
-    private var modelTitle: String {
-        let value = model.state.turnOptions.model
-        return value.isEmpty ? "Model" : value
-    }
-
-    private var effortTitle: String {
-        let value = model.state.turnOptions.effort
-        return value.isEmpty ? "Effort" : value
-    }
-
-    private func menuLabel(_ text: String, maxWidth: CGFloat) -> some View {
-        HStack(spacing: 4) {
-            Text(text)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(Theme.foreground)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.caption2)
-                .foregroundStyle(Theme.mutedForeground)
-        }
-        .frame(maxWidth: maxWidth, minHeight: 44, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-
     private var composerRow: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        let running = model.state.hasTurnRunning
+        return HStack(alignment: .bottom, spacing: 8) {
             ComposerTextField(
-                placeholder: "Message",
+                placeholder: running ? "Queue a follow-up…" : "Message",
                 text: Binding(
                     get: { model.state.composerText },
                     set: { model.setComposerText($0) }
@@ -438,12 +437,12 @@ struct CodingChatThreadView: View {
                 isDisabled: false
             )
             .focused($composerFocused)
-            if model.state.hasTurnRunning {
+            .accessibilityIdentifier("coding-composer")
+            if running {
                 stopButton
-            } else {
-                ComposerSendButton(canSend: canTapSend) {
-                    sendMessage()
-                }
+            }
+            ComposerSendButton(canSend: canTapSend) {
+                sendMessage()
             }
         }
     }
@@ -468,11 +467,81 @@ struct CodingChatThreadView: View {
             }
         } label: {
             Image(systemName: "stop.circle.fill")
-                .font(.system(size: 28))
+                .font(.system(size: 30))
                 .foregroundStyle(Theme.destructive)
                 .frame(width: 44, height: 44)
         }
         .disabled(model.state.isStopping)
         .accessibilityLabel("Stop")
+    }
+}
+
+@MainActor
+private struct ContextRing: View {
+    let fraction: Double
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Theme.border, lineWidth: 2.4)
+            Circle()
+                .trim(from: 0, to: min(max(fraction, 0), 1))
+                .stroke(
+                    Theme.primary,
+                    style: StrokeStyle(lineWidth: 2.4, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 15, height: 15)
+    }
+}
+
+@MainActor
+private struct ModelPill: View {
+    let model: String
+    let effort: String
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(model.isEmpty ? "Model" : model)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.foreground)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 150, alignment: .leading)
+                if !effort.isEmpty {
+                    Text(effort)
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(Theme.primary)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Theme.primary.opacity(0.14))
+                        )
+                }
+                Image(systemName: "chevron.down")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(
+                Capsule()
+                    .fill(Theme.card)
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(Theme.border, lineWidth: 1)
+            )
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel("Model and effort")
     }
 }

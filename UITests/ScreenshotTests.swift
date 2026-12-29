@@ -52,14 +52,39 @@ final class ScreenshotTests: XCTestCase {
 
         let hideKeyboard = app.buttons["Hide keyboard"]
         XCTAssertFalse(hideKeyboard.exists, "Hide keyboard must be hidden until the composer has focus")
-        let composerField = app.textFields["Message"].firstMatch
-        let composerTextView = app.textViews["Message"].firstMatch
-        let composer = composerField.exists ? composerField : composerTextView
+        let composer = app.descendants(matching: .any)
+            .matching(identifier: "coding-composer")
+            .firstMatch
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "Composer field is missing")
         composer.tap()
         XCTAssertTrue(hideKeyboard.waitForExistence(timeout: 10), "Hide keyboard must show while the composer has focus")
         hideKeyboard.tap()
         XCTAssertTrue(waitForDisappearance(hideKeyboard), "Hide keyboard must hide once the keyboard is dismissed")
+
+        let modelPill = app.buttons["Model and effort"]
+        XCTAssertTrue(modelPill.waitForExistence(timeout: 10), "Model pill is missing")
+        modelPill.tap()
+        XCTAssertTrue(app.staticTexts["Model & Effort"].waitForExistence(timeout: 10), "Model sheet is missing")
+        capture("coding-model-sheet", theme: theme, into: directory)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(
+            waitForDisappearance(app.staticTexts["Model & Effort"]),
+            "Model sheet must dismiss"
+        )
+
+        let contextPill = app.buttons["Context"]
+        XCTAssertTrue(contextPill.waitForExistence(timeout: 10), "Context pill is missing")
+        contextPill.tap()
+        XCTAssertTrue(
+            app.buttons["Compact context"].waitForExistence(timeout: 10),
+            "Context sheet is missing"
+        )
+        capture("coding-context-sheet", theme: theme, into: directory)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(
+            waitForDisappearance(app.buttons["Compact context"]),
+            "Context sheet must dismiss"
+        )
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
@@ -67,6 +92,18 @@ final class ScreenshotTests: XCTestCase {
         app.staticTexts["Review the release notes"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Running Edit…"].waitForExistence(timeout: 20), "Live status row is missing")
         capture("coding-thread-live", theme: theme, into: directory)
+
+        let liveComposer = app.descendants(matching: .any)
+            .matching(identifier: "coding-composer")
+            .firstMatch
+        XCTAssertTrue(liveComposer.waitForExistence(timeout: 10), "Composer field is missing")
+        liveComposer.tap()
+        liveComposer.typeText("Also capture the Settings theme picker in both Light and Dark.")
+        let sendButton = app.buttons["Send"]
+        XCTAssertTrue(sendButton.waitForExistence(timeout: 10), "Send button is missing")
+        sendButton.tap()
+        XCTAssertTrue(app.staticTexts["QUEUED"].waitForExistence(timeout: 20), "Queued card is missing")
+        capture("coding-thread-queued", theme: theme, into: directory)
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // Desk, Conductor and Runs.

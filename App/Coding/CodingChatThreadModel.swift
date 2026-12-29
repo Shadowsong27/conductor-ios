@@ -69,6 +69,14 @@ final class CodingChatThreadModel: ObservableObject {
         await core.stop()
     }
 
+    func removeQueued(id: String) async {
+        await core.removeQueued(id: id)
+    }
+
+    func compact() async {
+        await core.compact()
+    }
+
     func selectModel(_ model: String) {
         core.selectModel(model)
     }

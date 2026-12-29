@@ -113,7 +113,7 @@ public final class CodingChatsCore {
         }
     }
 
-    public func loadOptions(chatId: String, forceRefresh: Bool = false) async {
+    public func loadOptions(forceRefresh: Bool = false) async {
         guard !isDetached else {
             return
         }
@@ -124,14 +124,11 @@ public final class CodingChatsCore {
         optionsGeneration &+= 1
         let generation = optionsGeneration
         do {
-            let options = try await client.codingChatOptions(chatId: chatId)
+            let options = try await client.codingOptions()
             guard !isDetached, generation == optionsGeneration else {
                 return
             }
             state.options = options
-            if options == nil {
-                hasRequestedOptions = false
-            }
         } catch is CancellationError {
             guard generation == optionsGeneration else {
                 return
