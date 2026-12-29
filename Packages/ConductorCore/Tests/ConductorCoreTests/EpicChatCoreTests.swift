@@ -2266,6 +2266,239 @@ final class EpicChatCoreTests: XCTestCase {
         XCTAssertEqual(core.state.composerText, "First text\nSecond text")
     }
 
+    @MainActor
+    func testComposerDraftKeptWhenTypedWhileStartNewChatIsPending() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+
+        core.setComposerText("before")
+        let newChatTask = Task { @MainActor in await core.startNewChat() }
+        let newChatRequests = await transport.waitForRequestCount(1)
+        XCTAssertEqual(newChatRequests[0].httpMethod, "POST")
+        XCTAssertTrue(
+            newChatRequests[0].url?.absoluteString.hasSuffix("/autopilot-chat/new") == true
+        )
+
+        core.setComposerText("typed while waiting")
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 0,
+                status: 201,
+                EpicTestFixtures.snapshot(sessionId: "s2", turns: 0)
+            )
+        )
+        let sessionsRequests = await transport.waitForRequestCount(2)
+        XCTAssertEqual(
+            sessionsRequests[1].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat/sessions"
+        )
+        XCTAssertTrue(transport.respondJSON(at: 1, "[]"))
+        await newChatTask.value
+
+        XCTAssertEqual(core.state.session?.id, "s2")
+        XCTAssertEqual(core.state.composerText, "typed while waiting")
+    }
+
+    @MainActor
+    func testLateActivePollAfterPastSessionOpensKeepsPastCards() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+
+        let pollTask = Task { @MainActor in await core.pollActions() }
+        let pollRequests = await transport.waitForRequestCount(1)
+        XCTAssertEqual(
+            pollRequests[0].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat/actions"
+        )
+
+        let openTask = Task { @MainActor in await core.openSession(id: "past-1") }
+        let sessionRequests = await transport.waitForRequestCount(2)
+        XCTAssertEqual(sessionRequests[1].url?.path, "/api/v1/conductor/sessions/past-1")
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 1,
+                EpicTestFixtures.pastSession(
+                    id: "past-1",
+                    messages: [EpicTestFixtures.user("old")]
+                )
+            )
+        )
+        let pastActionRequests = await transport.waitForRequestCount(3)
+        XCTAssertEqual(
+            pastActionRequests[2].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat/actions"
+        )
+        XCTAssertTrue(
+            pastActionRequests[2].url?.absoluteString
+                .contains("session_id=past-1") == true
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 2,
+                EpicTestFixtures.actions(
+                    sessionId: "past-1",
+                    turns: 0,
+                    actionJSON: [EpicTestFixtures.action(id: "past")]
+                )
+            )
+        )
+        await openTask.value
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+        XCTAssertEqual(core.state.actions.map(\.id), ["past"])
+
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 0,
+                EpicTestFixtures.actions(
+                    sessionId: "s1",
+                    turns: 0,
+                    truncated: true,
+                    actionJSON: [EpicTestFixtures.action(id: "live")]
+                )
+            )
+        )
+        await pollTask.value
+
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+        XCTAssertEqual(core.state.actions.map(\.id), ["past"])
+        XCTAssertFalse(core.state.actionsTruncated)
+    }
+
+    @MainActor
+    func testFailedChatReadAfterPollRetriesOnNextIdenticalPoll() async throws {
+        let (core, transport) = try makeCore(responses: EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(
+                sessionId: "s1",
+                turns: 1,
+                messages: [EpicTestFixtures.user("hello")]
+            ),
+            mode: "standard",
+            actions: EpicTestFixtures.actions(sessionId: "s1", turns: 1)
+        ) + [
+            EpicTestFixtures.success(EpicTestFixtures.actions(sessionId: "s1", turns: 2)),
+            EpicTestFixtures.failure(500, code: "boom", message: "bad"),
+            EpicTestFixtures.success(EpicTestFixtures.actions(sessionId: "s1", turns: 2)),
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(
+                    sessionId: "s1",
+                    turns: 2,
+                    messages: [
+                        EpicTestFixtures.user("hello"),
+                        EpicTestFixtures.assistant("reply"),
+                    ]
+                )
+            ),
+        ])
+
+        await core.activate()
+        XCTAssertEqual(core.state.messages.map(\.text), ["hello"])
+
+        await core.pollActions()
+        XCTAssertNotNil(core.state.error)
+        XCTAssertEqual(core.state.messages.map(\.text), ["hello"])
+
+        await core.pollActions()
+        XCTAssertNil(core.state.error)
+        XCTAssertEqual(core.state.messages.map(\.text), ["hello", "reply"])
+        XCTAssertEqual(transport.requests.count, 9)
+    }
+
+    @MainActor
+    func testDelayedLoadAfterFollowStoredReplyKeepsReplyAndStopsStreaming() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(
+            epicId: EpicTestFixtures.epicID,
+            client: client,
+            sleep: { _ in await Task.yield() }
+        )
+        await activateControlled(core, transport, mode: "standard")
+
+        core.setComposerText("go")
+        let sendTask = Task { @MainActor in await core.send() }
+        let sendRequests = await transport.waitForRequestCount(6)
+        XCTAssertEqual(
+            sendRequests[5].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+        XCTAssertEqual(sendRequests[5].httpMethod, "POST")
+        XCTAssertTrue(
+            transport.respond(
+                at: 5,
+                with: HTTPResponse(statusCode: 200, headers: [:], body: Data())
+            )
+        )
+        await sendTask.value
+
+        let streamRequests = await transport.waitForRequestCount(7)
+        XCTAssertEqual(
+            streamRequests[6].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat/stream"
+        )
+
+        let loadTask = Task { @MainActor in await core.load() }
+        let loadRequests = await transport.waitForRequestCount(8)
+        XCTAssertEqual(
+            loadRequests[7].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+        XCTAssertEqual(loadRequests[7].httpMethod, "GET")
+
+        XCTAssertTrue(
+            transport.respond(
+                at: 6,
+                with: HTTPResponse(statusCode: 200, headers: [:], body: Data())
+            )
+        )
+        let followRequests = await transport.waitForRequestCount(9)
+        XCTAssertEqual(
+            followRequests[8].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 8,
+                EpicTestFixtures.snapshot(
+                    sessionId: "s1",
+                    turns: 2,
+                    turnInProgress: false,
+                    messages: [
+                        EpicTestFixtures.user("go"),
+                        EpicTestFixtures.assistant("reply"),
+                    ]
+                )
+            )
+        )
+        await waitUntil {
+            core.state.messages.map(\.text) == ["go", "reply"]
+                && !core.state.turnInProgress
+        }
+
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 7,
+                EpicTestFixtures.snapshot(
+                    sessionId: "s1",
+                    turns: 1,
+                    turnInProgress: true,
+                    messages: [
+                        EpicTestFixtures.user("old"),
+                        EpicTestFixtures.assistant("old reply"),
+                    ]
+                )
+            )
+        )
+        await loadTask.value
+
+        XCTAssertEqual(core.state.messages.map(\.text), ["go", "reply"])
+        XCTAssertFalse(core.state.turnInProgress)
+        XCTAssertNil(core.state.liveTurn)
+        XCTAssertFalse(core.state.isLoading)
+        core.deactivate()
+    }
+
     // MARK: - ios-epic-chat-ui 1.1 (D3)
 
     @MainActor
