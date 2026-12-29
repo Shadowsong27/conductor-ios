@@ -1602,6 +1602,209 @@ final class EpicChatCoreTests: XCTestCase {
         core.deactivate()
     }
 
+    // MARK: - 5.1 (re-plan)
+
+    @MainActor
+    func testLateSendSuccessAfterPastSessionOpensDoesNotFollow() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        await activateControlled(core, transport, mode: "standard")
+
+        core.setComposerText("hello")
+        let sendTask = Task { @MainActor in await core.send() }
+        let sendRequests = await transport.waitForRequestCount(6)
+        XCTAssertEqual(sendRequests[5].httpMethod, "POST")
+        XCTAssertEqual(
+            sendRequests[5].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+
+        let openTask = Task { @MainActor in await core.openSession(id: "past-1") }
+        let sessionRequests = await transport.waitForRequestCount(7)
+        XCTAssertEqual(sessionRequests[6].url?.path, "/api/v1/conductor/sessions/past-1")
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 6,
+                EpicTestFixtures.pastSession(
+                    id: "past-1",
+                    messages: [EpicTestFixtures.user("old"), EpicTestFixtures.assistant("old reply")]
+                )
+            )
+        )
+        let pastActionRequests = await transport.waitForRequestCount(8)
+        XCTAssertTrue(
+            pastActionRequests[7].url?.absoluteString
+                .contains("autopilot-chat/actions?session_id=past-1") == true
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 7,
+                EpicTestFixtures.actions(sessionId: "past-1", turns: 2)
+            )
+        )
+        await openTask.value
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+
+        XCTAssertTrue(
+            transport.respond(
+                at: 5,
+                with: HTTPResponse(statusCode: 200, headers: [:], body: Data())
+            )
+        )
+        await sendTask.value
+
+        for _ in 0..<100 {
+            await Task.yield()
+        }
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+        XCTAssertFalse(core.state.turnInProgress)
+        XCTAssertNil(core.state.liveTurn)
+        XCTAssertFalse(core.state.isSending)
+        XCTAssertTrue(
+            transport.requests.allSatisfy {
+                $0.url?.path.hasSuffix("/autopilot-chat/stream") != true
+            }
+        )
+
+        let activeTask = Task { @MainActor in await core.openActive() }
+        let activeLoad = await transport.waitForRequestCount(9)
+        XCTAssertEqual(
+            activeLoad[8].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat"
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 8,
+                EpicTestFixtures.snapshot(sessionId: "open-1", turns: 2, turnInProgress: true)
+            )
+        )
+
+        var streamIndex: Int?
+        for _ in 0..<4000 where streamIndex == nil {
+            for (index, request) in transport.requests.enumerated() where index >= 9 {
+                let path = request.url?.path ?? ""
+                if path.hasSuffix("/autopilot-chat/stream") {
+                    streamIndex = index
+                } else if path.hasSuffix("/autopilot-chat/actions") {
+                    _ = transport.respondJSON(
+                        at: index,
+                        EpicTestFixtures.actions(sessionId: "open-1", turns: 2)
+                    )
+                }
+            }
+            if streamIndex == nil {
+                await Task.yield()
+            }
+        }
+        let foundStream = try XCTUnwrap(streamIndex)
+        XCTAssertTrue(core.state.turnInProgress)
+        XCTAssertTrue(
+            transport.respond(
+                at: foundStream,
+                with: HTTPResponse(statusCode: 200, headers: [:], body: Data())
+            )
+        )
+
+        var followReadIndex: Int?
+        for _ in 0..<4000 where followReadIndex == nil {
+            for (index, request) in transport.requests.enumerated()
+                where index >= 9 && index != foundStream
+            {
+                let path = request.url?.path ?? ""
+                if path.hasSuffix("/autopilot-chat/actions") {
+                    _ = transport.respondJSON(
+                        at: index,
+                        EpicTestFixtures.actions(sessionId: "open-1", turns: 2)
+                    )
+                } else if path == "/api/v1/conductor/epics/epic-1/autopilot-chat",
+                          followReadIndex == nil {
+                    if transport.respondJSON(
+                        at: index,
+                        EpicTestFixtures.snapshot(
+                            sessionId: "open-1",
+                            turns: 2,
+                            turnInProgress: false
+                        )
+                    ) {
+                        followReadIndex = index
+                    }
+                }
+            }
+            if followReadIndex == nil {
+                await Task.yield()
+            }
+        }
+        XCTAssertNotNil(followReadIndex)
+        await activeTask.value
+        XCTAssertNil(core.state.pastSession)
+        XCTAssertFalse(core.state.turnInProgress)
+    }
+
+    @MainActor
+    func testLateCompactSuccessAfterPastSessionOpensDoesNotFollow() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+        await activateControlled(core, transport, mode: "standard")
+        XCTAssertTrue(core.state.canCompact)
+
+        let compactTask = Task { @MainActor in await core.compact() }
+        let compactRequests = await transport.waitForRequestCount(6)
+        XCTAssertEqual(compactRequests[5].httpMethod, "POST")
+        XCTAssertEqual(
+            compactRequests[5].url?.path,
+            "/api/v1/conductor/epics/epic-1/autopilot-chat/compact"
+        )
+
+        let openTask = Task { @MainActor in await core.openSession(id: "past-1") }
+        let sessionRequests = await transport.waitForRequestCount(7)
+        XCTAssertEqual(sessionRequests[6].url?.path, "/api/v1/conductor/sessions/past-1")
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 6,
+                EpicTestFixtures.pastSession(
+                    id: "past-1",
+                    messages: [EpicTestFixtures.user("old"), EpicTestFixtures.assistant("old reply")]
+                )
+            )
+        )
+        let pastActionRequests = await transport.waitForRequestCount(8)
+        XCTAssertTrue(
+            pastActionRequests[7].url?.absoluteString
+                .contains("autopilot-chat/actions?session_id=past-1") == true
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 7,
+                EpicTestFixtures.actions(sessionId: "past-1", turns: 2)
+            )
+        )
+        await openTask.value
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+
+        XCTAssertTrue(
+            transport.respond(
+                at: 5,
+                with: HTTPResponse(statusCode: 200, headers: [:], body: Data())
+            )
+        )
+        await compactTask.value
+
+        for _ in 0..<100 {
+            await Task.yield()
+        }
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+        XCTAssertFalse(core.state.turnInProgress)
+        XCTAssertNil(core.state.liveTurn)
+        XCTAssertFalse(core.state.isCompacting)
+        XCTAssertTrue(
+            transport.requests.allSatisfy {
+                $0.url?.path.hasSuffix("/autopilot-chat/stream") != true
+            }
+        )
+    }
+
     // MARK: - 3.3
 
     @MainActor

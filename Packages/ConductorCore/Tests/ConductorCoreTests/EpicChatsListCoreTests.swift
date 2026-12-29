@@ -256,5 +256,20 @@ final class EpicChatsListCoreTests: XCTestCase {
         await failingTask.value
         XCTAssertNil(core.state.rows.first(where: { $0.id == "e3" })?.repliedAt)
         XCTAssertNil(core.state.error)
+
+        let refailTask = Task { @MainActor in await core.loadReplyTime(for: "e1") }
+        let refailRequests = await transport.waitForRequestCount(5)
+        XCTAssertEqual(
+            refailRequests[4].url?.path,
+            "/api/v1/conductor/epics/e1/autopilot-chat/sessions"
+        )
+        XCTAssertTrue(transport.respondJSON(
+            at: 4,
+            status: 500,
+            "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}"
+        ))
+        await refailTask.value
+        XCTAssertNil(core.state.rows.first(where: { $0.id == "e1" })?.repliedAt)
+        XCTAssertNil(core.state.error)
     }
 }

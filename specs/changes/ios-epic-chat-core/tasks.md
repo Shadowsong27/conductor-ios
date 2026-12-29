@@ -227,7 +227,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 In `Chat/EpicChatCore.swift`, guard the `.started` branch of `send()` and the success path of
+- [x] 5.1 In `Chat/EpicChatCore.swift`, guard the `.started` branch of `send()` and the success path of
       `compact()`: when `state.pastSession != nil` after the await, start no follow and set no turn
       state (D13). Add one test each to `EpicChatCoreTests.swift`.
 <!-- opsx:tdd:5.1:begin -->
@@ -241,7 +241,7 @@ No task changes a file under `App/` or `UITests/`. The screens are the follow-on
     - TC2: compact() on an idle chat with turns; while its POST is held, openSession(id:) reads past-1 and its actions; then the POST answers 200 -> pastSession is still past-1, turnInProgress false, liveTurn nil, isCompacting false, and no stream request was made
     - TC3: send() and compact() that answer 200 with no past session open -> covered by testTC1SendWithNoSessionStreamsLiveTextThenStoredReply and testTC5CompactGuardsAndFollowsTurn
 <!-- opsx:tdd:5.1:end -->
-- [ ] 5.2 In `Chat/EpicChatsListCore.swift`, clear the row's `repliedAt` when `loadReplyTime(for:)` fails
+- [x] 5.2 In `Chat/EpicChatsListCore.swift`, clear the row's `repliedAt` when `loadReplyTime(for:)` fails
       with an error other than cancellation (D14). Extend
       `testTC3LoadReplyTimeSkipsPausedAndIgnoresFailure`; add no new test function.
 <!-- opsx:tdd:5.2:begin -->

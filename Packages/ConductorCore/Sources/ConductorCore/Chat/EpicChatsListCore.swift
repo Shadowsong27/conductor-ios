@@ -209,6 +209,13 @@ public final class EpicChatsListCore {
         } catch is CancellationError {
             return
         } catch {
+            guard let current = state.rows.firstIndex(where: { $0.id == epicId }) else {
+                return
+            }
+            guard state.rows[current].mode != .paused else {
+                return
+            }
+            state.rows[current].repliedAt = nil
             return
         }
     }

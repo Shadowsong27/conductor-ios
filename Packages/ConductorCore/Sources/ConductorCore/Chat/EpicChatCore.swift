@@ -277,6 +277,10 @@ public final class EpicChatCore {
                     state.pendingText = outgoing
                     pendingBaseline = baseline
                 }
+                if state.pastSession != nil {
+                    state.isSending = false
+                    return
+                }
                 readGeneration &+= 1
                 state.isLoading = false
                 state.hasLoaded = true
@@ -364,6 +368,9 @@ public final class EpicChatCore {
         defer { state.isCompacting = false }
         do {
             try await client.compactEpicChat(epicId: epicId)
+            if state.pastSession != nil {
+                return
+            }
             readGeneration &+= 1
             state.isLoading = false
             state.hasLoaded = true
