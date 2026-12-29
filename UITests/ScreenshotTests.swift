@@ -49,6 +49,24 @@ final class ScreenshotTests: XCTestCase {
         let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The coding thread must hide the tab bar")
         capture("coding-thread", theme: theme, into: directory)
+
+        let hideKeyboard = app.buttons["Hide keyboard"]
+        XCTAssertFalse(hideKeyboard.exists, "Hide keyboard must be hidden until the composer has focus")
+        let composerField = app.textFields["Message"].firstMatch
+        let composerTextView = app.textViews["Message"].firstMatch
+        let composer = composerField.exists ? composerField : composerTextView
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "Composer field is missing")
+        composer.tap()
+        XCTAssertTrue(hideKeyboard.waitForExistence(timeout: 10), "Hide keyboard must show while the composer has focus")
+        hideKeyboard.tap()
+        XCTAssertTrue(waitForDisappearance(hideKeyboard), "Hide keyboard must hide once the keyboard is dismissed")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        XCTAssertTrue(app.staticTexts["Review the release notes"].waitForExistence(timeout: 20), "Running chat fixture is missing")
+        app.staticTexts["Review the release notes"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Running Edit…"].waitForExistence(timeout: 20), "Live status row is missing")
+        capture("coding-thread-live", theme: theme, into: directory)
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // Desk, Conductor and Runs.
@@ -267,6 +285,14 @@ final class ScreenshotTests: XCTestCase {
         )
         let result = XCTWaiter().wait(for: [expectation], timeout: timeout)
         XCTAssertEqual(result, .completed, "\(element) must be selected")
+    }
+
+    private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: element
+        )
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
     private func capture(_ name: String, theme: String, into directory: URL) {

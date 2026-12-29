@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 import ConductorCore
 #if canImport(FoundationNetworking)
@@ -83,6 +84,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
     @MainActor
     private func makeCore(
         _ results: [Result<HTTPResponse, any Error>],
+        now: @escaping @MainActor () -> Date = { Date() },
         sleep: @escaping @MainActor (TimeInterval) async -> Void = { _ in
             await Task.yield()
         }
@@ -92,6 +94,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         let core = CodingChatThreadCore(
             chatId: CodingChatTestFixtures.chatID,
             client: client,
+            now: now,
             sleep: sleep
         )
         return (core, transport)
@@ -156,7 +159,11 @@ final class CodingChatThreadCoreTests: XCTestCase {
             }
         }
 
+        let activeStartedAt = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-12-26T03:04:00+00:00")
+        )
         await core.activate()
+        XCTAssertEqual(core.state.turnStartedAt, activeStartedAt)
         await waitUntil {
             transport.requests.count >= 3
                 && core.state.liveTurn == nil
@@ -167,6 +174,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertEqual(core.state.messages.map(\.role), ["user", "assistant"])
         XCTAssertEqual(core.state.messages.last?.text, "live reply")
         XCTAssertNil(core.state.liveTurn)
+        XCTAssertNil(core.state.turnStartedAt)
         XCTAssertEqual(core.state.sessionId, "s1")
         XCTAssertNil(core.state.error)
         XCTAssertEqual(transport.requests.count, 3)
@@ -182,6 +190,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
 
     @MainActor
     func testSendPostsTurnOptionsShowsPendingUntilReloadAndHandlesConflict() async throws {
+        let fixedNow = Date(timeIntervalSince1970: 1_800_000_000)
         let (core, transport) = try makeCore([
             .success(jsonResponse(
                 200,
@@ -206,7 +215,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
                     ]
                 )
             )),
-        ])
+        ], now: { fixedNow })
         await core.activate()
         core.selectModel("m-claude-high")
         core.selectMode(.plan)
@@ -215,6 +224,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
         await core.send("fix it")
         XCTAssertEqual(core.state.pendingText, "fix it")
         XCTAssertEqual(core.state.composerText, "")
+        XCTAssertEqual(core.state.turnStartedAt, fixedNow)
 
         let postBody = try bodyObject(of: transport.requests[1])
         XCTAssertEqual(postBody["message"] as? String, "fix it")

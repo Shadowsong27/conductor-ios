@@ -6,6 +6,19 @@ struct ToolCallCard: View {
     let tool: CodingToolCall
     let isExpanded: Bool
     let onToggle: () -> Void
+    let isEmbedded: Bool
+
+    init(
+        tool: CodingToolCall,
+        isExpanded: Bool,
+        onToggle: @escaping () -> Void,
+        isEmbedded: Bool = false
+    ) {
+        self.tool = tool
+        self.isExpanded = isExpanded
+        self.onToggle = onToggle
+        self.isEmbedded = isEmbedded
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,10 +34,12 @@ struct ToolCallCard: View {
         .background(
             RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
                 .fill(Theme.card)
+                .opacity(isEmbedded ? 0 : 1)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
                 .strokeBorder(Theme.border, lineWidth: 1)
+                .opacity(isEmbedded ? 0 : 1)
         )
     }
 
@@ -51,23 +66,8 @@ struct ToolCallCard: View {
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder
     private var statusMark: some View {
-        if !tool.isFinished {
-            ProgressView()
-                .controlSize(.mini)
-                .accessibilityLabel("Running")
-        } else if tool.isError {
-            Image(systemName: "xmark.circle")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.destructive)
-                .accessibilityLabel("Failed")
-        } else {
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.mutedForeground)
-                .accessibilityLabel("Done")
-        }
+        ToolStatusMark(isRunning: !tool.isFinished, isError: tool.isError)
     }
 
     private var summaryText: String {
@@ -114,6 +114,85 @@ struct ToolCallCard: View {
 
     private func resultSizeText(_ count: Int) -> String {
         count == 1 ? "1 character" : "\(count) characters"
+    }
+}
+
+@MainActor
+struct ToolGroupCard: View {
+    let tools: [CodingToolCall]
+    let isExpanded: Bool
+    let isRunning: Bool
+    let expandedTools: Set<String>
+    let rowIndex: Int
+    let firstPartIndex: Int
+    let onToggle: () -> Void
+    let onToggleTool: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: onToggle) {
+                header
+            }
+            .buttonStyle(.plain)
+            if isExpanded {
+                Rectangle()
+                    .fill(Theme.border)
+                    .frame(height: 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(tools.indices, id: \.self) { offset in
+                        let tool = tools[offset]
+                        let key = CodingMessageRow.toolKey(
+                            id: tool.id,
+                            rowIndex: rowIndex,
+                            partIndex: firstPartIndex + offset
+                        )
+                        ToolCallCard(
+                            tool: tool,
+                            isExpanded: expandedTools.contains(key),
+                            onToggle: { onToggleTool(key) },
+                            isEmbedded: true
+                        )
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                .fill(Theme.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                .strokeBorder(Theme.border, lineWidth: 1)
+        )
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            statusMark
+            Text(CodingToolGroups.summary(tools))
+                .font(.footnote)
+                .foregroundStyle(Theme.foreground)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                .font(.caption2)
+                .foregroundStyle(Theme.mutedForeground)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var statusMark: some View {
+        ToolStatusMark(
+            isRunning: isRunning,
+            isError: tools.contains(where: { $0.isError })
+        )
     }
 }
 
@@ -208,5 +287,40 @@ private struct ToolCallRowLayout: Layout {
             )
             x += size.width + spacing
         }
+    }
+}
+
+/// Pulse dot while running, red cross on failure, green check when done.
+/// One mapping shared by group headers, tool rows and the live status row.
+@MainActor
+struct ToolStatusMark: View {
+    let isRunning: Bool
+    let isError: Bool
+
+    var body: some View {
+        if isRunning {
+            PulseDot()
+        } else if isError {
+            Image(systemName: "xmark.circle")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.destructive)
+                .accessibilityLabel("Failed")
+        } else {
+            Image(systemName: "checkmark")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.success)
+                .accessibilityLabel("Done")
+        }
+    }
+}
+
+@MainActor
+struct PulseDot: View {
+    var body: some View {
+        Image(systemName: "circle.fill")
+            .font(.system(size: 8))
+            .foregroundStyle(Theme.primary)
+            .symbolEffect(.pulse)
+            .accessibilityLabel("Running")
     }
 }

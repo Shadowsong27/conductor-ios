@@ -33,6 +33,88 @@ final class MarkdownBlocksTests: XCTestCase {
         XCTAssertEqual(backtickInInfo, [
             .paragraph("```make test``` runs the suite.\nsecond line"),
         ])
+
+        let markersInside = MarkdownBlocks.split("```md\n# x\n- y\n| a | b |\n| --- | --- |\n```")
+        XCTAssertEqual(markersInside, [
+            .code(language: "md", text: "# x\n- y\n| a | b |\n| --- | --- |"),
+        ])
+    }
+
+    func testSplitsHeadingsListsQuotesTablesAndRules() {
+        XCTAssertEqual(MarkdownBlocks.split("# Title\n### Sub ##\ntext"), [
+            .heading(level: 1, text: "Title"),
+            .heading(level: 3, text: "Sub"),
+            .paragraph("text"),
+        ])
+        XCTAssertEqual(MarkdownBlocks.split("#nospace"), [.paragraph("#nospace")])
+        XCTAssertEqual(MarkdownBlocks.split("####### seven"), [.paragraph("####### seven")])
+
+        XCTAssertEqual(MarkdownBlocks.split("- a\n  - b\n- c"), [
+            .list(ordered: false, items: [
+                MarkdownListItem(level: 0, text: "a"),
+                MarkdownListItem(level: 1, text: "b"),
+                MarkdownListItem(level: 0, text: "c"),
+            ]),
+        ])
+        XCTAssertEqual(MarkdownBlocks.split("1. one\n2) two"), [
+            .list(ordered: true, items: [
+                MarkdownListItem(level: 0, number: 1, text: "one"),
+                MarkdownListItem(level: 0, number: 2, text: "two"),
+            ]),
+        ])
+        XCTAssertEqual(MarkdownBlocks.split("- a\n  continued text\n- c"), [
+            .list(ordered: false, items: [
+                MarkdownListItem(level: 0, text: "a continued text"),
+                MarkdownListItem(level: 0, text: "c"),
+            ]),
+        ])
+        XCTAssertEqual(MarkdownBlocks.split("- a\n1. b"), [
+            .list(ordered: false, items: [MarkdownListItem(level: 0, text: "a")]),
+            .list(ordered: true, items: [MarkdownListItem(level: 0, number: 1, text: "b")]),
+        ])
+
+        XCTAssertEqual(MarkdownBlocks.split("> q1\n> q2\nafter"), [
+            .quote("q1\nq2"),
+            .paragraph("after"),
+        ])
+
+        XCTAssertEqual(
+            MarkdownBlocks.split("| A | B |\n|:--|--:|\n| 1 | 2 \\| x |\n| 3 |"),
+            [
+                .table(
+                    header: ["A", "B"],
+                    alignments: [.leading, .trailing],
+                    rows: [
+                        ["1", "2 | x"],
+                        ["3", ""],
+                    ]
+                ),
+            ]
+        )
+        XCTAssertEqual(
+            MarkdownBlocks.split("| A | B |\nnot a delimiter"),
+            [.paragraph("| A | B |\nnot a delimiter")]
+        )
+        XCTAssertEqual(
+            MarkdownBlocks.split("A | B\n:-- | --:\n1 | 2"),
+            [
+                .table(
+                    header: ["A", "B"],
+                    alignments: [.leading, .trailing],
+                    rows: [["1", "2"]]
+                ),
+            ]
+        )
+
+        XCTAssertEqual(MarkdownBlocks.split("a\n\n---\n\n***"), [
+            .paragraph("a"),
+            .rule,
+            .rule,
+        ])
+        XCTAssertEqual(MarkdownBlocks.split("text\n---"), [
+            .paragraph("text"),
+            .rule,
+        ])
     }
 
     func testSplitsTildeFenceAndUnclosedFenceToEnd() {
