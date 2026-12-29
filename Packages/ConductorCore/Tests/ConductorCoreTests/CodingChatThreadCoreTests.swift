@@ -1370,7 +1370,7 @@ final class CodingChatThreadCoreTests: XCTestCase {
             "https://conductor.example.test\(CodingChatTestFixtures.streamPath)"
         )
         XCTAssertNotNil(startedCore.state.liveTurn)
-        XCTAssertNil(startedCore.state.pendingText)
+        XCTAssertEqual(startedCore.state.pendingText, "next")
         XCTAssertFalse(startedCore.state.isSending)
         startedCore.deactivate()
         _ = startedTransport.respond(at: 3, with: jsonResponse(200, doneStream))

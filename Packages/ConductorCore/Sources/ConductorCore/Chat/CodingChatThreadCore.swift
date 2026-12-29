@@ -266,7 +266,18 @@ public final class CodingChatThreadCore {
             case .queued(_, let queue):
                 state.queuedMessages = queue
                 state.isSending = false
+                if !queuing {
+                    // The chat looked idle but another client had a turn running: the
+                    // message is queued server-side, so drop the pending bubble and resync.
+                    state.pendingText = nil
+                    await load()
+                }
             case .started(let started):
+                if queuing {
+                    // The turn ended before this send: the server started a new turn from it.
+                    state.pendingText = outgoing
+                    pendingBaseline = Self.userMessageCount(matching: outgoing, in: state.messages)
+                }
                 readGeneration &+= 1
                 state.isLoading = false
                 state.hasLoaded = true
@@ -281,13 +292,13 @@ public final class CodingChatThreadCore {
                 }
             }
         } catch is CancellationError {
-            finishSendFailure(outgoing)
+            finishSendFailure(outgoing, clearPending: !queuing)
         } catch {
             if Self.hasCode(error, "turn_in_progress") {
-                finishSendFailure(outgoing, showError: false)
+                finishSendFailure(outgoing, showError: false, clearPending: !queuing)
                 await load()
             } else {
-                finishSendFailure(outgoing, error: error)
+                finishSendFailure(outgoing, error: error, clearPending: !queuing)
             }
         }
     }
@@ -400,10 +411,13 @@ public final class CodingChatThreadCore {
     private func finishSendFailure(
         _ outgoing: String,
         error: Error? = nil,
-        showError: Bool = true
+        showError: Bool = true,
+        clearPending: Bool = true
     ) {
         state.isSending = false
-        state.pendingText = nil
+        if clearPending {
+            state.pendingText = nil
+        }
         if state.composerText.isEmpty {
             state.composerText = outgoing
         }

@@ -22,6 +22,13 @@ struct CodingContextSheet: View {
             windowCard
             fieldsCard
             Spacer(minLength: 0)
+            if let error = model.state.error, !error.isEmpty {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(Theme.destructive)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("context-sheet-error")
+            }
             compactButton
         }
         .padding(.horizontal, 14)
