@@ -86,7 +86,8 @@ public final class EpicBriefCore {
                     limit: Self.pageSize,
                     offset: offset
                 )
-                collected.append(contentsOf: page)
+                let seen = Set(collected.map(\.id))
+                collected.append(contentsOf: page.filter { !seen.contains($0.id) })
                 if page.count < Self.pageSize {
                     break
                 }

@@ -287,7 +287,7 @@ public final class EpicChatCore {
     }
 
     public func stop() async {
-        guard state.session != nil, !state.isStopping else {
+        guard state.session != nil || state.turnInProgress, !state.isStopping else {
             return
         }
         state.isStopping = true
@@ -370,6 +370,7 @@ public final class EpicChatCore {
             return
         }
         state.error = nil
+        let composerAtStart = state.composerText
         do {
             let snapshot = try await client.newEpicChat(epicId: epicId)
             readGeneration &+= 1
@@ -382,7 +383,11 @@ public final class EpicChatCore {
             state.turnInProgress = snapshot.turnInProgress
             state.turnStartedAt = nil
             state.pendingText = nil
-            state.composerText = ""
+            state.actions = []
+            state.actionsTruncated = false
+            if state.composerText == composerAtStart {
+                state.composerText = ""
+            }
             state.isLoading = false
             state.hasLoaded = true
             if let session = snapshot.session, !state.hasChangedPick {
@@ -444,11 +449,15 @@ public final class EpicChatCore {
     // MARK: - Action poll
 
     public func refreshActions() async {
+        let requestedPastId = state.pastSession?.id
         do {
             let list = try await client.epicActions(
                 epicId: epicId,
-                sessionId: state.pastSession?.id
+                sessionId: requestedPastId
             )
+            guard state.pastSession?.id == requestedPastId else {
+                return
+            }
             applyActionList(list)
         } catch is CancellationError {
             return
@@ -468,6 +477,9 @@ public final class EpicChatCore {
         let hadBaseline = hasActionBaseline
         do {
             let list = try await client.epicActions(epicId: epicId, sessionId: nil)
+            guard state.pastSession == nil else {
+                return
+            }
             applyActionList(list)
             guard hadBaseline else {
                 return
@@ -479,10 +491,12 @@ public final class EpicChatCore {
                 await loadSessions()
                 if !isFollowing {
                     await load()
+                    restoreActionBaselineIfReadFailed(id: previousId, turns: previousTurns, running: previousTurnInProgress)
                 }
             } else if turnsChanged || turnStateChanged {
                 if !isFollowing {
                     await load()
+                    restoreActionBaselineIfReadFailed(id: previousId, turns: previousTurns, running: previousTurnInProgress)
                 }
             }
         } catch is CancellationError {
@@ -598,6 +612,17 @@ public final class EpicChatCore {
         } catch {
             return
         }
+    }
+
+    /// Keeps the chat reload pending: when the read after a detected change failed,
+    /// the old baseline returns so the next poll sees the change again.
+    private func restoreActionBaselineIfReadFailed(id: String?, turns: Int, running: Bool) {
+        guard state.error != nil else {
+            return
+        }
+        actionSessionId = id
+        actionSessionTurns = turns
+        actionTurnInProgress = running
     }
 
     private func applyActionList(_ list: EpicActionList) {
@@ -777,9 +802,16 @@ public final class EpicChatCore {
                 }
             }
             do {
+                readGeneration &+= 1
+                let read = readGeneration
                 let snapshot = try await client.epicChat(epicId: epicId)
                 guard isCurrent(generation) else {
                     return
+                }
+                guard read == readGeneration else {
+                    await sleep(retryDelay)
+                    needStream = false
+                    continue
                 }
                 failedReads = 0
                 applyFollowSnapshot(snapshot)
