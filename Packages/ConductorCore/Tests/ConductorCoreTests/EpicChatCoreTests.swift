@@ -145,10 +145,11 @@ private enum EpicTestFixtures {
     static func action(
         id: String,
         kind: String = "answer",
-        at: String = "2026-12-29T10:00:00Z"
+        at: String = "2026-12-29T10:00:00Z",
+        decisionStatus: String = "active"
     ) -> String {
         """
-        {"id": "\(id)", "kind": "\(kind)", "at": "\(at)", "item_key": "HARN-1", "decision": {"id": "d-\(id)", "question": "Q", "decision": "D", "rationale": "R", "status": "active"}}
+        {"id": "\(id)", "kind": "\(kind)", "at": "\(at)", "item_key": "HARN-1", "decision": {"id": "d-\(id)", "question": "Q", "decision": "D", "rationale": "R", "status": "\(decisionStatus)"}}
         """
     }
 
@@ -943,6 +944,120 @@ final class EpicChatCoreTests: XCTestCase {
         await nextPollTask.value
         XCTAssertEqual(core.state.messages.map(\.text), ["fresh", "reply"])
         XCTAssertTrue(core.state.actions.isEmpty)
+    }
+
+    @MainActor
+    func testOpenPastSessionClearsActiveCardsWhenPastActionsFail() async throws {
+        let (core, _) = try makeCore(responses: EpicTestFixtures.activateResponses(
+            snapshot: EpicTestFixtures.snapshot(sessionId: "open-1", turns: 1),
+            mode: "standard",
+            sessions: "[\(EpicTestFixtures.sessionEntry(id: "open-1", turns: 1))]",
+            actions: EpicTestFixtures.actions(
+                sessionId: "open-1",
+                turns: 1,
+                actionJSON: [EpicTestFixtures.action(id: "live")]
+            )
+        ) + [
+            EpicTestFixtures.success(
+                EpicTestFixtures.pastSession(
+                    id: "past-1",
+                    messages: [EpicTestFixtures.user("old")]
+                )
+            ),
+            EpicTestFixtures.failure(500, code: "boom", message: "bad"),
+        ])
+
+        await core.activate()
+        XCTAssertEqual(core.state.actions.map(\.id), ["live"])
+
+        await core.openSession(id: "past-1")
+        XCTAssertEqual(core.state.pastSession?.id, "past-1")
+        XCTAssertTrue(core.state.actions.isEmpty)
+        XCTAssertFalse(core.state.actionsTruncated)
+        XCTAssertEqual(
+            core.state.actionsError,
+            AppSessionCore.message(
+                for: ConductorAPIError.server(status: 500, code: "boom", message: "bad")
+            )
+        )
+    }
+
+    @MainActor
+    func testLateActionPollDoesNotOverwriteNewerRefreshDecisionStatus() async throws {
+        let transport = ControlledTransport()
+        let client = try testClient(transport: transport)
+        let core = EpicChatCore(epicId: EpicTestFixtures.epicID, client: client)
+
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(
+            transport.respondJSON(at: 0, EpicTestFixtures.snapshot(sessionId: "s1", turns: 1))
+        )
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertTrue(
+            transport.respondJSON(at: 1, EpicTestFixtures.policy(epicMode: "standard"))
+        )
+        _ = await transport.waitForRequestCount(3)
+        XCTAssertTrue(transport.respondJSON(at: 2, "[]"))
+        _ = await transport.waitForRequestCount(4)
+        XCTAssertTrue(transport.respondJSON(at: 3, EpicTestFixtures.options))
+        _ = await transport.waitForRequestCount(5)
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 4,
+                EpicTestFixtures.actions(
+                    sessionId: "s1",
+                    turns: 1,
+                    actionJSON: [
+                        EpicTestFixtures.action(id: "a1", decisionStatus: "active")
+                    ]
+                )
+            )
+        )
+        await activateTask.value
+        XCTAssertEqual(core.state.actions.first?.decision?.status, "active")
+
+        let pollTask = Task { @MainActor in await core.pollActions() }
+        let heldRequests = await transport.waitForRequestCount(6)
+        XCTAssertTrue(
+            heldRequests[5].url?.absoluteString.contains("autopilot-chat/actions") == true
+        )
+
+        let refreshTask = Task { @MainActor in await core.refreshActions() }
+        let refreshRequests = await transport.waitForRequestCount(7)
+        XCTAssertTrue(
+            refreshRequests[6].url?.absoluteString.contains("autopilot-chat/actions") == true
+        )
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 6,
+                EpicTestFixtures.actions(
+                    sessionId: "s1",
+                    turns: 1,
+                    actionJSON: [
+                        EpicTestFixtures.action(id: "a1", decisionStatus: "overridden")
+                    ]
+                )
+            )
+        )
+        await refreshTask.value
+        XCTAssertEqual(core.state.actions.first?.decision?.status, "overridden")
+        XCTAssertNil(core.state.actionsError)
+
+        XCTAssertTrue(
+            transport.respondJSON(
+                at: 5,
+                EpicTestFixtures.actions(
+                    sessionId: "s1",
+                    turns: 1,
+                    actionJSON: [
+                        EpicTestFixtures.action(id: "a1", decisionStatus: "active")
+                    ]
+                )
+            )
+        )
+        await pollTask.value
+        XCTAssertEqual(core.state.actions.first?.decision?.status, "overridden")
     }
 
     @MainActor

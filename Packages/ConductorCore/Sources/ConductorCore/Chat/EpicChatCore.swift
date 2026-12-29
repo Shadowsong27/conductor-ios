@@ -99,6 +99,7 @@ public final class EpicChatCore {
     private var actionTurnInProgress = false
     private var hasActionBaseline = false
     private var actionReadGeneration = 0
+    private var actionReadSequence = 0
 
     private static let maxFailedReloads = 3
 
@@ -421,6 +422,9 @@ public final class EpicChatCore {
             state.turnInProgress = false
             state.liveTurn = nil
             state.turnStartedAt = nil
+            state.actions = []
+            state.actionsTruncated = false
+            state.actionsError = nil
             actionReadGeneration &+= 1
         } catch is CancellationError {
             return
@@ -428,17 +432,19 @@ public final class EpicChatCore {
             state.error = conductorErrorMessage(for: error)
             return
         }
+        actionReadSequence &+= 1
+        let sequence = actionReadSequence
         let generation = actionReadGeneration
         do {
             let list = try await client.epicActions(epicId: epicId, sessionId: id)
-            guard generation == actionReadGeneration else {
+            guard generation == actionReadGeneration, sequence == actionReadSequence else {
                 return
             }
             applyActionList(list)
         } catch is CancellationError {
             return
         } catch {
-            guard generation == actionReadGeneration else {
+            guard generation == actionReadGeneration, sequence == actionReadSequence else {
                 return
             }
             state.actionsError = conductorErrorMessage(for: error)
@@ -462,12 +468,14 @@ public final class EpicChatCore {
     public func refreshActions() async {
         let requestedPastId = state.pastSession?.id
         let generation = actionReadGeneration
+        actionReadSequence &+= 1
+        let sequence = actionReadSequence
         do {
             let list = try await client.epicActions(
                 epicId: epicId,
                 sessionId: requestedPastId
             )
-            guard generation == actionReadGeneration else {
+            guard generation == actionReadGeneration, sequence == actionReadSequence else {
                 return
             }
             guard state.pastSession?.id == requestedPastId else {
@@ -477,7 +485,7 @@ public final class EpicChatCore {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == actionReadGeneration else {
+            guard generation == actionReadGeneration, sequence == actionReadSequence else {
                 return
             }
             state.actionsError = conductorErrorMessage(for: error)
@@ -490,13 +498,15 @@ public final class EpicChatCore {
             return
         }
         let generation = actionReadGeneration
+        actionReadSequence &+= 1
+        let sequence = actionReadSequence
         let previousId = actionSessionId
         let previousTurns = actionSessionTurns
         let previousTurnInProgress = actionTurnInProgress
         let hadBaseline = hasActionBaseline
         do {
             let list = try await client.epicActions(epicId: epicId, sessionId: nil)
-            guard generation == actionReadGeneration else {
+            guard generation == actionReadGeneration, sequence == actionReadSequence else {
                 return
             }
             guard state.pastSession == nil else {
@@ -524,7 +534,7 @@ public final class EpicChatCore {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == actionReadGeneration else {
+            guard generation == actionReadGeneration, sequence == actionReadSequence else {
                 return
             }
             state.actionsError = conductorErrorMessage(for: error)
