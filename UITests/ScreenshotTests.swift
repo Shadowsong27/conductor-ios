@@ -434,14 +434,39 @@ final class ScreenshotTests: XCTestCase {
         let frappe = app.buttons["Catppuccin Frappé"].firstMatch
         scrollTo(frappe, in: app)
         XCTAssertTrue(frappe.waitForExistence(timeout: 10))
-        waitForSelected(frappe)
+        recoverLostAppearance(
+            frappe,
+            device: device,
+            app: app,
+            target: .dark,
+            oldWindowAppearance: "light"
+        )
+        waitForSelected(frappe, context: selectionContext(device: device, app: app))
 
         // Switching the phone to light must pick up the light slot, not keep the previous theme.
         device.appearance = .light
         let notion = app.buttons["Notion Light"].firstMatch
         reveal(notion, in: app, swipingUp: false)
         XCTAssertTrue(notion.waitForExistence(timeout: 10))
-        waitForSelected(notion)
+        recoverLostAppearance(
+            notion,
+            device: device,
+            app: app,
+            target: .light,
+            oldWindowAppearance: "dark"
+        )
+        waitForSelected(notion, context: selectionContext(device: device, app: app))
+    }
+
+    private func appearanceName(_ appearance: XCUIDevice.Appearance) -> String {
+        switch appearance {
+        case .light:
+            return "light"
+        case .dark:
+            return "dark"
+        default:
+            return String(describing: appearance)
+        }
     }
 
     func testUnselectedTabsRepaintNavigationBarsAfterThemeSwitch() {
@@ -583,13 +608,74 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    private func waitForSelected(_ element: XCUIElement, timeout: TimeInterval = 10) {
+    private func isSelected(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isSelected == true"),
+            object: element
+        )
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    private func waitForSelected(
+        _ element: XCUIElement,
+        timeout: TimeInterval = 10,
+        context: @autoclosure () -> String = ""
+    ) {
         let expectation = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "isSelected == true"),
             object: element
         )
         let result = XCTWaiter().wait(for: [expectation], timeout: timeout)
-        XCTAssertEqual(result, .completed, "\(element) must be selected")
+        guard result != .completed else { return }
+        let detail = context()
+        let message = detail.isEmpty ? "\(element) must be selected" : "\(element) must be selected; \(detail)"
+        XCTAssertEqual(result, .completed, message)
+    }
+
+    /// When the Simulator did not deliver the appearance change to the app's window (case B),
+    /// re-apply the device appearance once. The window-trait gate keeps this recovery from
+    /// hiding an app that receives the new appearance but does not select the row.
+    private func recoverLostAppearance(
+        _ element: XCUIElement,
+        device: XCUIDevice,
+        app: XCUIApplication,
+        target: XCUIDevice.Appearance,
+        oldWindowAppearance: String
+    ) {
+        guard !isSelected(element, timeout: 10) else { return }
+        guard windowAppearance(in: app) == oldWindowAppearance else {
+            // The window already has the new style, so the app is slow or wrong. Fail now:
+            // a second wait would turn the 10 second limit into 20 seconds and hide it.
+            XCTFail("\(element) must be selected; \(selectionContext(device: device, app: app))")
+            return
+        }
+        device.appearance = oppositeAppearance(of: target)
+        Thread.sleep(forTimeInterval: 1.0)
+        device.appearance = target
+    }
+
+    private func oppositeAppearance(of appearance: XCUIDevice.Appearance) -> XCUIDevice.Appearance {
+        switch appearance {
+        case .dark:
+            return .light
+        case .light:
+            return .dark
+        default:
+            return appearance
+        }
+    }
+
+    /// Reads the window's live UIKit interface style exposed by the app under `-ui-fixtures`.
+    private func windowAppearance(in app: XCUIApplication) -> String? {
+        let element = app.descendants(matching: .any)
+            .matching(identifier: "window-appearance-style")
+            .firstMatch
+        guard element.exists else { return nil }
+        return element.value as? String
+    }
+
+    private func selectionContext(device: XCUIDevice, app: XCUIApplication) -> String {
+        "device.appearance=\(appearanceName(device.appearance)), window=\(windowAppearance(in: app) ?? "unknown")"
     }
 
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {

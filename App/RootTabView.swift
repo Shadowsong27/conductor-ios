@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import ConductorCore
 
 enum AppTab: Hashable {
@@ -18,6 +19,20 @@ struct RootTabView: View {
         SystemAppearanceReader {
             tabs
         }
+        .overlay(alignment: .center) {
+            windowStyleAccessibilityValue
+        }
+    }
+
+    @ViewBuilder
+    private var windowStyleAccessibilityValue: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-fixtures") {
+            WindowStyleAccessibilityView()
+                .frame(width: 2, height: 2)
+                .allowsHitTesting(false)
+        }
+        #endif
     }
 
     private var tabs: some View {
@@ -172,6 +187,50 @@ private struct SystemAppearanceReader<Content: View>: View {
             }
     }
 }
+
+#if DEBUG
+/// Exposes the window's live UIKit interface style to UI tests launched with `-ui-fixtures`.
+/// The value is read from the window's trait collection, not from `ThemeStore` or SwiftUI's
+/// colour scheme, so the test can tell a lost Simulator appearance change from an app that misses it.
+private struct WindowStyleAccessibilityView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WindowStyleAccessibilityElement {
+        WindowStyleAccessibilityElement()
+    }
+
+    func updateUIView(_ uiView: WindowStyleAccessibilityElement, context: Context) {}
+}
+
+private final class WindowStyleAccessibilityElement: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = "window-appearance-style"
+        accessibilityLabel = "Window appearance style"
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var accessibilityValue: String? {
+        get {
+            switch (window ?? self).traitCollection.userInterfaceStyle {
+            case .dark:
+                return "dark"
+            case .light:
+                return "light"
+            case .unspecified:
+                return "unspecified"
+            @unknown default:
+                return "unknown"
+            }
+        }
+        set {}
+    }
+}
+#endif
 
 /// Shows the content once a server is paired. Otherwise it offers Connect server, which opens the Change Server sheet.
 struct ServerGate<Content: View>: View {
