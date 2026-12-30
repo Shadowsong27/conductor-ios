@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="en" data-theme="catppuccin-frappe">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Conductor iOS — Chat UX, Claude-Style Composer & Typography Preview</title>
+<style>
+  :root {
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, monospace;
+    --r-lg: 8px;
+    --r-md: 6px;
+    --r-pill: 9999px;
+
+    /* Locked iOS Chat Typography Scale (strictly H1 > H2 > H3 > Body > Control/Code > Meta > Badge) */
+    --t-h1: 19px;
+    --t-h2: 17px;
+    --t-h3: 15.5px;
+    --t-body: 15px;
+    --t-control: 13px;
+    --t-code: 13px;
+    --t-meta: 12px;
+    --t-badge: 11px;
+  }
+
+  /* Conductor Web Themes (exact palette tokens) */
+  html[data-theme="notion-light"] {
+    --sidebar: #f2f2ef; --bg: #fafaf9; --card: #ffffff; --popover: #ffffff;
+    --fg: #37352f; --muted: #6b6964; --border: #e6e6e3; --accent: #efefed;
+    --primary: #2383e2; --primary-fg: #ffffff; --code: #f7f6f3;
+    --success: #0f7b6c; --warning: #d9730d; --destructive: #d44c47;
+    --kb-bg: #d1d3d9; --kb-key: #ffffff; --kb-key-alt: #aeb3be; --kb-fg: #111111;
+  }
+  html[data-theme="catppuccin-frappe"] {
+    --sidebar: #232634; --bg: #292c3c; --card: #303446; --popover: #3a3f54;
+    --fg: #c6d0f5; --muted: #b5bfe2; --border: #454a60; --accent: #414559;
+    --primary: #ca9ee6; --primary-fg: #292c3c; --code: #232634;
+    --success: #a6d189; --warning: #ef9f76; --destructive: #e78284;
+    --kb-bg: #1c1d24; --kb-key: #3a3c48; --kb-key-alt: #2b2d38; --kb-fg: #eef0f8;
+  }
+  html[data-theme="catppuccin-mocha"] {
+    --sidebar: #11111b; --bg: #181825; --card: #1e1e2e; --popover: #292a3d;
+    --fg: #cdd6f4; --muted: #bac2de; --border: #36384d; --accent: #313244;
+    --primary: #cba6f7; --primary-fg: #1e1e2e; --code: #181825;
+    --success: #a6e3a1; --warning: #fab387; --destructive: #f38ba8;
+    --kb-bg: #15151e; --kb-key: #343544; --kb-key-alt: #262734; --kb-fg: #eef0f8;
+  }
+  html[data-theme="notion-dark"] {
+    --sidebar: #141414; --bg: #191919; --card: #212121; --popover: #2a2a2a;
+    --fg: #e0e0e0; --muted: #a6a6a6; --border: #303030; --accent: #2c2c2c;
+    --primary: #529cca; --primary-fg: #191919; --code: #252525;
+    --success: #4dab9a; --warning: #ffa344; --destructive: #ff7369;
+    --kb-bg: #1a1a1a; --kb-key: #3a3a3c; --kb-key-alt: #2c2c2e; --kb-fg: #f2f2f7;
+  }
+  html[data-theme="tokyo-night"] {
+    --sidebar: #13141c; --bg: #1a1b26; --card: #222433; --popover: #2b2e42;
+    --fg: #c0caf5; --muted: #a9b1d6; --border: #363b54; --accent: #292e42;
+    --primary: #7aa2f7; --primary-fg: #1a1b26; --code: #16161e;
+    --success: #9ece6a; --warning: #ff9e64; --destructive: #f7768e;
+    --kb-bg: #14151e; --kb-key: #323548; --kb-key-alt: #242738; --kb-fg: #e2e8ff;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    font-family: var(--sans); font-size: var(--t-body); line-height: 1.48;
+    background: color-mix(in srgb, var(--sidebar) 72%, #000 28%);
+    color: var(--fg);
+  }
+  button { font-family: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  .mono { font-family: var(--mono); }
+
+  /* Sticky Review Controls Bar */
+  .review-bar {
+    position: sticky; top: 0; z-index: 60;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 8px 12px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .rb-tag {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+    border-radius: 5px; padding: 2px 7px;
+  }
+  .rb-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+  .rb-btn {
+    padding: 5px 9px; border-radius: var(--r-md);
+    border: 1px solid transparent; color: var(--muted); font-size: 12px; font-weight: 500;
+  }
+  .rb-btn.active { background: var(--card); color: var(--fg); border-color: var(--border); font-weight: 600; }
+  .rb-toggle {
+    padding: 4px 8px; border-radius: var(--r-md);
+    border: 1px solid var(--border); background: var(--card);
+    color: var(--muted); font-size: 11.5px; font-weight: 500;
+  }
+  .rb-toggle.on {
+    border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+    color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  }
+  .rb-select {
+    background: var(--card); color: var(--fg); border: 1px solid var(--border);
+    border-radius: var(--r-md); padding: 4px 8px; font-size: 12px; font-family: inherit;
+  }
+
+  .stage {
+    display: flex; justify-content: center; align-items: flex-start;
+    padding: 18px 12px 32px; gap: 20px; flex-wrap: wrap;
+  }
+
+  /* iPhone Frame */
+  .iphone {
+    width: 390px; height: 844px; max-width: 100%;
+    border-radius: 40px; overflow: hidden; position: relative;
+    background: var(--bg); color: var(--fg);
+    border: 8px solid #121216;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.08);
+    display: flex; flex-direction: column;
+  }
+  @media (max-width: 460px) {
+    .stage { padding: 0; }
+    .iphone { width: 100vw; height: calc(100dvh - 86px); border: none; border-radius: 0; box-shadow: none; }
+    .status-bar { display: none !important; }
+    .ios-kb-sim { display: none !important; }
+  }
+
+  .status-bar {
+    height: 40px; flex-shrink: 0; padding: 0 20px;
+    background: var(--sidebar);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 600;
+  }
+  .notch { width: 104px; height: 22px; border-radius: 12px; background: #000; }
+
+  .nav-bar {
+    min-height: 46px; flex-shrink: 0; padding: 6px 12px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .nav-title {
+    flex: 1; min-width: 0; font-size: 16px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .nav-key {
+    font-family: var(--mono); font-size: var(--t-control); font-weight: 600;
+    color: var(--primary); margin-right: 6px;
+  }
+  .ctx-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 30px; padding: 0 9px; border-radius: var(--r-pill);
+    background: var(--card); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: var(--t-meta); font-weight: 600;
+  }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: var(--r-md);
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted);
+  }
+  .icon-btn.bordered { background: var(--card); border: 1px solid var(--border); color: var(--fg); }
+
+  /* Epic mode strip */
+  .mode-strip {
+    padding: 6px 12px; background: var(--sidebar); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .seg {
+    display: flex; padding: 2px; border-radius: var(--r-md);
+    background: var(--bg); border: 1px solid var(--border);
+  }
+  .seg button {
+    flex: 1; height: 28px; padding: 0 10px; border-radius: 4px;
+    font-size: var(--t-meta); font-weight: 500; color: var(--muted);
+  }
+  .seg button.active { background: var(--card); color: var(--primary); font-weight: 600; }
+
+  /* Scroll Thread */
+  .screen {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px 10px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .hidden { display: none !important; }
+
+  /* User Bubble — NEVER greyed/dimmed while agent runs */
+  .user-row { display: flex; justify-content: flex-end; }
+  .user-bubble {
+    max-width: 85%;
+    padding: 9px 13px;
+    border-radius: 16px 16px 4px 16px;
+    font-size: var(--t-body); line-height: 1.45;
+    background: color-mix(in srgb, var(--primary) 16%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
+    color: var(--fg);
+  }
+  .user-bubble.filled {
+    background: var(--primary); border-color: var(--primary); color: var(--primary-fg);
+  }
+
+  /* Assistant Typography — Consistent Hierarchy */
+  .assistant-msg { display: flex; flex-direction: column; gap: 8px; }
+  .speaker-hdr {
+    display: flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: var(--t-meta);
+  }
+  .speaker-hdr .key { color: var(--primary); font-weight: 600; }
+  .speaker-hdr .age { color: var(--muted); }
+  .md-h1 { font-size: var(--t-h1); font-weight: 650; line-height: 1.3; margin: 4px 0 0; letter-spacing: -0.015em; }
+  .md-h2 { font-size: var(--t-h2); font-weight: 650; line-height: 1.32; margin: 4px 0 0; letter-spacing: -0.01em; }
+  .md-h3 { font-size: var(--t-h3); font-weight: 600; line-height: 1.35; margin: 2px 0 0; }
+  .md-p { font-size: var(--t-body); line-height: 1.5; margin: 0; color: var(--fg); }
+  .md-inline-code {
+    font-family: var(--mono); font-size: var(--t-code);
+    background: var(--code); border: 1px solid var(--border);
+    padding: 1px 5px; border-radius: 4px;
+  }
+  .code-block {
+    background: var(--code); border: 1px solid var(--border);
+    border-radius: var(--r-md); overflow: hidden;
+  }
+  .code-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 10px; border-bottom: 1px solid var(--border);
+    font-family: var(--mono); font-size: var(--t-badge); color: var(--muted);
+  }
+  .code-pre {
+    margin: 0; padding: 9px 10px; overflow-x: auto;
+    font-family: var(--mono); font-size: var(--t-code); line-height: 1.45;
+  }
+
+  /* Tool Group Card — Collapsed by default, Count-First Summary, Rich Detail */
+  .tool-group {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--r-lg); overflow: hidden;
+  }
+  .tool-group-hdr {
+    width: 100%; min-height: 38px; padding: 7px 11px;
+    display: flex; align-items: center; gap: 8px; text-align: left;
+  }
+  .tool-group-title {
+    flex: 1; min-width: 0;
+    font-size: var(--t-control); font-weight: 500; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tool-group-sub { color: var(--muted); font-weight: 400; }
+  .chev { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+
+  .dot-pulse {
+    width: 8px; height: 8px; border-radius: 999px; background: var(--primary);
+    flex-shrink: 0; animation: pulse 1.3s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.85); } }
+  .mark-ok { color: var(--success); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+
+  .tool-list { border-top: 1px solid var(--border); padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; }
+  .tool-row-btn {
+    width: 100%; min-height: 36px; padding: 6px 8px; border-radius: var(--r-md);
+    display: flex; align-items: center; gap: 7px; text-align: left;
+  }
+  .tool-row-btn:hover { background: var(--accent); }
+  .tool-name {
+    font-family: var(--mono); font-size: var(--t-meta); font-weight: 600; color: var(--fg);
+    flex-shrink: 0;
+  }
+  .tool-target {
+    flex: 1; min-width: 0;
+    font-family: var(--mono); font-size: var(--t-meta); color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tool-range {
+    font-family: var(--mono); font-size: var(--t-badge); color: var(--muted);
+    background: var(--code); border: 1px solid var(--border);
+    padding: 1px 5px; border-radius: 4px; flex-shrink: 0;
+  }
+  .tool-detail {
+    margin: 2px 6px 6px 24px; padding: 8px 10px;
+    background: var(--code); border: 1px solid var(--border); border-radius: var(--r-md);
+    display: flex; flex-direction: column; gap: 6px;
+    font-family: var(--mono); font-size: var(--t-meta); line-height: 1.45;
+  }
+  .td-row { display: flex; gap: 6px; }
+  .td-k { color: var(--muted); flex-shrink: 0; width: 54px; }
+  .td-v { color: var(--fg); word-break: break-all; flex: 1; }
+  .td-out {
+    border-top: 1px solid var(--border); padding-top: 6px; margin-top: 2px;
+    color: var(--muted); white-space: pre-wrap; max-height: 86px; overflow-y: auto;
+    font-size: 11.5px;
+  }
+
+  /* Calm inline running status line (no heavy jumping box) */
+  .status-line {
+    display: flex; align-items: center; gap: 8px;
+    padding: 2px 2px; font-size: var(--t-meta); color: var(--muted);
+  }
+  .status-elapsed { margin-left: auto; font-family: var(--mono); font-size: var(--t-meta); }
+
+  /* ======== CLAUDE iOS / CLAUDE CODE VERBATIM COMPOSER DOCK ======== */
+  .composer-dock {
+    flex-shrink: 0;
+    padding: 6px 10px 8px;
+    background: var(--bg);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+
+  /* Queued messages tray docked cleanly directly above the floating composer card */
+  .queue-tray {
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .queued-card {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; border-radius: 12px;
+    background: var(--card);
+    border: 1px dashed var(--border);
+  }
+  .queued-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .queued-tag {
+    align-self: flex-start;
+    font-family: var(--mono); font-size: var(--t-badge); font-weight: 600;
+    color: var(--warning);
+    letter-spacing: 0.02em;
+  }
+  .queued-text {
+    font-size: var(--t-control); color: var(--fg); line-height: 1.35;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .queued-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .q-btn {
+    height: 28px; padding: 0 9px; border-radius: var(--r-md);
+    border: 1px solid var(--border); background: var(--bg);
+    font-size: var(--t-meta); font-weight: 600; color: var(--fg);
+  }
+  .q-btn.remove { width: 28px; padding: 0; color: var(--muted); }
+  .q-btn:hover { background: var(--accent); }
+
+  /* Unified Floating Rounded Composer Card (Claude iOS verbatim) */
+  .claude-composer {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 10px 12px 8px;
+    display: flex; flex-direction: column; gap: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+    transition: border-color 140ms ease;
+  }
+  .claude-composer:focus-within {
+    border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  }
+  .claude-input {
+    width: 100%; min-height: 24px; max-height: 104px;
+    padding: 2px 2px 0;
+    background: transparent; border: none; outline: none; resize: none;
+    color: var(--fg); font-family: inherit; font-size: var(--t-body); line-height: 1.4;
+  }
+  .claude-input::placeholder { color: var(--muted); opacity: 0.78; }
+
+  /* Integrated Bottom Toolbar Inside the Card */
+  .claude-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 32px;
+  }
+  .claude-pickers {
+    display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;
+  }
+  .inline-picker {
+    height: 30px; padding: 0 9px; border-radius: 999px;
+    background: var(--bg); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; gap: 5px;
+    min-width: 0; max-width: 100%;
+    font-size: var(--t-control); font-weight: 500; color: var(--fg);
+  }
+  .inline-picker:hover { background: var(--accent); }
+  .inline-picker .pk-val {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .inline-picker .pk-muted {
+    color: var(--muted); font-weight: 400; font-size: var(--t-meta); flex-shrink: 0;
+  }
+
+  .claude-actions {
+    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  }
+  .stop-btn {
+    width: 32px; height: 32px; border-radius: 999px;
+    background: color-mix(in srgb, var(--destructive) 16%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--destructive) 45%, var(--border));
+    color: var(--destructive);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 11px;
+  }
+  .send-btn {
+    width: 32px; height: 32px; border-radius: 999px;
+    background: var(--primary); color: var(--primary-fg);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 700;
+  }
+  .send-btn:disabled { background: var(--accent); color: var(--muted); }
+
+  /* Simulated iOS Software Keyboard (desktop preview only, toggleable) */
+  .ios-kb-sim {
+    flex-shrink: 0;
+    background: var(--kb-bg);
+    padding: 8px 4px 16px;
+    border-top: 1px solid rgba(0,0,0,0.2);
+    display: flex; flex-direction: column; gap: 9px;
+    user-select: none;
+  }
+  .kb-row { display: flex; justify-content: center; gap: 5px; padding: 0 2px; }
+  .kb-key {
+    flex: 1; height: 40px; border-radius: 5px;
+    background: var(--kb-key); color: var(--kb-fg);
+    font-size: 18px; font-weight: 400;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 1px 0 rgba(0,0,0,0.32);
+  }
+  .kb-key.alt { background: var(--kb-key-alt); font-size: 14px; font-weight: 500; flex: 1.45; }
+  .kb-key.space { flex: 4.5; font-size: 14px; }
+  .kb-key.ret { background: var(--kb-key-alt); flex: 2.1; font-size: 14px; font-weight: 500; }
+
+  /* Native-style Action Sheet inside iPhone */
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 30;
+    background: rgba(0,0,0,0.42);
+    display: flex; align-items: flex-end;
+  }
+  .sheet {
+    width: 100%; background: var(--popover); border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0; padding: 10px 14px 20px;
+    display: flex; flex-direction: column; gap: 10px;
+    max-height: 75%; overflow-y: auto;
+  }
+  .sheet-handle { width: 36px; height: 4px; border-radius: 99px; background: var(--border); margin: 0 auto 2px; }
+  .sheet-hdr { display: flex; align-items: center; justify-content: space-between; }
+  .sheet-title { font-size: 16px; font-weight: 650; }
+  .sheet-done { font-size: var(--t-control); font-weight: 600; color: var(--primary); padding: 4px 6px; }
+  .sheet-group-lbl {
+    font-family: var(--mono); font-size: var(--t-badge); font-weight: 600;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    margin-top: 4px;
+  }
+  .sheet-opt {
+    width: 100%; min-height: 42px; padding: 9px 12px; border-radius: var(--r-lg);
+    background: var(--card); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: var(--t-body); font-weight: 500; text-align: left;
+  }
+  .sheet-opt.selected {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  }
+  .cache-note {
+    padding: 9px 11px; border-radius: var(--r-lg);
+    font-size: var(--t-control); line-height: 1.4;
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+    background: color-mix(in srgb, var(--warning) 10%, var(--card));
+    color: var(--fg);
+  }
+  .cache-note.safe {
+    border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+    background: color-mix(in srgb, var(--success) 10%, var(--card));
+  }
+
+  /* New Coding Chat Form */
+  .form-section { display: flex; flex-direction: column; gap: 6px; }
+  .form-lbl {
+    font-size: var(--t-meta); font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.04em; padding-left: 2px;
+  }
+  .form-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  .form-row {
+    min-height: 44px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between;
+    font-size: var(--t-body); border-bottom: 1px solid var(--border);
+  }
+  .form-row:last-child { border-bottom: none; }
+  .form-val { color: var(--muted); font-size: var(--t-control); }
+  .form-picker-row { display: flex; gap: 8px; }
+  .form-picker-btn {
+    flex: 1; min-width: 0; height: 42px; padding: 0 12px; border-radius: var(--r-lg);
+    background: var(--card); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: var(--t-control); font-weight: 500;
+  }
+  .form-picker-btn.effort { flex: 0.78; }
+  .primary-cta {
+    width: 100%; height: 42px; border-radius: var(--r-md);
+    background: var(--primary); color: var(--primary-fg);
+    font-size: var(--t-control); font-weight: 600;
+  }
+
+  /* Typography Spec Comparison */
+  .spec-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg);
+    padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .spec-row {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    padding-bottom: 6px; border-bottom: 1px solid var(--border);
+  }
+  .spec-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .spec-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .bad-badge { color: var(--destructive); font-family: var(--mono); font-size: 11px; font-weight: 600; }
+  .good-badge { color: var(--success); font-family: var(--mono); font-size: 11px; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="review-bar">
+  <span class="rb-tag">HARN-4897</span>
+  <button class="rb-btn active" onclick="setView('coding', this)">Coding Chat</button>
+  <button class="rb-btn" onclick="setView('new', this)">New Chat</button>
+  <button class="rb-btn" onclick="setView('epic', this)">Epic Chat</button>
+  <button class="rb-btn" onclick="setView('type', this)">Type Scale</button>
+  <span class="rb-sep"></span>
+  <button class="rb-toggle on" id="btn-running" onclick="toggleRunning()">State: Running</button>
+  <button class="rb-toggle on" id="btn-kb" onclick="toggleKeyboard()">Keyboard: On</button>
+  <select class="rb-select" aria-label="Theme" onchange="document.documentElement.dataset.theme=this.value">
+    <option value="catppuccin-frappe">Catppuccin Frappé</option>
+    <option value="notion-light">Notion Light</option>
+    <option value="catppuccin-mocha">Catppuccin Mocha</option>
+    <option value="notion-dark">Notion Dark</option>
+    <option value="tokyo-night">Tokyo Night</option>
+  </select>
+</div>
+
+<div class="stage">
+  <div class="iphone">
+    <div class="status-bar">
+      <span>9:41</span>
+      <div class="notch"></div>
+      <span>5G 100%</span>
+    </div>
+
+    <!-- ============ SCREEN 1: CODING CHAT ============ -->
+    <div id="view-coding" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="nav-bar">
+        <span style="color:var(--primary);font-size:16px;">‹</span>
+        <div class="nav-title">conductor-ios polish</div>
+        <div class="ctx-pill">
+          <svg width="14" height="14" viewBox="0 0 20 20" style="transform:rotate(-90deg)">
+            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" stroke-width="2.5"/>
+            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-dasharray="50.2" stroke-dashoffset="31"/>
+          </svg>
+          38%
+        </div>
+        <button class="icon-btn" title="Open in Terminal">⌘</button>
+      </div>
+
+      <div class="screen" id="coding-thread">
+        <div class="user-row">
+          <div class="user-bubble">Check why read_file shows nothing when expanded and align font sizes.</div>
+        </div>
+
+        <div class="assistant-msg">
+          <div class="tool-group">
+            <button class="tool-group-hdr" onclick="toggleGroup('tg-done')">
+              <span class="mark-ok">✓</span>
+              <span class="tool-group-title">4 steps <span class="tool-group-sub">· 3 reads, 1 search</span></span>
+              <span class="chev" id="chev-tg-done">▾</span>
+            </button>
+            <div class="tool-list hidden" id="tg-done">
+              <button class="tool-row-btn" onclick="toggleDetail('td-1')">
+                <span class="mark-ok">✓</span>
+                <span class="tool-name">read_file</span>
+                <span class="tool-target">ModelEffortSheet.swift</span>
+                <span class="tool-range">L1–172</span>
+                <span class="chev" id="chev-td-1">▾</span>
+              </button>
+              <div class="tool-detail hidden" id="td-1">
+                <div class="td-row"><span class="td-k">Path</span><span class="td-v">conductor-ios/App/Coding/ModelEffortSheet.swift</span></div>
+                <div class="td-row"><span class="td-k">Range</span><span class="td-v">Lines 1–172 (full file)</span></div>
+                <div class="td-row"><span class="td-k">Result</span><span class="td-v">4,812 chars · 172 lines</span></div>
+                <div class="td-out">import SwiftUI
+import ConductorCore
+
+@MainActor
+struct ModelEffortSheet: View { ...</div>
+              </div>
+
+              <button class="tool-row-btn" onclick="toggleDetail('td-2')">
+                <span class="mark-ok">✓</span>
+                <span class="tool-name">read_file</span>
+                <span class="tool-target">MarkdownBlockView.swift</span>
+                <span class="tool-range">L1–238</span>
+                <span class="chev" id="chev-td-2">▾</span>
+              </button>
+              <div class="tool-detail hidden" id="td-2">
+                <div class="td-row"><span class="td-k">Path</span><span class="td-v">conductor-ios/App/Coding/MarkdownBlockView.swift</span></div>
+                <div class="td-row"><span class="td-k">Range</span><span class="td-v">Lines 1–238</span></div>
+                <div class="td-row"><span class="td-k">Result</span><span class="td-v">6,104 chars · 238 lines</span></div>
+              </div>
+
+              <button class="tool-row-btn" onclick="toggleDetail('td-3')">
+                <span class="mark-ok">✓</span>
+                <span class="tool-name">batch_search</span>
+                <span class="tool-target">inputText|resultText in src</span>
+                <span class="chev" id="chev-td-3">▾</span>
+              </button>
+              <div class="tool-detail hidden" id="td-3">
+                <div class="td-row"><span class="td-k">Query</span><span class="td-v">inputText|resultText (path: src)</span></div>
+                <div class="td-row"><span class="td-k">Result</span><span class="td-v">1,420 chars · 6 matches</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="md-h2">Two root causes found</div>
+          <div class="md-h3">1. Headings smaller than body text</div>
+          <p class="md-p">Body text was <span class="md-inline-code">17pt</span> while H3 used <span class="md-inline-code">15pt</span>. Locking body to <span class="md-inline-code">15pt</span> keeps H1 &gt; H2 &gt; H3 &gt; Body everywhere.</p>
+        </div>
+
+        <!-- LIVE TURN: Sent message stays FULL opacity (never greyed out!), tool group collapsed by default -->
+        <div class="user-row">
+          <div class="user-bubble">Great — now align the composer above the keyboard to Claude Code.</div>
+        </div>
+
+        <div class="assistant-msg" id="coding-live-block">
+          <div class="tool-group">
+            <button class="tool-group-hdr" onclick="toggleGroup('tg-live')">
+              <span class="dot-pulse"></span>
+              <span class="tool-group-title">5 steps <span class="tool-group-sub">· 4 done, 1 running</span></span>
+              <span class="chev" id="chev-tg-live">▾</span>
+            </button>
+            <div class="tool-list hidden" id="tg-live">
+              <button class="tool-row-btn" onclick="toggleDetail('td-live-1')">
+                <span class="mark-ok">✓</span>
+                <span class="tool-name">read_file</span>
+                <span class="tool-target">EpicComposer.swift</span>
+                <span class="tool-range">L1–126</span>
+                <span class="chev" id="chev-td-live-1">▾</span>
+              </button>
+              <div class="tool-detail hidden" id="td-live-1">
+                <div class="td-row"><span class="td-k">Path</span><span class="td-v">conductor-ios/App/Epic/EpicComposer.swift</span></div>
+                <div class="td-row"><span class="td-k">Range</span><span class="td-v">Lines 1–126</span></div>
+                <div class="td-row"><span class="td-k">Result</span><span class="td-v">3,210 chars · 126 lines</span></div>
+              </div>
+              <button class="tool-row-btn" onclick="toggleDetail('td-live-2')">
+                <span class="dot-pulse"></span>
+                <span class="tool-name">run_command</span>
+                <span class="tool-target">swift test --filter CodingToolGroups</span>
+                <span class="chev" id="chev-td-live-2">▾</span>
+              </button>
+              <div class="tool-detail hidden" id="td-live-2">
+                <div class="td-row"><span class="td-k">Cmd</span><span class="td-v">swift test --filter CodingToolGroups</span></div>
+                <div class="td-row"><span class="td-k">Status</span><span class="td-v">Running…</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="status-line">
+            <span class="dot-pulse"></span>
+            <span>Working · 5 tool calls</span>
+            <span class="status-elapsed">0:14</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CLAUDE CODE VERBATIM COMPOSER DOCK ABOVE iOS KEYBOARD -->
+      <div class="composer-dock">
+        <div class="queue-tray" id="queue-list"></div>
+
+        <div class="claude-composer">
+          <textarea id="coding-input" class="claude-input" rows="1" placeholder="Queue a follow-up…" oninput="syncSend()"></textarea>
+          <div class="claude-toolbar">
+            <div class="claude-pickers">
+              <button class="inline-picker" onclick="openPicker('coding', 'model')">
+                <span class="pk-val" id="coding-model-val">Gemini Neon</span>
+                <span class="chev">▾</span>
+              </button>
+              <button class="inline-picker" onclick="openPicker('coding', 'effort')">
+                <span class="pk-muted">Effort</span>
+                <span class="pk-val" id="coding-effort-val">High</span>
+                <span class="chev">▾</span>
+              </button>
+            </div>
+            <div class="claude-actions">
+              <button id="coding-stop" class="stop-btn" title="Stop">■</button>
+              <button id="coding-send" class="send-btn" onclick="queueFromComposer()" disabled>↑</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Simulated iOS Keyboard so you can inspect exact above-keyboard ergonomics on desktop -->
+      <div class="ios-kb-sim" id="kb-coding">
+        <div class="kb-row">
+          <div class="kb-key">q</div><div class="kb-key">w</div><div class="kb-key">e</div><div class="kb-key">r</div><div class="kb-key">t</div><div class="kb-key">y</div><div class="kb-key">u</div><div class="kb-key">i</div><div class="kb-key">o</div><div class="kb-key">p</div>
+        </div>
+        <div class="kb-row" style="padding:0 16px;">
+          <div class="kb-key">a</div><div class="kb-key">s</div><div class="kb-key">d</div><div class="kb-key">f</div><div class="kb-key">g</div><div class="kb-key">h</div><div class="kb-key">j</div><div class="kb-key">k</div><div class="kb-key">l</div>
+        </div>
+        <div class="kb-row">
+          <div class="kb-key alt">⇧</div><div class="kb-key">z</div><div class="kb-key">x</div><div class="kb-key">c</div><div class="kb-key">v</div><div class="kb-key">b</div><div class="kb-key">n</div><div class="kb-key">m</div><div class="kb-key alt">⌫</div>
+        </div>
+        <div class="kb-row">
+          <div class="kb-key alt">123</div><div class="kb-key space">space</div><div class="kb-key ret">return</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ SCREEN 2: NEW CODING CHAT ============ -->
+    <div id="view-new" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="nav-bar">
+        <span style="font-size:var(--t-control);color:var(--primary);font-weight:500;">Cancel</span>
+        <div class="nav-title" style="text-align:center;">Coding Chat</div>
+        <span style="width:42px;"></span>
+      </div>
+      <div class="mode-strip" style="justify-content:center;">
+        <div class="seg" style="width:100%;">
+          <button class="active">New</button>
+          <button>Existing</button>
+        </div>
+      </div>
+      <div class="screen" style="gap:16px;">
+        <div class="form-section">
+          <div class="form-lbl">Tool</div>
+          <div class="form-card">
+            <div class="form-row"><span>Claude Code</span><span style="color:var(--primary);font-weight:700;">✓</span></div>
+            <div class="form-row"><span>Antigravity</span></div>
+            <div class="form-row"><span>Codex</span></div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-lbl">Workspace</div>
+          <div class="form-card">
+            <div class="form-row"><span>Workspace</span><span class="form-val">Repository ▾</span></div>
+            <div class="form-row"><span>Repository</span><span class="form-val">Shadowsong27/conductor-ios ▾</span></div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-lbl">Model &amp; Effort</div>
+          <div class="form-picker-row">
+            <button class="form-picker-btn" onclick="openPicker('new', 'model')">
+              <span style="color:var(--muted);font-size:var(--t-meta);">Model</span>
+              <span style="flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="new-model-val">Opus 4.6</span>
+              <span class="chev">▾</span>
+            </button>
+            <button class="form-picker-btn effort" onclick="openPicker('new', 'effort')">
+              <span style="color:var(--muted);font-size:var(--t-meta);">Effort</span>
+              <span id="new-effort-val">High</span>
+              <span class="chev">▾</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-lbl">Label</div>
+          <div class="form-card">
+            <div class="form-row"><span style="color:var(--muted);">Optional label</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="composer-dock" style="background:var(--sidebar);border-top:1px solid var(--border);padding:10px 14px 16px;">
+        <button class="primary-cta">Start New Coding Chat</button>
+      </div>
+    </div>
+
+    <!-- ============ SCREEN 3: EPIC CHAT ============ -->
+    <div id="view-epic" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="nav-bar">
+        <span style="color:var(--primary);font-size:16px;">‹</span>
+        <div class="nav-title"><span class="nav-key">HARN-4897</span>iOS UX Overhaul</div>
+        <button class="icon-btn bordered" style="width:auto;padding:0 8px;gap:4px;font-family:var(--mono);font-size:var(--t-meta);">📖 4</button>
+        <button class="icon-btn">⋯</button>
+      </div>
+      <div class="mode-strip">
+        <div class="seg" style="flex:1;max-width:236px;">
+          <button>Paused</button>
+          <button>Standard</button>
+          <button class="active">Autopilot</button>
+        </div>
+        <div style="flex:1;"></div>
+        <div class="ctx-pill">24%</div>
+      </div>
+      <div class="screen">
+        <div class="user-row">
+          <div class="user-bubble filled">Prioritize the iOS chat typography &amp; Claude-style composer next.</div>
+        </div>
+        <div class="assistant-msg">
+          <div class="speaker-hdr"><span class="key">HARN-4897</span><span class="age">just now</span></div>
+          <div class="tool-group">
+            <button class="tool-group-hdr" onclick="toggleGroup('tg-epic')">
+              <span class="dot-pulse"></span>
+              <span class="tool-group-title">3 steps <span class="tool-group-sub">· 2 done, 1 running</span></span>
+              <span class="chev" id="chev-tg-epic">▾</span>
+            </button>
+            <div class="tool-list hidden" id="tg-epic">
+              <button class="tool-row-btn" onclick="toggleDetail('td-e1')">
+                <span class="mark-ok">✓</span>
+                <span class="tool-name">read_file</span>
+                <span class="tool-target">ios-chat-polish-preview.html</span>
+                <span class="tool-range">L1–120</span>
+                <span class="chev" id="chev-td-e1">▾</span>
+              </button>
+              <div class="tool-detail hidden" id="td-e1">
+                <div class="td-row"><span class="td-k">Path</span><span class="td-v">docs/design/ios-chat-polish-preview.html</span></div>
+                <div class="td-row"><span class="td-k">Range</span><span class="td-v">Lines 1–120</span></div>
+                <div class="td-row"><span class="td-k">Result</span><span class="td-v">3,940 chars</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="status-line">
+            <span class="dot-pulse"></span>
+            <span>Autopilot is replying</span>
+            <span class="status-elapsed">0:08</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Same Claude Code verbatim composer card in Epic Chat -->
+      <div class="composer-dock">
+        <div class="claude-composer">
+          <textarea class="claude-input" rows="1" placeholder="Queue a follow-up for HARN-4897…"></textarea>
+          <div class="claude-toolbar">
+            <div class="claude-pickers">
+              <button class="inline-picker" onclick="openPicker('epic', 'model')">
+                <span class="pk-val" id="epic-model-val">Claude · Opus 4.6</span>
+                <span class="chev">▾</span>
+              </button>
+              <button class="inline-picker" onclick="openPicker('epic', 'effort')">
+                <span class="pk-muted">Effort</span>
+                <span class="pk-val" id="epic-effort-val">High</span>
+                <span class="chev">▾</span>
+              </button>
+            </div>
+            <div class="claude-actions">
+              <button class="stop-btn" title="Stop">■</button>
+              <button class="send-btn" disabled>↑</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ios-kb-sim" id="kb-epic">
+        <div class="kb-row">
+          <div class="kb-key">q</div><div class="kb-key">w</div><div class="kb-key">e</div><div class="kb-key">r</div><div class="kb-key">t</div><div class="kb-key">y</div><div class="kb-key">u</div><div class="kb-key">i</div><div class="kb-key">o</div><div class="kb-key">p</div>
+        </div>
+        <div class="kb-row" style="padding:0 16px;">
+          <div class="kb-key">a</div><div class="kb-key">s</div><div class="kb-key">d</div><div class="kb-key">f</div><div class="kb-key">g</div><div class="kb-key">h</div><div class="kb-key">j</div><div class="kb-key">k</div><div class="kb-key">l</div>
+        </div>
+        <div class="kb-row">
+          <div class="kb-key alt">⇧</div><div class="kb-key">z</div><div class="kb-key">x</div><div class="kb-key">c</div><div class="kb-key">v</div><div class="kb-key">b</div><div class="kb-key">n</div><div class="kb-key">m</div><div class="kb-key alt">⌫</div>
+        </div>
+        <div class="kb-row">
+          <div class="kb-key alt">123</div><div class="kb-key space">space</div><div class="kb-key ret">return</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ SCREEN 4: TYPOGRAPHY SCALE AUDIT ============ -->
+    <div id="view-type" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="nav-bar">
+        <div class="nav-title">iOS Chat Type Scale</div>
+      </div>
+      <div class="screen">
+        <div class="spec-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:13px;">Before (Broken)</strong>
+            <span class="bad-badge">H3 15pt &lt; Body 17pt</span>
+          </div>
+          <div class="spec-row"><span style="font-size:15px;font-weight:600;">### Heading 3 (subheadline)</span><span class="spec-meta">15pt</span></div>
+          <div class="spec-row"><span style="font-size:17px;">Paragraph body (.body)</span><span class="spec-meta">17pt</span></div>
+          <div class="spec-row"><span style="font-size:11px;font-family:var(--mono);">Epic pill 11pt vs Coding pill 12pt</span><span class="spec-meta">10.5–16pt mix</span></div>
+        </div>
+
+        <div class="spec-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:13px;">After (Unified Scale)</strong>
+            <span class="good-badge">Strict Hierarchy</span>
+          </div>
+          <div class="spec-row"><span class="md-h1" style="margin:0;">Heading 1</span><span class="spec-meta">19pt semibold</span></div>
+          <div class="spec-row"><span class="md-h2" style="margin:0;">Heading 2</span><span class="spec-meta">17pt semibold</span></div>
+          <div class="spec-row"><span class="md-h3" style="margin:0;">Heading 3</span><span class="spec-meta">15.5pt semibold</span></div>
+          <div class="spec-row"><span class="md-p">Message body &amp; user bubble</span><span class="spec-meta">15pt regular</span></div>
+          <div class="spec-row"><span style="font-size:var(--t-control);font-weight:500;">Pills, buttons, tool header, queue</span><span class="spec-meta">13pt medium</span></div>
+          <div class="spec-row"><span style="font-family:var(--mono);font-size:var(--t-code);">Code blocks &amp; inline code</span><span class="spec-meta">13pt mono</span></div>
+          <div class="spec-row"><span style="font-size:var(--t-meta);color:var(--muted);">Timestamps, tool rows, labels</span><span class="spec-meta">12pt</span></div>
+          <div class="spec-row"><span class="queued-tag">QUEUED</span><span class="spec-meta">11pt mono</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ INTERACTIVE PICKER SHEET (Model OR Effort directly!) ============ -->
+    <div id="picker-backdrop" class="sheet-backdrop hidden" onclick="if(event.target===this) closePicker()">
+      <div class="sheet" id="picker-sheet"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const state = {
+    running: true,
+    keyboard: true,
+    coding: { model: "Gemini Neon", effort: "High", started: true },
+    new: { model: "Opus 4.6", effort: "High", started: false },
+    epic: { harness: "Claude", model: "Opus 4.6", effort: "High", started: true },
+    queue: [
+      { id: 1, text: "Also double-check dark mode border contrast on the queued card." }
+    ],
+    nextQId: 2,
+  };
+
+  const modelsByCtx = {
+    coding: [
+      { group: null, items: ["Gemini Neon", "Gemini Carbon", "Gemini Helium"] }
+    ],
+    new: [
+      { group: null, items: ["Opus 4.6", "Sonnet 4.6", "Haiku 4.5"] }
+    ],
+    epic: [
+      { group: "Claude Code", items: ["Opus 4.6", "Sonnet 4.6"] },
+      { group: "Antigravity", items: ["Gemini Neon", "Gemini Carbon"] },
+      { group: "Codex", items: ["gpt-5.4", "gpt-5.4-mini"] }
+    ]
+  };
+  const efforts = ["Low", "Medium", "High", "Max"];
+
+  function setView(name, btn) {
+    ["coding", "new", "epic", "type"].forEach(v => {
+      document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
+    });
+    document.querySelectorAll(".rb-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    closePicker();
+  }
+
+  function toggleRunning() {
+    state.running = !state.running;
+    const btn = document.getElementById("btn-running");
+    btn.textContent = state.running ? "State: Running" : "State: Idle";
+    btn.classList.toggle("on", state.running);
+    document.getElementById("coding-live-block").classList.toggle("hidden", !state.running);
+    document.getElementById("coding-stop").classList.toggle("hidden", !state.running);
+    document.getElementById("coding-input").placeholder = state.running ? "Queue a follow-up…" : "Message…";
+    renderQueue();
+  }
+
+  function toggleKeyboard() {
+    state.keyboard = !state.keyboard;
+    const btn = document.getElementById("btn-kb");
+    btn.textContent = state.keyboard ? "Keyboard: On" : "Keyboard: Off";
+    btn.classList.toggle("on", state.keyboard);
+    ["kb-coding", "kb-epic"].forEach(id => {
+      document.getElementById(id).classList.toggle("hidden", !state.keyboard);
+    });
+  }
+
+  function toggleGroup(id) {
+    const el = document.getElementById(id);
+    const chev = document.getElementById("chev-" + id);
+    const hidden = el.classList.toggle("hidden");
+    chev.textContent = hidden ? "▾" : "▴";
+  }
+
+  function toggleDetail(id) {
+    const el = document.getElementById(id);
+    const chev = document.getElementById("chev-" + id);
+    const hidden = el.classList.toggle("hidden");
+    chev.textContent = hidden ? "▾" : "▴";
+  }
+
+  function renderQueue() {
+    const list = document.getElementById("queue-list");
+    if (!state.running || state.queue.length === 0) {
+      list.innerHTML = "";
+      return;
+    }
+    list.innerHTML = state.queue.map(item => `
+      <div class="queued-card">
+        <div class="queued-body">
+          <span class="queued-tag">QUEUED</span>
+          <div class="queued-text">${escapeHtml(item.text)}</div>
+        </div>
+        <div class="queued-actions">
+          <button class="q-btn" onclick="editQueued(${item.id})">Edit</button>
+          <button class="q-btn remove" onclick="removeQueued(${item.id})" aria-label="Remove">✕</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function editQueued(id) {
+    const item = state.queue.find(q => q.id === id);
+    if (!item) return;
+    state.queue = state.queue.filter(q => q.id !== id);
+    renderQueue();
+    const input = document.getElementById("coding-input");
+    input.value = input.value.trim() ? item.text + "\n" + input.value : item.text;
+    syncSend();
+    input.focus();
+  }
+
+  function removeQueued(id) {
+    state.queue = state.queue.filter(q => q.id !== id);
+    renderQueue();
+  }
+
+  function syncSend() {
+    const input = document.getElementById("coding-input");
+    document.getElementById("coding-send").disabled = !input.value.trim();
+  }
+
+  function queueFromComposer() {
+    const input = document.getElementById("coding-input");
+    const txt = input.value.trim();
+    if (!txt) return;
+    if (state.running) {
+      state.queue.push({ id: state.nextQId++, text: txt });
+      renderQueue();
+    } else {
+      const th = document.getElementById("coding-thread");
+      const row = document.createElement("div");
+      row.className = "user-row";
+      row.innerHTML = `<div class="user-bubble">${escapeHtml(txt)}</div>`;
+      th.appendChild(row);
+      th.scrollTop = th.scrollHeight;
+    }
+    input.value = "";
+    syncSend();
+  }
+
+  function openPicker(ctx, kind) {
+    const sheet = document.getElementById("picker-sheet");
+    const cur = state[ctx];
+    if (kind === "model") {
+      const groups = modelsByCtx[ctx];
+      let rows = "";
+      groups.forEach(g => {
+        if (g.group) rows += `<div class="sheet-group-lbl">${g.group}</div>`;
+        g.items.forEach(m => {
+          const sel = cur.model === m && (!g.group || cur.harness === g.group.split(" ")[0]);
+          const h = g.group ? g.group.split(" ")[0] : "";
+          rows += `<button class="sheet-opt ${sel ? 'selected' : ''}" onclick="pickModel('${ctx}','${h}','${m}')">
+            <span>${m}</span>${sel ? '<span style="color:var(--primary);font-weight:700;">✓</span>' : ''}
+          </button>`;
+        });
+      });
+      const note = cur.started
+        ? `<div class="cache-note">Switching model drops the prompt cache on your next message.</div>`
+        : "";
+      sheet.innerHTML = `<div class="sheet-handle"></div>
+        <div class="sheet-hdr"><span class="sheet-title">Model</span><button class="sheet-done" onclick="closePicker()">Done</button></div>
+        ${note}${rows}`;
+    } else {
+      const note = cur.started
+        ? `<div class="cache-note safe">Changing effort keeps the prompt cache. Applies from your next message.</div>`
+        : "";
+      const rows = efforts.map(e => {
+        const sel = cur.effort === e;
+        return `<button class="sheet-opt ${sel ? 'selected' : ''}" onclick="pickEffort('${ctx}','${e}')">
+          <span>${e}</span>${sel ? '<span style="color:var(--primary);font-weight:700;">✓</span>' : ''}
+        </button>`;
+      }).join("");
+      sheet.innerHTML = `<div class="sheet-handle"></div>
+        <div class="sheet-hdr"><span class="sheet-title">Effort</span><button class="sheet-done" onclick="closePicker()">Done</button></div>
+        ${note}${rows}`;
+    }
+    document.getElementById("picker-backdrop").classList.remove("hidden");
+  }
+
+  function pickModel(ctx, harness, model) {
+    state[ctx].model = model;
+    if (harness) state[ctx].harness = harness;
+    document.getElementById(ctx + "-model-val").textContent =
+      ctx === "epic" ? `${state.epic.harness} · ${model}` : model;
+    closePicker();
+  }
+
+  function pickEffort(ctx, effort) {
+    state[ctx].effort = effort;
+    document.getElementById(ctx + "-effort-val").textContent = effort;
+    closePicker();
+  }
+
+  function closePicker() {
+    document.getElementById("picker-backdrop").classList.add("hidden");
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+
+  renderQueue();
+</script>
+</body>
+</html>
