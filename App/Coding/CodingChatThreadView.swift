@@ -308,9 +308,11 @@ struct CodingChatThreadView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+                .contentShape(Rectangle())
             }
             .scrollDismissesKeyboard(.interactively)
             .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+            .accessibilityIdentifier("coding-transcript")
             .onAppear {
                 proxy.scrollTo("coding-chat-bottom", anchor: .bottom)
             }
@@ -522,7 +524,8 @@ struct CodingChatThreadView: View {
         Task { @MainActor in
             let added = await model.editQueued(id: id)
             if added {
-                composerFocused = true
+                // Focus after this update: the queue row is still leaving the tree here.
+                DispatchQueue.main.async { composerFocused = true }
             }
         }
     }

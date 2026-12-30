@@ -452,9 +452,11 @@ struct EpicChatView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
+                    .contentShape(Rectangle())
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+                .accessibilityIdentifier("epic-transcript")
                 .onAppear {
                     proxy.scrollTo(bottomID, anchor: .bottom)
                 }
@@ -667,7 +669,8 @@ struct EpicChatView: View {
         Task { @MainActor in
             let added = await model.editQueued(id: id)
             if added {
-                composerFocused = true
+                // Focus after this update: the queue row is still leaving the tree here.
+                DispatchQueue.main.async { composerFocused = true }
             }
         }
     }
