@@ -8,9 +8,10 @@ struct MessageText: View {
     var color: Color = Theme.foreground
     var weight: Font.Weight? = nil
     var mono: Bool = false
+    @ScaledMetric(relativeTo: .footnote) var codeSize: CGFloat = ChatTextStyle.code.size
 
     var body: some View {
-        Text(Self.attributedText(text))
+        Text(Self.attributedText(text, codeSize: codeSize))
             .chatFont(style, weight: weight, mono: mono)
             .foregroundStyle(color)
             .environment(\.openURL, OpenURLAction { url in
@@ -25,7 +26,7 @@ struct MessageText: View {
     }
 
     @MainActor
-    static func attributedText(_ text: String) -> AttributedString {
+    static func attributedText(_ text: String, codeSize: CGFloat = ChatTextStyle.code.size) -> AttributedString {
         var options = AttributedString.MarkdownParsingOptions()
         options.interpretedSyntax = .inlineOnlyPreservingWhitespace
         var attributed: AttributedString
@@ -41,7 +42,7 @@ struct MessageText: View {
             return run.range
         }
         for range in codeRanges {
-            attributed[range].font = .system(size: 13, design: .monospaced)
+            attributed[range].font = .system(size: codeSize, design: .monospaced)
             attributed[range].backgroundColor = Theme.code
         }
         return attributed

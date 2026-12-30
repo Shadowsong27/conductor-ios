@@ -49,9 +49,19 @@ struct ToolCallCard: View {
     }
 
     private var rowAccessibilityLabel: String {
-        [detail.name, detail.target, isExpanded ? "expanded" : "collapsed"]
+        [detail.name, detail.target, statusAccessibilityWord, isExpanded ? "expanded" : "collapsed"]
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
+    }
+
+    private var statusAccessibilityWord: String {
+        if !tool.isFinished {
+            return "running"
+        }
+        if tool.isError {
+            return "failed"
+        }
+        return ""
     }
 
     private var collapsedRow: some View {
@@ -159,13 +169,20 @@ struct ToolGroupCard: View {
         CodingToolGroups.summary(tools, isRunning: isRunning)
     }
 
+    private var groupAccessibilityLabel: String {
+        let failed = tools.contains { $0.isFinished && $0.isError }
+        return [summary.text, failed ? "failed" : "", isExpanded ? "expanded" : "collapsed"]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: onToggle) {
                 header
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(summary.text), \(isExpanded ? "expanded" : "collapsed")")
+            .accessibilityLabel(groupAccessibilityLabel)
             if isExpanded {
                 Rectangle()
                     .fill(Theme.border)

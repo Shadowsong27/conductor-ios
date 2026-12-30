@@ -90,10 +90,10 @@ struct ChatThreadView: View {
                     ForEach(model.state.queuedMessages, id: \.id) { queued in
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Queued")
-                                .chatFont(.badge)
+                                .font(.caption)
                                 .foregroundStyle(Theme.mutedForeground)
                             Text(queued.text)
-                                .chatFont(.body)
+                                .font(.subheadline)
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                     }

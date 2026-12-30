@@ -63,35 +63,32 @@ public struct CodingToolDetail: Sendable, Equatable {
 
         case .search:
             let explicitQueries = input.queries()
-            let queryList: [String]
-            if !explicitQueries.isEmpty {
-                queryList = explicitQueries
-            } else if let fallbackPath {
-                queryList = [fallbackPath]
-            } else if let fallbackSummary {
-                queryList = [fallbackSummary]
+            let inputPath = input.string(["path", "absolutepath", "filepath", "targetfile"])
+            if explicitQueries.isEmpty {
+                if let single = inputPath ?? fallbackPath ?? fallbackSummary {
+                    builtTarget = single
+                    builtRows.append(Row(label: "Query", value: single))
+                }
             } else {
-                queryList = []
-            }
-            let searchPath = input.string(["path", "absolutepath", "filepath", "targetfile"])
-                ?? (explicitQueries.isEmpty ? nil : fallbackPath)
-            if let first = queryList.first {
-                var targetText = first
-                if let searchPath {
-                    targetText += " in \(searchPath)"
+                let searchPath = inputPath ?? fallbackPath
+                if let first = explicitQueries.first {
+                    var targetText = first
+                    if let searchPath {
+                        targetText += " in \(searchPath)"
+                    }
+                    if explicitQueries.count > 1 {
+                        targetText += " +\(explicitQueries.count - 1)"
+                    }
+                    builtTarget = targetText
+                    let rowValue: String
+                    if explicitQueries.count == 1 {
+                        rowValue = searchPath.map { "\(first) (path: \($0))" } ?? first
+                    } else {
+                        let list = explicitQueries.joined(separator: "\n")
+                        rowValue = searchPath.map { "\(list)\n(path: \($0))" } ?? list
+                    }
+                    builtRows.append(Row(label: "Query", value: rowValue))
                 }
-                if queryList.count > 1 {
-                    targetText += " +\(queryList.count - 1)"
-                }
-                builtTarget = targetText
-                let rowValue: String
-                if queryList.count == 1 {
-                    rowValue = searchPath.map { "\(first) (path: \($0))" } ?? first
-                } else {
-                    let list = queryList.joined(separator: "\n")
-                    rowValue = searchPath.map { "\(list)\n(path: \($0))" } ?? list
-                }
-                builtRows.append(Row(label: "Query", value: rowValue))
             }
 
         case .fetch:

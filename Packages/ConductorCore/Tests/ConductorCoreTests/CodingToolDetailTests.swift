@@ -143,6 +143,14 @@ final class CodingToolDetailTests: XCTestCase {
         XCTAssertEqual(noPath.target, "p")
         XCTAssertEqual(rows(noPath)["Query"], "p")
 
+        let pathOnly = CodingToolDetail(tool(
+            "list_dir",
+            path: "src",
+            inputText: #"{"path":"src"}"#
+        ))
+        XCTAssertEqual(pathOnly.target, "src")
+        XCTAssertEqual(rows(pathOnly)["Query"], "src")
+
         let batch = CodingToolDetail(tool(
             "mcp__conductor__batch_search",
             inputText: #"{"queries":["alpha","beta","gamma"]}"#

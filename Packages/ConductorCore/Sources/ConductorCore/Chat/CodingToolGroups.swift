@@ -59,7 +59,7 @@ public enum CodingToolGroups {
     }
 
     private static func liveDetail(_ tools: [CodingToolCall]) -> String {
-        let done = tools.filter { $0.isFinished || $0.isError }.count
+        let done = tools.filter { $0.isFinished }.count
         let running = tools.count - done
         var parts: [String] = []
         if done > 0 {

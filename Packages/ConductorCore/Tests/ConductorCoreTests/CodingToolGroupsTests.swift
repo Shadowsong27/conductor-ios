@@ -116,6 +116,26 @@ final class CodingToolGroupsTests: XCTestCase {
         ]))
     }
 
+    func testLiveTurnPlaceholderCountsOnlyFinishedToolsAsDone() {
+        var live = LiveTurn()
+        live.apply(.tool(id: "t1", name: "Read", path: "a.swift"))
+        live.apply(.tool(id: "t2", name: "Read", path: "b.swift"))
+        live.apply(.tool(id: "t3", name: "Edit", path: "c.swift"))
+        live.apply(.toolResult(id: "t1", isError: false))
+        live.apply(.toolResult(id: "t2", isError: true))
+
+        let tools = live.parts.compactMap { part -> CodingToolCall? in
+            if case .tool(let tool) = part {
+                return tool
+            }
+            return nil
+        }
+        XCTAssertEqual(
+            CodingToolGroups.summary(tools, isRunning: true).text,
+            "3 steps · 2 done, 1 running"
+        )
+    }
+
     func testToolDisclosureStartsClosedAndTogglesGroupsAndTools() {
         var disclosure = ToolDisclosure()
         XCTAssertFalse(disclosure.isGroupOpen("group-0-1"))
