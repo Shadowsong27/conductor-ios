@@ -26,7 +26,12 @@ public struct CodingToolDetail: Sendable, Equatable {
         let fallbackSummary = trimmedNonEmpty(tool.inputSummary)
         let rawInput = trimmedNonEmpty(tool.inputText)
 
-        let range = Self.lineRange(in: input)
+        let range: (badge: String, text: String)?
+        if kind == .read || kind == .edit {
+            range = Self.lineRange(in: input)
+        } else {
+            range = nil
+        }
 
         var builtTarget = ""
         var builtRows: [Row] = []
@@ -172,19 +177,37 @@ public struct CodingToolDetail: Sendable, Equatable {
     }
 
     private static func firstLine(_ text: String) -> String {
-        guard let newline = text.firstIndex(of: "\n") else {
-            return text
+        var result = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if scalar == "\n" || scalar == "\r" {
+                break
+            }
+            result.append(scalar)
         }
-        return String(text[..<newline])
+        return String(result)
     }
 
     private static func lineCount(_ text: String) -> Int {
-        let newlines = text.reduce(into: 0) { total, character in
-            if character == "\n" {
-                total += 1
+        let scalars = text.unicodeScalars
+        var breaks = 0
+        var index = scalars.startIndex
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            if scalar == "\n" {
+                breaks += 1
+            } else if scalar == "\r" {
+                let next = scalars.index(after: index)
+                if next == scalars.endIndex || scalars[next] != "\n" {
+                    breaks += 1
+                }
             }
+            index = scalars.index(after: index)
         }
-        return text.hasSuffix("\n") ? newlines : newlines + 1
+        guard let last = scalars.last else {
+            return 1
+        }
+        let endsWithBreak = last == "\n" || last == "\r"
+        return endsWithBreak ? breaks : breaks + 1
     }
 
     private static func grouped(_ value: Int) -> String {
@@ -344,6 +367,10 @@ private struct ParsedInput {
                 }
                 strings[Self.normalize(key.value)] = value.value
                 index = value.end
+            } else if first == "[", Self.normalize(key.value) == "changes" {
+                let parsed = Self.parseCutChanges(chars, from: cursor)
+                changes = parsed.paths
+                index = parsed.end
             } else if first == "-" || first.isNumber {
                 var end = cursor
                 if chars[end] == "-" {
@@ -367,6 +394,72 @@ private struct ParsedInput {
                 index = cursor + 1
             }
         }
+    }
+
+    /// Collects the complete `path` value of each entry in a cut `changes` array, in order.
+    private static func parseCutChanges(
+        _ chars: [Character],
+        from start: Int
+    ) -> (paths: [String], end: Int) {
+        let pathKeys: Set<String> = ["path", "absolutepath", "filepath", "targetfile"]
+        var paths: [String] = []
+        var index = start + 1
+        while index < chars.count {
+            let character = chars[index]
+            if character == "…" {
+                return (paths, chars.count)
+            }
+            if character == "]" {
+                return (paths, index + 1)
+            }
+            if character != "\"" {
+                index += 1
+                continue
+            }
+            guard let key = Self.readString(chars, from: index) else {
+                return (paths, chars.count)
+            }
+            index = key.end
+            var cursor = index
+            while cursor < chars.count, chars[cursor].isWhitespace {
+                cursor += 1
+            }
+            guard cursor < chars.count, chars[cursor] == ":" else {
+                continue
+            }
+            cursor += 1
+            while cursor < chars.count, chars[cursor].isWhitespace {
+                cursor += 1
+            }
+            guard cursor < chars.count else {
+                return (paths, chars.count)
+            }
+            let first = chars[cursor]
+            if first == "\"" {
+                guard let value = Self.readString(chars, from: cursor) else {
+                    return (paths, chars.count)
+                }
+                if pathKeys.contains(Self.normalize(key.value)) {
+                    let trimmed = value.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        paths.append(trimmed)
+                    }
+                }
+                index = value.end
+            } else if first == "-" || first.isNumber {
+                var end = cursor
+                if chars[end] == "-" {
+                    end += 1
+                }
+                while end < chars.count, chars[end].isNumber {
+                    end += 1
+                }
+                index = end
+            } else {
+                index = cursor + 1
+            }
+        }
+        return (paths, chars.count)
     }
 
     private static func readString(

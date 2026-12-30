@@ -133,7 +133,6 @@ struct ToolCallCard: View {
                         .chatFont(.meta, mono: true)
                         .foregroundStyle(Theme.mutedForeground)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
                 }
                 .frame(maxHeight: 96)
             }
@@ -151,6 +150,7 @@ struct ToolCallCard: View {
         .padding(.leading, 24)
         .padding(.trailing, 6)
         .padding(.bottom, 6)
+        .textSelection(.enabled)
     }
 }
 

@@ -124,6 +124,13 @@ final class CodingToolDetailTests: XCTestCase {
         XCTAssertEqual(failed.target, "swift build")
         XCTAssertEqual(rows(failed)["Cmd"], "swift build")
         XCTAssertEqual(rows(failed)["Status"], "Failed")
+
+        let crlf = CodingToolDetail(tool(
+            "run_command",
+            inputText: "echo one\r\necho two"
+        ))
+        XCTAssertEqual(crlf.target, "echo one")
+        XCTAssertEqual(rows(crlf)["Cmd"], "echo one\r\necho two")
     }
 
     func testSearchQueryPathAndMultipleQueries() {
@@ -158,6 +165,14 @@ final class CodingToolDetailTests: XCTestCase {
         XCTAssertEqual(batch.name, "batch_search")
         XCTAssertEqual(batch.target, "alpha +2")
         XCTAssertEqual(rows(batch)["Query"], "alpha\nbeta\ngamma")
+
+        let offsetGrep = CodingToolDetail(tool(
+            "Grep",
+            inputText: #"{"pattern":"TODO","offset":10,"head_limit":20}"#
+        ))
+        XCTAssertEqual(offsetGrep.target, "TODO")
+        XCTAssertNil(offsetGrep.rangeBadge)
+        XCTAssertNil(rows(offsetGrep)["Range"])
     }
 
     func testFileChangeListsEveryPath() {
@@ -170,6 +185,16 @@ final class CodingToolDetailTests: XCTestCase {
             CodingToolDetail.Row(label: "Path", value: "docs/a.swift\nApp/b.swift"),
         ])
         XCTAssertNil(detail.rangeBadge)
+
+        let cut = CodingToolDetail(tool(
+            "file_change",
+            inputText: "{\"changes\":[{\"path\":\"a.swift\",\"diff\":\"x\"},{\"path\":\"b.swift\",\"diff\":\"cut…"
+        ))
+        XCTAssertEqual(cut.target, "a.swift +1")
+        XCTAssertEqual(cut.rows, [
+            CodingToolDetail.Row(label: "Path", value: "a.swift\nb.swift"),
+        ])
+        XCTAssertNil(cut.rangeBadge)
     }
 
     func testResultLineCountOnlyWhenNotCutAndZeroIsNoOutput() {
@@ -196,6 +221,22 @@ final class CodingToolDetailTests: XCTestCase {
             inputText: #"{"Path":"a.swift"}"#
         ))
         XCTAssertEqual(rows(empty)["Result"], "No output")
+
+        let crlf = CodingToolDetail(tool(
+            "read_file",
+            resultChars: 4812,
+            inputText: #"{"Path":"a.swift"}"#,
+            resultText: "one\r\ntwo\r\nthree"
+        ))
+        XCTAssertEqual(rows(crlf)["Result"], "4,812 chars · 3 lines")
+
+        let crlfTrailing = CodingToolDetail(tool(
+            "read_file",
+            resultChars: 4812,
+            inputText: #"{"Path":"a.swift"}"#,
+            resultText: "one\r\ntwo\r\nthree\r\n"
+        ))
+        XCTAssertEqual(rows(crlfTrailing)["Result"], "4,812 chars · 3 lines")
     }
 
     func testPathFallbackAndUnknownToolInput() {
