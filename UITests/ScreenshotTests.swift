@@ -51,6 +51,12 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20))
 
+        app.buttons["＋ New Chat"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Model"].firstMatch.waitForExistence(timeout: 20), "New chat Model trigger is missing")
+        capture("code-sheet-new", theme: theme, into: directory)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Fix the build"].waitForExistence(timeout: 20))
+
         app.buttons["Terminals"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Build shell"].waitForExistence(timeout: 20), "Terminals fixture is missing")
         XCTAssertTrue(app.staticTexts["default"].waitForExistence(timeout: 20), "herdr session row is missing")
@@ -88,27 +94,40 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The coding thread must hide the tab bar")
         capture("coding-thread", theme: theme, into: directory)
 
-        let hideKeyboard = app.buttons["Hide keyboard"]
-        XCTAssertFalse(hideKeyboard.exists, "Hide keyboard must be hidden until the composer has focus")
         let composer = app.descendants(matching: .any)
             .matching(identifier: "coding-composer")
             .firstMatch
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "Composer field is missing")
         composer.tap()
-        XCTAssertTrue(hideKeyboard.waitForExistence(timeout: 10), "Hide keyboard must show while the composer has focus")
-        hideKeyboard.tap()
-        XCTAssertTrue(waitForDisappearance(hideKeyboard), "Hide keyboard must hide once the keyboard is dismissed")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Keyboard must show while the composer has focus")
+        app.scrollViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        XCTAssertTrue(waitForDisappearance(app.keyboards.firstMatch), "Tapping the transcript must dismiss the keyboard")
 
-        let modelPill = app.buttons["Model and effort"]
-        XCTAssertTrue(modelPill.waitForExistence(timeout: 10), "Model pill is missing")
-        modelPill.tap()
-        XCTAssertTrue(app.staticTexts["Model & Effort"].waitForExistence(timeout: 10), "Model sheet is missing")
+        let modelTrigger = app.buttons["Model"].firstMatch
+        XCTAssertTrue(modelTrigger.waitForExistence(timeout: 10), "Model trigger is missing")
+        modelTrigger.tap()
+        let modelSheet = app.descendants(matching: .any).matching(identifier: "chat-picker-model").firstMatch
+        XCTAssertTrue(modelSheet.waitForExistence(timeout: 10), "Model sheet is missing")
+        XCTAssertTrue(
+            app.staticTexts["Switching model drops the prompt cache on your next message."].waitForExistence(timeout: 10),
+            "Model sheet cache note is missing"
+        )
         capture("coding-model-sheet", theme: theme, into: directory)
         app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(waitForDisappearance(modelSheet), "Model sheet must dismiss")
+
+        let effortTrigger = app.buttons["Effort"].firstMatch
+        XCTAssertTrue(effortTrigger.waitForExistence(timeout: 10), "Effort trigger is missing")
+        effortTrigger.tap()
+        let effortSheet = app.descendants(matching: .any).matching(identifier: "chat-picker-effort").firstMatch
+        XCTAssertTrue(effortSheet.waitForExistence(timeout: 10), "Effort sheet is missing")
         XCTAssertTrue(
-            waitForDisappearance(app.staticTexts["Model & Effort"]),
-            "Model sheet must dismiss"
+            app.staticTexts["Changing effort keeps the prompt cache. Applies from your next message."].waitForExistence(timeout: 10),
+            "Effort sheet cache note is missing"
         )
+        capture("coding-effort-sheet", theme: theme, into: directory)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(waitForDisappearance(effortSheet), "Effort sheet must dismiss")
 
         let contextPill = app.buttons["Context"]
         XCTAssertTrue(contextPill.waitForExistence(timeout: 10), "Context pill is missing")
@@ -137,7 +156,7 @@ final class ScreenshotTests: XCTestCase {
         let liveGroupCollapsed = app.buttons["5 steps · 4 done, 1 running, collapsed"]
         XCTAssertTrue(liveGroupCollapsed.waitForExistence(timeout: 10), "Live tool group is missing")
         liveGroupCollapsed.tap()
-        let firstRead = app.buttons["read_file, ModelEffortSheet.swift, collapsed"]
+        let firstRead = app.buttons["read_file, ChatPicker.swift, collapsed"]
         XCTAssertTrue(firstRead.waitForExistence(timeout: 10), "First read_file row is missing")
         firstRead.tap()
         capture("coding-tool-detail", theme: theme, into: directory)
@@ -160,6 +179,21 @@ final class ScreenshotTests: XCTestCase {
         sendButton.tap()
         XCTAssertTrue(app.staticTexts["QUEUED"].waitForExistence(timeout: 20), "Queued card is missing")
         capture("coding-thread-queued", theme: theme, into: directory)
+
+        let editQueued = app.buttons["Edit queued message"].firstMatch
+        XCTAssertTrue(editQueued.waitForExistence(timeout: 10), "Edit queued message is missing")
+        editQueued.tap()
+        XCTAssertTrue(waitForDisappearance(app.staticTexts["QUEUED"]), "Edit must take the message out of the queue")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Composer must take focus after Edit")
+        let editedComposer = app.descendants(matching: .any)
+            .matching(identifier: "coding-composer")
+            .firstMatch
+        let editedValue = editedComposer.value as? String ?? ""
+        XCTAssertTrue(
+            editedValue.contains("Also capture the Settings theme picker"),
+            "Edited text must return to the composer"
+        )
+        capture("coding-queue-edited", theme: theme, into: directory)
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         XCTAssertTrue(
@@ -288,6 +322,16 @@ final class ScreenshotTests: XCTestCase {
         let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The epic chat must hide the tab bar")
         capture("epic-chat", theme: theme, into: directory)
+
+        let epicModelTrigger = app.buttons["Model"].firstMatch
+        XCTAssertTrue(epicModelTrigger.waitForExistence(timeout: 10), "Epic model trigger is missing")
+        epicModelTrigger.tap()
+        let epicModelSheet = app.descendants(matching: .any).matching(identifier: "chat-picker-model").firstMatch
+        XCTAssertTrue(epicModelSheet.waitForExistence(timeout: 10), "Epic model sheet is missing")
+        XCTAssertTrue(app.staticTexts["CODEX"].firstMatch.waitForExistence(timeout: 10), "Epic model sheet is not grouped by harness")
+        capture("epic-model-sheet", theme: theme, into: directory)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(waitForDisappearance(epicModelSheet), "Epic model sheet must dismiss")
 
         // Brief & Log: Policy, then Decisions.
         app.buttons["Brief and log"].firstMatch.tap()

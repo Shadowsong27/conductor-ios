@@ -8,7 +8,6 @@ private struct CodingScrollTrigger: Equatable {
     let running: Bool
     let livePartCount: Int
     let liveTextLength: Int
-    let queuedCount: Int
 }
 
 @MainActor
@@ -18,7 +17,7 @@ struct CodingChatThreadView: View {
     @FocusState private var composerFocused: Bool
     @State private var disclosure = ToolDisclosure()
     @State private var terminalRoute: TerminalRoute?
-    @State private var showModelSheet = false
+    @State private var pickerKind: ChatPickerKind?
     @State private var showContextSheet = false
     @State private var isVisible = false
     @State private var isAtBottom = true
@@ -106,6 +105,9 @@ struct CodingChatThreadView: View {
             }
             .sheet(isPresented: $showContextSheet) {
                 CodingContextSheet(model: model)
+            }
+            .sheet(item: $pickerKind) { kind in
+                pickerView(kind)
             }
     }
 
@@ -255,8 +257,7 @@ struct CodingChatThreadView: View {
             pendingText: model.state.pendingText,
             running: model.state.hasTurnRunning,
             livePartCount: live?.parts.count ?? 0,
-            liveTextLength: textLength,
-            queuedCount: model.state.queuedMessages.count
+            liveTextLength: textLength
         )
     }
 
@@ -298,21 +299,6 @@ struct CodingChatThreadView: View {
                             live: model.state.liveTurn,
                             startedAt: model.state.turnStartedAt
                         )
-                    }
-                    if !model.state.queuedMessages.isEmpty {
-                        VStack(spacing: 6) {
-                            ForEach(model.state.queuedMessages, id: \.id) { queued in
-                                QueuedMessageCard(
-                                    message: queued,
-                                    isRemoving: model.state.removingQueuedIds.contains(queued.id),
-                                    onRemove: {
-                                        Task { @MainActor in
-                                            await model.removeQueued(id: queued.id)
-                                        }
-                                    }
-                                )
-                            }
-                        }
                     }
                     Color.clear
                         .frame(height: 1)
@@ -381,7 +367,6 @@ struct CodingChatThreadView: View {
             && old.pendingText == new.pendingText
             && old.running == new.running
             && old.livePartCount == new.livePartCount
-            && old.queuedCount == new.queuedCount
             && old.liveTextLength != new.liveTextLength
     }
 
@@ -399,64 +384,102 @@ struct CodingChatThreadView: View {
                     .disabled(model.state.isLoading)
                     .frame(minHeight: 44)
                 }
+                .padding(.horizontal, 10)
             }
             if model.state.isClosed {
                 Text("This chat is closed.")
                     .font(.footnote)
                     .foregroundStyle(Theme.mutedForeground)
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.horizontal, 10)
             } else {
-                controlsBar
-                composerRow
+                dock
             }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Theme.sidebar)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Theme.border)
-                .frame(height: 1)
         }
     }
 
-    private var controlsBar: some View {
-        HStack(spacing: 8) {
-            ModelPill(
-                model: model.state.turnOptions.model,
-                effort: model.state.turnOptions.effort,
+    private var dock: some View {
+        let running = model.state.hasTurnRunning
+        return ChatComposerDock(
+            text: Binding(
+                get: { model.state.composerText },
+                set: { model.setComposerText($0) }
+            ),
+            placeholder: running ? "Queue a follow-up…" : "Message",
+            focus: $composerFocused,
+            accessibilityId: "coding-composer",
+            isRunning: running,
+            isStopping: model.state.isStopping,
+            canSend: canTapSend,
+            queued: model.state.queuedMessages,
+            removingIds: model.state.removingQueuedIds,
+            onEdit: { id in editQueued(id: id) },
+            onRemove: { id in
+                Task { @MainActor in
+                    await model.removeQueued(id: id)
+                }
+            },
+            onSend: { sendMessage() },
+            onStop: {
+                Task { @MainActor in
+                    await model.stop()
+                }
+            }
+        ) {
+            ChatPickerTrigger(
+                label: "Model",
+                showsLabel: false,
+                value: modelValue,
                 isEnabled: !modelOptions.isEmpty
             ) {
-                showModelSheet = true
+                pickerKind = .model
             }
-            Spacer(minLength: 4)
-            if composerFocused {
-                hideKeyboardButton
+            if !efforts.isEmpty {
+                ChatPickerTrigger(
+                    label: "Effort",
+                    showsLabel: true,
+                    value: effortValue
+                ) {
+                    pickerKind = .effort
+                }
             }
-        }
-        .sheet(isPresented: $showModelSheet) {
-            ModelEffortSheet(
-                models: modelOptions,
-                selectedModel: model.state.turnOptions.model,
-                selectedEffort: model.state.turnOptions.effort,
-                onSelectModel: { model.selectModel($0) },
-                onSelectEffort: { model.selectEffort($0) }
-            )
         }
     }
 
-    private var hideKeyboardButton: some View {
-        Button {
-            composerFocused = false
-        } label: {
-            Label("Hide keyboard", systemImage: "keyboard.chevron.compact.down")
-                .font(.caption)
-                .foregroundStyle(Theme.mutedForeground)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+    @ViewBuilder
+    private func pickerView(_ kind: ChatPickerKind) -> some View {
+        switch kind {
+        case .model:
+            ChatPickerSheet(
+                identifier: "model",
+                title: "Model",
+                note: model.state.isStarted ? .dropsCache : nil,
+                groups: [
+                    ChatPickerGroup(
+                        id: "models",
+                        heading: nil,
+                        rows: modelOptions.map { ChatPickerRow(id: $0.model, title: $0.model) }
+                    ),
+                ],
+                selectedId: model.state.turnOptions.model,
+                onPick: { model.selectModel($0) }
+            )
+        case .effort:
+            ChatPickerSheet(
+                identifier: "effort",
+                title: "Effort",
+                note: model.state.isStarted ? .keepsCache : nil,
+                groups: [
+                    ChatPickerGroup(
+                        id: "efforts",
+                        heading: nil,
+                        rows: efforts.map { ChatPickerRow(id: $0, title: ChatPickerText.effort($0)) }
+                    ),
+                ],
+                selectedId: model.state.turnOptions.effort,
+                onPick: { model.selectEffort($0) }
+            )
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Hide keyboard")
     }
 
     private var chatHarness: CodingHarness {
@@ -467,26 +490,19 @@ struct CodingChatThreadView: View {
         model.state.options?.option(for: chatHarness)?.models ?? []
     }
 
-    private var composerRow: some View {
-        let running = model.state.hasTurnRunning
-        return HStack(alignment: .bottom, spacing: 8) {
-            ComposerTextField(
-                placeholder: running ? "Queue a follow-up…" : "Message",
-                text: Binding(
-                    get: { model.state.composerText },
-                    set: { model.setComposerText($0) }
-                ),
-                isDisabled: false
-            )
-            .focused($composerFocused)
-            .accessibilityIdentifier("coding-composer")
-            if running {
-                stopButton
-            }
-            ComposerSendButton(canSend: canTapSend) {
-                sendMessage()
-            }
-        }
+    private var efforts: [String] {
+        let current = model.state.turnOptions.model
+        return modelOptions.first { $0.model == current }?.efforts ?? []
+    }
+
+    private var modelValue: String {
+        let current = model.state.turnOptions.model
+        return current.isEmpty ? "Model" : current
+    }
+
+    private var effortValue: String {
+        let current = model.state.turnOptions.effort
+        return current.isEmpty ? "Choose" : ChatPickerText.effort(current)
     }
 
     private var canTapSend: Bool {
@@ -502,19 +518,13 @@ struct CodingChatThreadView: View {
         }
     }
 
-    private var stopButton: some View {
-        Button {
-            Task { @MainActor in
-                await model.stop()
+    private func editQueued(id: String) {
+        Task { @MainActor in
+            let added = await model.editQueued(id: id)
+            if added {
+                composerFocused = true
             }
-        } label: {
-            Image(systemName: "stop.circle.fill")
-                .font(.system(size: 30))
-                .foregroundStyle(Theme.destructive)
-                .frame(width: 44, height: 44)
         }
-        .disabled(model.state.isStopping)
-        .accessibilityLabel("Stop")
     }
 }
 
@@ -535,55 +545,5 @@ private struct HistoryDivider: View {
                 .frame(height: 1)
         }
         .padding(.vertical, 4)
-    }
-}
-
-@MainActor
-private struct ModelPill: View {
-    let model: String
-    let effort: String
-    let isEnabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text(model.isEmpty ? "Model" : model)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.foreground)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 150, alignment: .leading)
-                if !effort.isEmpty {
-                    Text(effort)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(Theme.primary)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Theme.primary.opacity(0.14))
-                        )
-                }
-                Image(systemName: "chevron.down")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.mutedForeground)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(
-                Capsule()
-                    .fill(Theme.card)
-            )
-            .overlay(
-                Capsule()
-                    .strokeBorder(Theme.border, lineWidth: 1)
-            )
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .accessibilityLabel("Model and effort")
     }
 }

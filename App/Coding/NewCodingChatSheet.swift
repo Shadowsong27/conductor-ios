@@ -49,7 +49,7 @@ struct NewCodingChatSheet: View {
     @State private var folderPath = ""
     @State private var errorMessage: String?
     @State private var isCreating = false
-    @State private var showModelSheet = false
+    @State private var pickerKind: ChatPickerKind?
 
     private let harnesses: [CodingHarness] = [.claude, .agy, .codex]
 
@@ -110,13 +110,44 @@ struct NewCodingChatSheet: View {
             }
         }
         .interactiveDismissDisabled(isCreating || resumeModel.isResuming)
-        .sheet(isPresented: $showModelSheet) {
-            ModelEffortSheet(
-                models: modelsForHarness,
-                selectedModel: draft.model,
-                selectedEffort: draft.effort,
-                onSelectModel: { draft.selectModel($0) },
-                onSelectEffort: { draft.selectEffort($0) }
+        .sheet(item: $pickerKind) { kind in
+            pickerView(kind)
+        }
+    }
+
+    /// New chats show no cache note: there is no prompt cache yet.
+    @ViewBuilder
+    private func pickerView(_ kind: ChatPickerKind) -> some View {
+        switch kind {
+        case .model:
+            ChatPickerSheet(
+                identifier: "model",
+                title: "Model",
+                note: nil,
+                groups: [
+                    ChatPickerGroup(
+                        id: "models",
+                        heading: nil,
+                        rows: modelsForHarness.map { ChatPickerRow(id: $0.model, title: $0.model) }
+                    ),
+                ],
+                selectedId: draft.model,
+                onPick: { draft.selectModel($0) }
+            )
+        case .effort:
+            ChatPickerSheet(
+                identifier: "effort",
+                title: "Effort",
+                note: nil,
+                groups: [
+                    ChatPickerGroup(
+                        id: "efforts",
+                        heading: nil,
+                        rows: draftEfforts.map { ChatPickerRow(id: $0, title: ChatPickerText.effort($0)) }
+                    ),
+                ],
+                selectedId: draft.effort,
+                onPick: { draft.selectEffort($0) }
             )
         }
     }
@@ -336,39 +367,43 @@ struct NewCodingChatSheet: View {
         }
     }
 
+    private var draftEfforts: [String] {
+        modelsForHarness.first { $0.model == draft.model }?.efforts ?? []
+    }
+
     private var modelSection: some View {
         let options = modelsForHarness
-        return Section("Model and effort") {
+        return Section("Model & Effort") {
             if options.isEmpty {
                 Text("The server picks the model. You can change it in the chat.")
                     .font(.footnote)
                     .foregroundStyle(Theme.mutedForeground)
                     .listRowBackground(Theme.card)
             } else {
-                Button {
-                    showModelSheet = true
-                } label: {
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(draft.model.isEmpty ? "Model" : draft.model)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.foreground)
-                            if !draft.effort.isEmpty {
-                                Text("Effort: \(draft.effort)")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.mutedForeground)
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.mutedForeground)
+                HStack(spacing: 8) {
+                    ChatPickerTrigger(
+                        label: "Model",
+                        showsLabel: true,
+                        value: draft.model.isEmpty ? "Model" : draft.model,
+                        size: .form,
+                        isEnabled: !isCreating
+                    ) {
+                        pickerKind = .model
                     }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity)
+                    if !draftEfforts.isEmpty {
+                        ChatPickerTrigger(
+                            label: "Effort",
+                            showsLabel: true,
+                            value: draft.effort.isEmpty ? "Choose" : ChatPickerText.effort(draft.effort),
+                            size: .form,
+                            isEnabled: !isCreating
+                        ) {
+                            pickerKind = .effort
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(isCreating)
                 .listRowBackground(Theme.card)
             }
         }

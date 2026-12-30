@@ -6,6 +6,7 @@ private enum EpicSheet: Identifiable, Hashable {
     case brief(tab: EpicBriefTab, decisionId: String?, action: EpicBriefAction?)
     case sessions
     case model
+    case effort
 
     var id: String {
         switch self {
@@ -15,6 +16,8 @@ private enum EpicSheet: Identifiable, Hashable {
             return "sessions"
         case .model:
             return "model"
+        case .effort:
+            return "effort"
         }
     }
 }
@@ -25,7 +28,6 @@ private struct EpicScrollTrigger: Equatable {
     let running: Bool
     let livePartCount: Int
     let liveTextLength: Int
-    let queuedCount: Int
     let actionCount: Int
 }
 
@@ -370,7 +372,6 @@ struct EpicChatView: View {
             running: model.chat.turnInProgress,
             livePartCount: live?.parts.count ?? 0,
             liveTextLength: textLength,
-            queuedCount: model.chat.queuedMessages.count,
             actionCount: model.chat.actions.count
         )
     }
@@ -441,23 +442,6 @@ struct EpicChatView: View {
                                     startedAt: model.chat.turnStartedAt,
                                     label: "Autopilot is replying"
                                 )
-                            }
-                            if !model.chat.queuedMessages.isEmpty {
-                                VStack(spacing: 6) {
-                                    ForEach(model.chat.queuedMessages, id: \.id) { queued in
-                                        QueuedMessageCard(
-                                            message: queued,
-                                            isRemoving: model.chat.removingQueuedIds
-                                                .contains(queued.id),
-                                            onRemove: {
-                                                Task { @MainActor in
-                                                    await model.removeQueued(id: queued.id)
-                                                }
-                                            },
-                                            removeStyle: .text
-                                        )
-                                    }
-                                }
                             }
                         }
                         Color.clear
@@ -598,12 +582,15 @@ struct EpicChatView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.mutedForeground)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
             }
             if let error = model.chat.error {
                 InlineErrorLine(text: error)
+                    .padding(.horizontal, 10)
             }
             if sheet == nil, let actionError = model.brief.actionError {
                 InlineErrorLine(text: actionError)
+                    .padding(.horizontal, 10)
             }
             if model.chat.isPast {
                 CompactButton(
@@ -616,41 +603,70 @@ struct EpicChatView: View {
                         await model.openActive()
                     }
                 }
+                .padding(.horizontal, 10)
             } else {
-                EpicComposer(
-                    composerFocused: $composerFocused,
-                    pick: model.chat.pick,
-                    options: model.chat.options,
-                    text: model.chat.composerText,
-                    placeholder: placeholderText,
-                    canSend: model.chat.canSend,
-                    isRunning: model.chat.turnInProgress,
-                    isStopping: model.chat.isStopping,
-                    onChangeText: { model.setComposerText($0) },
-                    onSend: {
-                        Task { @MainActor in
-                            await model.send()
-                        }
-                    },
-                    onStop: {
-                        Task { @MainActor in
-                            await model.stop()
-                        }
-                    },
-                    onModel: {
-                        presentSheet(.model)
-                    }
-                )
+                epicDock
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 7)
-        .padding(.bottom, 10)
-        .background(Theme.sidebar)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Theme.border)
-                .frame(height: 1)
+    }
+
+    private var epicDock: some View {
+        ChatComposerDock(
+            text: Binding(
+                get: { model.chat.composerText },
+                set: { model.setComposerText($0) }
+            ),
+            placeholder: placeholderText,
+            focus: $composerFocused,
+            accessibilityId: "epic-composer",
+            isRunning: model.chat.turnInProgress,
+            isStopping: model.chat.isStopping,
+            canSend: model.chat.canSend,
+            queued: model.chat.queuedMessages,
+            removingIds: model.chat.removingQueuedIds,
+            onEdit: { id in editQueued(id: id) },
+            onRemove: { id in
+                Task { @MainActor in
+                    await model.removeQueued(id: id)
+                }
+            },
+            onSend: {
+                Task { @MainActor in
+                    await model.send()
+                }
+            },
+            onStop: {
+                Task { @MainActor in
+                    await model.stop()
+                }
+            }
+        ) {
+            ChatPickerTrigger(
+                label: "Model",
+                showsLabel: false,
+                value: modelTriggerValue,
+                isEnabled: !epicGroups.isEmpty
+            ) {
+                presentSheet(.model)
+            }
+            if !epicEfforts.isEmpty {
+                ChatPickerTrigger(
+                    label: "Effort",
+                    showsLabel: true,
+                    value: effortTriggerValue
+                ) {
+                    presentSheet(.effort)
+                }
+            }
+        }
+    }
+
+    private func editQueued(id: String) {
+        Task { @MainActor in
+            let added = await model.editQueued(id: id)
+            if added {
+                composerFocused = true
+            }
         }
     }
 
@@ -684,69 +700,108 @@ struct EpicChatView: View {
         case .sessions:
             EpicSessionsSheet(model: model)
         case .model:
-            modelSheet
+            epicModelSheet
+        case .effort:
+            epicEffortSheet
         }
     }
 
-    private var selectedHarness: CodingHarness? {
-        guard let raw = model.chat.pick.harness,
-              !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
+    private var pickHarnessName: String? {
+        model.chat.pick.harness ?? model.chat.options?.defaultHarness
+    }
+
+    private var pickModelName: String? {
+        model.chat.pick.model ?? model.chat.options?.defaultModel
+    }
+
+    private var pickHarness: CodingHarness? {
+        guard let name = pickHarnessName, !name.isEmpty else {
             return nil
         }
-        return CodingHarness(rawValue: raw)
+        return CodingHarness(rawValue: name)
     }
 
-    private var readyHarnessOption: CodingHarnessOption? {
-        if let harness = selectedHarness,
-           let option = model.chat.options?.option(for: harness),
-           option.chatReady
-        {
-            return option
+    private var epicGroups: [ChatModelGroup] {
+        ChatModelChoices.epicGroups(options: model.chat.options, pickHarness: pickHarnessName)
+    }
+
+    private var epicEfforts: [String] {
+        guard let harness = pickHarness, let name = pickModelName else {
+            return []
         }
-        return model.chat.options?.harnesses.first(where: { $0.chatReady })
+        return ChatModelChoices.efforts(options: model.chat.options, harness: harness, model: name)
     }
 
-    private var selectedHarnessModels: [CodingModelOption] {
-        readyHarnessOption?.models ?? []
-    }
-
-    private var fallbackHarness: CodingHarness? {
-        guard let option = readyHarnessOption,
-              option.harness != selectedHarness
-        else {
-            return nil
+    /// "Opus 4.6" with one harness; "Claude · Opus 4.6" once the Model sheet is grouped.
+    private var modelTriggerValue: String {
+        guard let name = pickModelName, !name.isEmpty else {
+            return "Model"
         }
-        return option.harness
+        if epicGroups.count > 1, let harness = pickHarness {
+            return "\(harness.shortName) · \(name)"
+        }
+        return name
     }
 
-    private var modelSheet: some View {
-        ModelEffortSheet(
-            models: selectedHarnessModels,
-            selectedModel: model.chat.pick.model ?? "",
-            selectedEffort: model.chat.pick.effort ?? "",
-            onSelectModel: { choice in
-                if let harness = fallbackHarness {
-                    model.selectHarness(harness)
-                }
-                model.selectModel(choice)
-            },
-            onSelectEffort: { effort in
-                if let harness = fallbackHarness {
-                    let shownModel = model.chat.pick.model
-                    model.selectHarness(harness)
-                    if let shownModel,
-                       let option = model.chat.options?.option(for: harness),
-                       option.models.contains(where: { $0.model == shownModel })
-                    {
-                        model.selectModel(shownModel)
+    private var effortTriggerValue: String {
+        let effort = model.chat.pick.effort ?? model.chat.options?.defaultEffort ?? ""
+        return effort.isEmpty ? "Choose" : ChatPickerText.effort(effort)
+    }
+
+    private static func choiceId(_ harness: CodingHarness, _ name: String) -> String {
+        "\(harness.rawValue)/\(name)"
+    }
+
+    private var epicModelSheet: some View {
+        let groups = epicGroups
+        let grouped = groups.count > 1
+        let selected: String? = pickHarness.flatMap { harness in
+            pickModelName.map { Self.choiceId(harness, $0) }
+        }
+        return ChatPickerSheet(
+            identifier: "model",
+            title: "Model",
+            note: model.chat.isStarted ? .dropsCache : nil,
+            groups: groups.map { group in
+                ChatPickerGroup(
+                    id: group.harness.rawValue,
+                    heading: grouped ? group.harness.displayName : nil,
+                    rows: group.models.map { option in
+                        ChatPickerRow(
+                            id: Self.choiceId(group.harness, option.model),
+                            title: option.model
+                        )
                     }
-                }
-                model.selectEffort(effort)
+                )
             },
-            harnesses: model.chat.options?.harnesses ?? [],
-            selectedHarness: readyHarnessOption?.harness,
-            onSelectHarness: { model.selectHarness($0) }
+            selectedId: selected,
+            onPick: { id in pickChoice(id) }
+        )
+    }
+
+    private func pickChoice(_ id: String) {
+        for group in epicGroups {
+            if let option = group.models.first(where: { Self.choiceId(group.harness, $0.model) == id }) {
+                model.selectChoice(harness: group.harness, model: option.model)
+                return
+            }
+        }
+    }
+
+    private var epicEffortSheet: some View {
+        ChatPickerSheet(
+            identifier: "effort",
+            title: "Effort",
+            note: model.chat.isStarted ? .keepsCache : nil,
+            groups: [
+                ChatPickerGroup(
+                    id: "efforts",
+                    heading: nil,
+                    rows: epicEfforts.map { ChatPickerRow(id: $0, title: ChatPickerText.effort($0)) }
+                ),
+            ],
+            selectedId: model.chat.pick.effort ?? model.chat.options?.defaultEffort,
+            onPick: { model.selectEffort($0) }
         )
     }
 

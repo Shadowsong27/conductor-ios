@@ -79,6 +79,11 @@ enum Theme {
         Color(palette.primary.mixed(with: palette.card, ratio: 0.12))
     }
 
+    /// Soft shadow under the composer card on the page background.
+    static var cardShadow: Color {
+        Color.black.opacity(0.12)
+    }
+
     static let panelCornerRadius: CGFloat = 8
     static let controlCornerRadius: CGFloat = 6
 }

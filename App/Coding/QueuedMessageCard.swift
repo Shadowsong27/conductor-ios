@@ -1,55 +1,61 @@
 import SwiftUI
 import ConductorCore
 
+/// A message waiting in the queue tray above the composer, with Edit and Remove.
 @MainActor
 struct QueuedMessageCard: View {
-    enum RemoveStyle {
-        case icon
-        case text
-    }
-
     let message: CodingQueuedMessage
-    let isRemoving: Bool
+    let isBusy: Bool
+    let onEdit: () -> Void
     let onRemove: () -> Void
-    var removeStyle: RemoveStyle = .icon
 
     var body: some View {
-        Group {
-            switch removeStyle {
-            case .icon:
-                iconBody
-            case .text:
-                textBody
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("QUEUED")
+                    .chatFont(.badge, weight: .semibold, mono: true)
+                    .foregroundStyle(Theme.needsYou)
+                Text(message.text)
+                    .chatFont(.control)
+                    .foregroundStyle(Theme.foreground)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }
-    }
-
-    private var iconBody: some View {
-        HStack(alignment: .top, spacing: 8) {
-            queuedBadge
-                .padding(.top, 1)
-            Text(message.text)
-                .font(.footnote)
-                .foregroundStyle(Theme.mutedForeground)
-                .lineLimit(4)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onEdit) {
+                Text("Edit")
+                    .chatFont(.meta, weight: .semibold)
+                    .foregroundStyle(Theme.foreground)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                            .fill(Theme.background)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                            .strokeBorder(Theme.border, lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .accessibilityLabel("Edit queued message")
             Button(action: onRemove) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.mutedForeground)
-                    .frame(width: 24, height: 24)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(isRemoving)
+            .disabled(isBusy)
             .accessibilityLabel("Remove queued message")
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Theme.card.opacity(0.75))
+                .fill(Theme.card)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -58,56 +64,5 @@ struct QueuedMessageCard: View {
                     style: StrokeStyle(lineWidth: 1, dash: [4, 3])
                 )
         )
-    }
-
-    private var textBody: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("QUEUED")
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Theme.needsYou)
-                Text(message.text)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.mutedForeground)
-                    .lineLimit(4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            CompactButton(
-                title: "Remove",
-                height: .small,
-                style: .plain,
-                action: onRemove
-            )
-            .disabled(isRemoving)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                .fill(Theme.card.opacity(0.75))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                .strokeBorder(
-                    Theme.border,
-                    style: StrokeStyle(lineWidth: 1, dash: [4, 3])
-                )
-        )
-    }
-
-    private var queuedBadge: some View {
-        Text("QUEUED")
-            .font(.system(.caption2, design: .monospaced).weight(.semibold))
-            .foregroundStyle(Theme.needsYou)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Theme.needsYou.opacity(0.14))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(Theme.needsYou.opacity(0.30), lineWidth: 1)
-            )
     }
 }

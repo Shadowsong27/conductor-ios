@@ -73,6 +73,10 @@ final class CodingChatThreadModel: ObservableObject {
         await core.removeQueued(id: id)
     }
 
+    func editQueued(id: String) async -> Bool {
+        await core.editQueued(id: id)
+    }
+
     func compact() async {
         await core.compact()
     }

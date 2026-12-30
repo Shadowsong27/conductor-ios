@@ -42,7 +42,7 @@ Files (23, two of them deleted): ConductorCore `Chat/CodingChatThreadCore.swift`
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Add `editQueued(id:) async -> Bool` to `CodingChatThreadCore`, and `isStarted` to its state (D7, D8).
+- [x] 1.1 Add `editQueued(id:) async -> Bool` to `CodingChatThreadCore`, and `isStarted` to its state (D7, D8).
 <!-- opsx:tdd:1.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingChatThreadCoreTests
   - **Expected Output**: The class passes, with the new edit cases
@@ -53,7 +53,7 @@ Files (23, two of them deleted): ConductorCore `Chat/CodingChatThreadCore.swift`
     - TC2: editQueued('q1') with DELETE 404, then GET /coding-chats/{id}/queue answering [] → returns false, queuedMessages [], composerText unchanged, error nil; the GET answering 500 → error set
     - TC3: editQueued('q1') with DELETE 500 → returns false, row and composerText unchanged, error set; a second editQueued('q1') while the first is in flight → returns false and sends no second DELETE
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add `conductorSessionQueue(sessionId:)` to the Epic API client, reusing `CodingQueueResponse` (make it internal). Add `editQueued(id:) async -> Bool` and `isStarted` to `EpicChatCore` (D7, D8).
+- [x] 1.2 Add `conductorSessionQueue(sessionId:)` to the Epic API client, reusing `CodingQueueResponse` (make it internal). Add `editQueued(id:) async -> Bool` and `isStarted` to `EpicChatCore` (D7, D8).
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter EpicChatCoreTests
   - **Expected Output**: The class passes, with the new edit cases
@@ -63,7 +63,7 @@ Files (23, two of them deleted): ConductorCore `Chat/CodingChatThreadCore.swift`
     - TC2: editQueued('q1') with DELETE 404, then GET /api/v1/conductor/sessions/s1/queue answering {"queued_messages":[]} → returns false, queue [], composerText unchanged; DELETE 500 → returns false, row kept, error set
     - TC3: removeQueued on 404 still drops the row without a GET → covered by testTC8RemoveQueuedRemovesLocalRowAndTreats404AsRemoved (unchanged)
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add `Chat/ChatModelChoices.swift` with `ChatModelGroup`, `epicGroups` and `efforts` (D5).
+- [x] 1.3 Add `Chat/ChatModelChoices.swift` with `ChatModelGroup`, `epicGroups` and `efforts` (D5).
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter ChatModelChoicesTests
   - **Expected Output**: The new class passes
@@ -72,7 +72,7 @@ Files (23, two of them deleted): ConductorCore `Chat/CodingChatThreadCore.swift`
     - TC1: epicGroups for options [claude ready, codex ready, agy not ready] with pick harness claude → groups [claude, codex] in server order; pick harness agy → [claude, codex, agy]; pick harness nil or not in options → ready harnesses only; a ready harness with no models → left out
     - TC2: efforts(options, harness: claude, model: opus) → that model's efforts; an unknown harness or model → []
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 Replace `EpicChatCore.selectHarness` with `selectChoice(harness:model:)` (D5).
+- [x] 1.4 Replace `EpicChatCore.selectHarness` with `selectChoice(harness:model:)` (D5).
 <!-- opsx:tdd:1.4:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter EpicChatCoreTests
   - **Expected Output**: The class passes
@@ -91,9 +91,9 @@ Files (23, two of them deleted): ConductorCore `Chat/CodingChatThreadCore.swift`
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `App/Chat/ChatPicker.swift` with `ChatPickerTrigger`, `ChatPickerSheet` and `ChatPickerNote` (D3, Visual Delta). Move `CodingHarness.displayName` to `App/Coding/CodingHarness+Display.swift` and add `shortName`. Delete `App/Coding/ModelEffortSheet.swift`.
-- [ ] 2.2 Rewrite `QueuedMessageCard` to the board's one style with Edit and ✕ (D4, Visual Delta).
-- [ ] 2.3 Add `App/Chat/ChatComposerDock.swift`: the capped queue tray above the floating composer card (D1, D4, Visual Delta).
+- [x] 2.1 Add `App/Chat/ChatPicker.swift` with `ChatPickerTrigger`, `ChatPickerSheet` and `ChatPickerNote` (D3, Visual Delta). Move `CodingHarness.displayName` to `App/Coding/CodingHarness+Display.swift` and add `shortName`. Delete `App/Coding/ModelEffortSheet.swift`.
+- [x] 2.2 Rewrite `QueuedMessageCard` to the board's one style with Edit and ✕ (D4, Visual Delta).
+- [x] 2.3 Add `App/Chat/ChatComposerDock.swift`: the capped queue tray above the floating composer card (D1, D4, Visual Delta).
 
 ## 3. Wire the three screens
 
@@ -105,9 +105,9 @@ Files (23, two of them deleted): ConductorCore `Chat/CodingChatThreadCore.swift`
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Coding Chat: use `ChatComposerDock`; delete the old composer views and `ModelPill`; drop the queued cards and `queuedCount` from the transcript; one `.sheet(item:)` for Model and Effort with the cache notes when `isStarted`; add `editQueued` to `CodingChatThreadModel` and focus the composer when it returns true (D1-D4, D7, D8, R3).
-- [ ] 3.2 Epic Chat: use `ChatComposerDock`; delete `App/Epic/EpicComposer.swift` and the `fallbackHarness` code; add `.effort` to `EpicSheet`; grouped Model sheet and `shortName · model` trigger when there are two or more groups; pass `editQueued` and `selectChoice` through `EpicChatModel` (D1-D5, D7, D8).
-- [ ] 3.3 New Coding Chat: a "Model & Effort" section with two equal `.form` triggers that open the two sheets with no note; keep the Worktree switch (D6).
+- [x] 3.1 Coding Chat: use `ChatComposerDock`; delete the old composer views and `ModelPill`; drop the queued cards and `queuedCount` from the transcript; one `.sheet(item:)` for Model and Effort with the cache notes when `isStarted`; add `editQueued` to `CodingChatThreadModel` and focus the composer when it returns true (D1-D4, D7, D8, R3).
+- [x] 3.2 Epic Chat: use `ChatComposerDock`; delete `App/Epic/EpicComposer.swift` and the `fallbackHarness` code; add `.effort` to `EpicSheet`; grouped Model sheet and `shortName · model` trigger when there are two or more groups; pass `editQueued` and `selectChoice` through `EpicChatModel` (D1-D5, D7, D8).
+- [x] 3.3 New Coding Chat: a "Model & Effort" section with two equal `.form` triggers that open the two sheets with no note; keep the Worktree switch (D6).
 
 ## 4. Fixtures, screenshots and render check
 
@@ -119,13 +119,13 @@ Files (23, two of them deleted): ConductorCore `Chat/CodingChatThreadCore.swift`
 <!-- opsx:phase-summary:4:end -->
 
 
-- [ ] 4.1 Add the fixture route for the chat-2 queue DELETE. In `ScreenshotTests`, drop the "Hide keyboard", "Model and effort" and "Model & Effort" checks, and add `code-sheet-new`, `coding-effort-sheet`, `coding-queue-edited` and `epic-model-sheet` (D2, D9, R5).
+- [x] 4.1 Add the fixture route for the chat-2 queue DELETE. In `ScreenshotTests`, drop the "Hide keyboard", "Model and effort" and "Model & Effort" checks, and add `code-sheet-new`, `coding-effort-sheet`, `coding-queue-edited` and `epic-model-sheet` (D2, D9, R5).
 <!-- opsx:tdd:4.1:begin -->
   - **Input**: The CI job ui-evidence (ScreenshotTests in the iOS Simulator)
   - **Expected Output**: UI tests pass and every listed PNG is written
   - **Validation**: ui-evidence check green; artifact ios-simulator-screenshots has 55 PNG files
 <!-- opsx:tdd:4.1:end -->
-- [ ] 4.2 Raise the screenshot count from 47 to 55 in `.github/workflows/ci.yml` (screen list and the "of 47" line) and `AGENTS.md` (D9).
+- [x] 4.2 Raise the screenshot count from 47 to 55 in `.github/workflows/ci.yml` (screen list and the "of 47" line) and `AGENTS.md` (D9).
 <!-- opsx:tdd:4.2:begin -->
   - **Input**: grep -n '55' .github/workflows/ci.yml AGENTS.md; grep -c '47' AGENTS.md
   - **Expected Output**: ci.yml lists the four new screens and prints 'of 55'; AGENTS.md says 55
