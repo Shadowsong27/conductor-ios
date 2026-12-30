@@ -25,7 +25,7 @@ enum ChatPickerNote {
         }
     }
 
-    var tint: Color {
+    @MainActor var tint: Color {
         switch self {
         case .dropsCache:
             return Theme.needsYou
