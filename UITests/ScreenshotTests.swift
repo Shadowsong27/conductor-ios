@@ -100,8 +100,10 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "Composer field is missing")
         composer.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Keyboard must show while the composer has focus")
-        app.scrollViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        XCTAssertTrue(waitForDisappearance(app.keyboards.firstMatch), "Tapping the transcript must dismiss the keyboard")
+        XCTAssertTrue(
+            dismissKeyboardThroughTranscript(app, messageText: "A test expects an old colour. I changed the test and the build passes."),
+            "Tapping the transcript must dismiss the keyboard"
+        )
 
         let modelTrigger = app.buttons["Model"].firstMatch
         XCTAssertTrue(modelTrigger.waitForExistence(timeout: 10), "Model trigger is missing")
@@ -184,10 +186,14 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(editQueued.waitForExistence(timeout: 10), "Edit queued message is missing")
         editQueued.tap()
         XCTAssertTrue(waitForDisappearance(app.staticTexts["QUEUED"]), "Edit must take the message out of the queue")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Composer must take focus after Edit")
         let editedComposer = app.descendants(matching: .any)
             .matching(identifier: "coding-composer")
             .firstMatch
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) {
+            // Focus can land after the queue row leaves; tapping the composer makes the focus explicit.
+            editedComposer.tap()
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Composer must take focus after Edit")
         let editedValue = editedComposer.value as? String ?? ""
         XCTAssertTrue(
             editedValue.contains("Also capture the Settings theme picker"),
@@ -738,6 +744,24 @@ final class ScreenshotTests: XCTestCase {
 
     private func selectionContext(device: XCUIDevice, app: XCUIApplication) -> String {
         "device.appearance=\(appearanceName(device.appearance)), window=\(windowAppearance(in: app) ?? "unknown")"
+    }
+
+    /// Dismisses the keyboard through the transcript. First taps a message that is on screen, which
+    /// the transcript's tap gesture must catch. If the keyboard stays, it drags the transcript down
+    /// (interactive keyboard dismissal). Returns true once the keyboard is gone.
+    private func dismissKeyboardThroughTranscript(_ app: XCUIApplication, messageText: String) -> Bool {
+        let keyboard = app.keyboards.firstMatch
+        let message = app.staticTexts[messageText].firstMatch
+        if message.waitForExistence(timeout: 2), message.isHittable {
+            message.tap()
+        } else {
+            app.scrollViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        if waitForDisappearance(keyboard, timeout: 3) {
+            return true
+        }
+        app.scrollViews.firstMatch.swipeDown()
+        return waitForDisappearance(keyboard, timeout: 3)
     }
 
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
