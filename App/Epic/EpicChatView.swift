@@ -40,8 +40,7 @@ struct EpicChatView: View {
     @State private var showingModeConfirm = false
     @State private var isVisible = false
     @State private var isAtBottom = true
-    @State private var expandedTools: Set<String> = []
-    @State private var groupOverrides: [String: Bool] = [:]
+    @State private var disclosure = ToolDisclosure()
 
     private let route: EpicChatRoute
     private let credentials: ServerCredentials
@@ -124,12 +123,12 @@ struct EpicChatView: View {
         HStack(spacing: 6) {
             if !route.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(route.key)
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .chatFont(.control, weight: .semibold, mono: true)
                     .foregroundStyle(Theme.primary)
                     .lineLimit(1)
             }
             Text(route.title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.foreground)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -144,7 +143,7 @@ struct EpicChatView: View {
                 Image(systemName: "book")
                     .font(.system(size: 13))
                 Text("\(model.brief.decisions.count)")
-                    .font(.system(size: 11, design: .monospaced))
+                    .chatFont(.badge)
             }
             .foregroundStyle(Theme.foreground)
             .padding(.horizontal, 7)
@@ -264,7 +263,7 @@ struct EpicChatView: View {
                 HStack(spacing: 5) {
                     ContextRing(fraction: fraction, size: 12)
                     Text("\(percent)%")
-                        .font(.system(size: 11, design: .monospaced))
+                        .chatFont(.meta, weight: .semibold, mono: true)
                         .foregroundStyle(Theme.mutedForeground)
                 }
                 .padding(.horizontal, 9)
@@ -304,7 +303,7 @@ struct EpicChatView: View {
         let status = past.session.status.isEmpty ? "closed" : past.session.status
         return HStack(spacing: 8) {
             Text("Past session #\(number) · \(status) · \(past.session.turns) turns")
-                .font(.system(size: 12))
+                .chatFont(.meta)
                 .foregroundStyle(Theme.foreground)
                 .lineLimit(1)
             Spacer(minLength: 8)
@@ -314,7 +313,7 @@ struct EpicChatView: View {
                 }
             } label: {
                 Text("Open active")
-                    .font(.system(size: 12, weight: .semibold))
+                    .chatFont(.meta, weight: .semibold)
                     .foregroundStyle(Theme.primary)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -392,7 +391,7 @@ struct EpicChatView: View {
                         notices
                         if isEmptyChat(messages: messages, placement: placement) {
                             Text("Tell Autopilot what to do, or ask what it did.")
-                                .font(.footnote)
+                                .chatFont(.meta)
                                 .foregroundStyle(Theme.mutedForeground)
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 40)
@@ -412,7 +411,6 @@ struct EpicChatView: View {
                         if let pending = model.chat.pendingText, !model.chat.isPast {
                             UserMessageBubble(
                                 text: pending,
-                                isPending: true,
                                 style: .filled
                             )
                         }
@@ -426,14 +424,13 @@ struct EpicChatView: View {
                                     CodingMessageRow(
                                         message: live.message,
                                         rowIndex: messages.count + 1,
-                                        expandedTools: expandedTools,
-                                        groupOverrides: groupOverrides,
+                                        disclosure: disclosure,
                                         isLive: !live.isEnded,
                                         onToggleTool: { key in
-                                            toggleTool(key)
+                                            disclosure.toggleTool(key)
                                         },
-                                        onToggleGroup: { key, isRunning in
-                                            toggleGroup(key, isRunning: isRunning)
+                                        onToggleGroup: { key in
+                                            disclosure.toggleGroup(key)
                                         }
                                     )
                                 }
@@ -517,7 +514,7 @@ struct EpicChatView: View {
         }
         if model.chat.actionsTruncated {
             Text("Showing the newest 100 actions. Brief & Log has every decision.")
-                .font(.footnote)
+                .chatFont(.meta)
                 .foregroundStyle(Theme.mutedForeground)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -533,14 +530,13 @@ struct EpicChatView: View {
                 CodingMessageRow(
                     message: message,
                     rowIndex: index,
-                    expandedTools: expandedTools,
-                    groupOverrides: groupOverrides,
+                    disclosure: disclosure,
                     isLive: false,
                     onToggleTool: { key in
-                        toggleTool(key)
+                        disclosure.toggleTool(key)
                     },
-                    onToggleGroup: { key, isRunning in
-                        toggleGroup(key, isRunning: isRunning)
+                    onToggleGroup: { key in
+                        disclosure.toggleGroup(key)
                     }
                 )
                 .equatable()
@@ -551,11 +547,11 @@ struct EpicChatView: View {
     private func speakerHeader(time: Date?, now: Date) -> some View {
         HStack(spacing: 6) {
             Text(route.displayKey)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .chatFont(.meta, weight: .semibold, mono: true)
                 .foregroundStyle(Theme.primary)
             if let time {
                 Text("\(AgeFormatter.text(from: time, now: now)) ago")
-                    .font(.system(size: 11, design: .monospaced))
+                    .chatFont(.meta, mono: true)
                     .foregroundStyle(Theme.mutedForeground)
             }
         }
@@ -591,19 +587,6 @@ struct EpicChatView: View {
                 }
             }
         )
-    }
-
-    private func toggleTool(_ key: String) {
-        if expandedTools.contains(key) {
-            expandedTools.remove(key)
-        } else {
-            expandedTools.insert(key)
-        }
-    }
-
-    private func toggleGroup(_ key: String, isRunning: Bool) {
-        let expanded = groupOverrides[key] ?? isRunning
-        groupOverrides[key] = !expanded
     }
 
     // MARK: - Composer

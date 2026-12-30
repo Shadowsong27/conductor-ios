@@ -589,6 +589,8 @@ public struct CodingToolCall: Sendable, Equatable, Decodable {
     public let isFinished: Bool
     public let inputSummary: String
     public let resultChars: Int?
+    public let inputText: String?
+    public let resultText: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -598,6 +600,8 @@ public struct CodingToolCall: Sendable, Equatable, Decodable {
         case isFinished
         case inputSummary
         case resultChars
+        case inputText
+        case resultText
         case card
         case input
     }
@@ -609,7 +613,9 @@ public struct CodingToolCall: Sendable, Equatable, Decodable {
         isError: Bool = false,
         isFinished: Bool = false,
         inputSummary: String = "",
-        resultChars: Int? = nil
+        resultChars: Int? = nil,
+        inputText: String? = nil,
+        resultText: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -618,6 +624,8 @@ public struct CodingToolCall: Sendable, Equatable, Decodable {
         self.isFinished = isFinished
         self.inputSummary = inputSummary
         self.resultChars = resultChars
+        self.inputText = inputText
+        self.resultText = resultText
     }
 
     public init(from decoder: Decoder) throws {
@@ -629,6 +637,8 @@ public struct CodingToolCall: Sendable, Equatable, Decodable {
         // A tool part in a stored transcript row is complete: the row is written at turn end.
         isFinished = container.lenientBool(forKey: .isFinished, default: true)
         resultChars = lenientDecode(Int.self, from: container, forKey: .resultChars)
+        inputText = container.lenientOptionalString(forKey: .inputText)
+        resultText = container.lenientOptionalString(forKey: .resultText)
         let card = lenientDecode([String: String].self, from: container, forKey: .card)
         let rawInput = lenientDecode(
             [String: FailableDecodable<JSONScalar>].self,

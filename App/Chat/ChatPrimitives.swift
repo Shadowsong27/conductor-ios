@@ -7,16 +7,15 @@ struct UserMessageBubble: View {
     }
 
     let text: String
-    var isPending: Bool = false
     var style: Style = .tinted
 
     var body: some View {
         HStack(spacing: 0) {
             Spacer(minLength: 48)
             Text(text)
-                .font(.body)
+                .chatFont(.body)
                 .foregroundStyle(style == .filled ? Theme.primaryForeground : Theme.foreground)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 13)
                 .padding(.vertical, 9)
                 .background(
                     bubbleShape.fill(
@@ -29,16 +28,15 @@ struct UserMessageBubble: View {
                         lineWidth: 1
                     )
                 )
-                .opacity(isPending ? 0.6 : 1)
         }
     }
 
     private var bubbleShape: UnevenRoundedRectangle {
         UnevenRoundedRectangle(
-            topLeadingRadius: 14,
-            bottomLeadingRadius: 14,
+            topLeadingRadius: 16,
+            bottomLeadingRadius: 16,
             bottomTrailingRadius: 4,
-            topTrailingRadius: 14,
+            topTrailingRadius: 16,
             style: .continuous
         )
     }

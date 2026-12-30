@@ -73,11 +73,23 @@ enum UIFixtures {
 
     static func streams() -> [String: [String]] {
         [
-            "/api/v1/conductor/epics/epic-2/autopilot-chat/stream": [],
+            "/api/v1/conductor/epics/epic-2/autopilot-chat/stream": [
+                #"{"type":"tool","id":"epic-read-1","name":"read_file","path":"docs/design/ios-chat-polish-preview.html","inputText":"{\"Path\":\"docs/design/ios-chat-polish-preview.html\",\"StartLine\":1,\"EndLine\":120}"}"#,
+                #"{"type":"tool_result","id":"epic-read-1","isError":false,"resultChars":3940,"resultText":"<!doctype html>\n... cut preview …"}"#,
+                #"{"type":"tool","id":"epic-search","name":"batch_search","inputText":"{\"query\":\"chips\",\"path\":\"App/Epic\"}"}"#,
+                #"{"type":"tool_result","id":"epic-search","isError":false,"resultChars":612}"#,
+                #"{"type":"tool","id":"epic-run","name":"run_command","inputText":"swift test --filter EpicChat"}"#,
+            ],
             "/api/v1/coding-chats/chat-2/turns/turn-1/stream": [
-                "{\"type\":\"tool\",\"id\":\"live-read\",\"name\":\"Read\",\"path\":\".github/workflows/ci.yml\"}",
-                "{\"type\":\"tool_result\",\"id\":\"live-read\",\"isError\":false}",
-                "{\"type\":\"tool\",\"id\":\"live-edit\",\"name\":\"Edit\",\"path\":\"Tests/SnapshotTests.swift\"}",
+                #"{"type":"tool","id":"live-read-1","name":"read_file","path":"App/Coding/ModelEffortSheet.swift","inputText":"{\"Path\":\"/srv/conductor/App/Coding/ModelEffortSheet.swift\",\"StartLine\":1,\"EndLine\":172}"}"#,
+                #"{"type":"tool_result","id":"live-read-1","isError":false,"resultChars":4812,"resultText":"import SwiftUI\nimport ConductorCore\n\n@MainActor\nstruct ModelEffortSheet: View {}"}"#,
+                #"{"type":"tool","id":"live-read-2","name":"read_file","path":"App/Coding/MarkdownBlockView.swift","inputText":"{\"Path\":\"/srv/conductor/App/Coding/MarkdownBlockView.swift\"}"}"#,
+                #"{"type":"tool_result","id":"live-read-2","isError":false,"resultChars":6104}"#,
+                #"{"type":"tool","id":"live-search","name":"mcp__conductor__batch_search","inputText":"{\"query\":\"inputText|resultText\",\"path\":\"src\"}"}"#,
+                #"{"type":"tool_result","id":"live-search","isError":false,"resultChars":1420}"#,
+                #"{"type":"tool","id":"live-edit","name":"edit_file","path":"App/Coding/ToolCallCard.swift","inputText":"{\"Path\":\"/srv/conductor/App/Coding/ToolCallCard.swift\"}"}"#,
+                #"{"type":"tool_result","id":"live-edit","isError":false,"resultChars":86}"#,
+                #"{"type":"tool","id":"live-run","name":"run_command","inputText":"swift test --filter CodingToolGroups"}"#,
             ],
         ]
     }
@@ -97,8 +109,15 @@ enum UIFixtures {
                         ["model": "claude-sonnet", "efforts": ["low", "medium", "high"]],
                     ],
                 ],
+                [
+                    "harness": "agy",
+                    "chat_ready": true,
+                    "models": [
+                        ["model": "gemini-4-neon", "efforts": ["low", "medium", "high"]],
+                    ],
+                ],
             ],
-            "models": ["claude-opus", "claude-sonnet"],
+            "models": ["claude-opus", "claude-sonnet", "gemini-4-neon"],
             "efforts": ["low", "medium", "high", "max"],
         ]
         let chat: [String: Any] = [
@@ -133,8 +152,8 @@ enum UIFixtures {
         let chatTwo: [String: Any] = [
             "id": "chat-2",
             "label": "Review the release notes",
-            "harness": "codex",
-            "model": "gpt-fixture",
+            "harness": "agy",
+            "model": "gemini-4-neon",
             "effort": "medium",
             "mode": "plan",
             "cwd": "/srv/conductor",

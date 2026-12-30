@@ -5,19 +5,17 @@ import ConductorCore
 struct CodingMessageRow: View, Equatable {
     let message: CodingMessage
     let rowIndex: Int
-    let expandedTools: Set<String>
-    let groupOverrides: [String: Bool]
+    let disclosure: ToolDisclosure
     let isLive: Bool
     let onToggleTool: (String) -> Void
-    let onToggleGroup: (String, Bool) -> Void
+    let onToggleGroup: (String) -> Void
 
     // Each new non-closure input must be compared here, or an .equatable() row will not
     // update when that input changes. The closures only reach @State in the thread view.
     nonisolated static func == (lhs: CodingMessageRow, rhs: CodingMessageRow) -> Bool {
         lhs.message == rhs.message
             && lhs.rowIndex == rhs.rowIndex
-            && lhs.expandedTools == rhs.expandedTools
-            && lhs.groupOverrides == rhs.groupOverrides
+            && lhs.disclosure == rhs.disclosure
             && lhs.isLive == rhs.isLive
     }
 
@@ -49,20 +47,19 @@ struct CodingMessageRow: View, Equatable {
             // The last group of a live turn stays running until text follows it
             // or the turn ends, so it does not close between two tool calls.
             let isRunning = CodingToolGroups.isRunning(tools) || (isLive && isLastGroup)
-            let isExpanded = groupOverrides[key] ?? isRunning
             ToolGroupCard(
                 tools: tools,
-                isExpanded: isExpanded,
+                isExpanded: disclosure.isGroupOpen(key),
                 isRunning: isRunning,
-                expandedTools: expandedTools,
+                disclosure: disclosure,
                 rowIndex: rowIndex,
                 firstPartIndex: firstPartIndex,
-                onToggle: { onToggleGroup(key, isRunning) },
+                onToggle: { onToggleGroup(key) },
                 onToggleTool: onToggleTool
             )
         case .compact(_, _):
             Text("Context compacted")
-                .font(.system(.caption, design: .monospaced))
+                .chatFont(.meta, mono: true)
                 .foregroundStyle(Theme.mutedForeground)
                 .frame(maxWidth: .infinity, alignment: .center)
         }

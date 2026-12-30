@@ -30,8 +30,6 @@ struct EpicActionCard: View {
     @State private var fullHeight: CGFloat = 0
     @State private var clampedHeight: CGFloat = 0
 
-    private var summaryFont: Font { Font.system(size: 12) }
-
     private var text: EpicChatText.CardText {
         EpicChatText.card(for: action)
     }
@@ -74,7 +72,7 @@ struct EpicActionCard: View {
                     expanded.toggle()
                 } label: {
                     Text(expanded ? "Show less" : "Show more")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .chatFont(.control, weight: .medium)
                         .foregroundStyle(Theme.primary)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -104,13 +102,13 @@ struct EpicActionCard: View {
     private var head: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(text.title)
-                .font(.system(size: 13, weight: .semibold))
+                .chatFont(.control, weight: .semibold)
                 .foregroundStyle(Theme.foreground)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
             if let at = action.at {
                 Text("\(AgeFormatter.text(from: at, now: now)) ago")
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .chatFont(.badge)
                     .foregroundStyle(Theme.mutedForeground)
                     .lineLimit(1)
             }
@@ -127,7 +125,7 @@ struct EpicActionCard: View {
 
     private var summary: some View {
         Text(text.summary)
-            .font(summaryFont)
+            .chatFont(.meta)
             .foregroundStyle(Theme.mutedForeground)
             .lineLimit(expanded ? nil : 3)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -143,7 +141,7 @@ struct EpicActionCard: View {
     private var measurement: some View {
         ZStack(alignment: .topLeading) {
             Text(text.summary)
-                .font(summaryFont)
+                .chatFont(.meta)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .hidden()
@@ -156,7 +154,7 @@ struct EpicActionCard: View {
                     }
                 )
             Text(text.summary)
-                .font(summaryFont)
+                .chatFont(.meta)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -181,13 +179,13 @@ struct EpicActionCard: View {
                 .frame(height: 1)
             if let overriddenText {
                 Text("Overridden: \(overriddenText)")
-                    .font(.system(size: 11))
+                    .chatFont(.meta)
                     .foregroundStyle(Theme.needsYou)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 HStack(alignment: .center, spacing: 8) {
                     Text(isPromoted ? "Promoted to CoS Rule" : "Logged in Decisions")
-                        .font(.system(size: 11))
+                        .chatFont(.meta)
                         .foregroundStyle(Theme.mutedForeground)
                         .lineLimit(1)
                     Spacer(minLength: 8)

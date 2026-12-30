@@ -10,6 +10,7 @@ struct MarkdownBlockView: View {
         switch block {
         case .paragraph(let text):
             MessageText(text: text)
+                .frame(maxWidth: .infinity, alignment: .leading)
         case .heading(let level, let text):
             heading(level: level, text: text)
         case .list(_, let items):
@@ -28,21 +29,17 @@ struct MarkdownBlockView: View {
     }
 
     private func heading(level: Int, text: String) -> some View {
-        let font: Font
+        let style: ChatTextStyle
         switch level {
         case 1:
-            font = .title3
+            style = .h1
         case 2:
-            font = .headline
+            style = .h2
         default:
-            font = .subheadline
+            style = .h3
         }
-        return InlineMarkdownText(
-            text: text,
-            font: font.weight(.semibold),
-            color: Theme.foreground
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
+        return MessageText(text: text, style: style)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func list(_ items: [MarkdownListItem]) -> some View {
@@ -51,12 +48,13 @@ struct MarkdownBlockView: View {
                 let item = items[index]
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(item.number.map { "\($0)." } ?? "•")
-                        .font(.body.monospacedDigit())
+                        .chatFont(.body, mono: true)
                         .foregroundStyle(Theme.mutedForeground)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: 24, alignment: .trailing)
                     MessageText(text: item.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.leading, CGFloat(item.level) * 12)
             }
@@ -64,18 +62,14 @@ struct MarkdownBlockView: View {
     }
 
     private func quote(_ text: String) -> some View {
-        InlineMarkdownText(
-            text: text,
-            font: .body,
-            color: Theme.mutedForeground
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 13)
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(Theme.border)
-                .frame(width: 3)
-        }
+        MessageText(text: text, color: Theme.mutedForeground)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 13)
+            .overlay(alignment: .leading) {
+                Rectangle()
+                    .fill(Theme.border)
+                    .frame(width: 3)
+            }
     }
 
     private func table(
@@ -121,10 +115,10 @@ struct MarkdownBlockView: View {
         isHeader: Bool,
         alignment: MarkdownTableAlignment
     ) -> some View {
-        InlineMarkdownText(
+        MessageText(
             text: text,
-            font: isHeader ? .footnote.weight(.semibold) : .footnote,
-            color: Theme.foreground
+            style: .control,
+            weight: isHeader ? .semibold : .regular
         )
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -168,28 +162,6 @@ struct MarkdownBlockView: View {
 }
 
 @MainActor
-private struct InlineMarkdownText: View {
-    let text: String
-    let font: Font
-    let color: Color
-
-    var body: some View {
-        Text(MessageText.attributedText(text))
-            .font(font)
-            .foregroundStyle(color)
-            .environment(\.openURL, OpenURLAction { url in
-                guard let scheme = url.scheme?.lowercased() else {
-                    return .handled
-                }
-                if scheme == "http" || scheme == "https" {
-                    return .systemAction
-                }
-                return .handled
-            })
-    }
-}
-
-@MainActor
 private struct CodeBlockView: View {
     let language: String?
     let code: String
@@ -199,7 +171,7 @@ private struct CodeBlockView: View {
             HStack(spacing: 8) {
                 if let language, !language.isEmpty {
                     Text(language)
-                        .font(.system(.caption2, design: .monospaced))
+                        .chatFont(.badge)
                         .foregroundStyle(Theme.mutedForeground)
                         .lineLimit(1)
                 }
@@ -208,7 +180,7 @@ private struct CodeBlockView: View {
                     UIPasteboard.general.string = code
                 } label: {
                     Image(systemName: "doc.on.doc")
-                        .font(.caption)
+                        .chatFont(.badge)
                         .foregroundStyle(Theme.mutedForeground)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -218,7 +190,7 @@ private struct CodeBlockView: View {
             }
             ScrollView(.horizontal, showsIndicators: true) {
                 Text(code)
-                    .font(.system(size: 13, design: .monospaced))
+                    .chatFont(.code)
                     .foregroundStyle(Theme.foreground)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: true, vertical: false)
