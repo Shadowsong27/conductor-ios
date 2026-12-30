@@ -1561,6 +1561,135 @@ final class CodingChatThreadCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testEditQueuedDeletesThenPutsTextAboveDraftAndKeepsTextTypedMeanwhile() async throws {
+        let transport = ControlledTransport()
+        let core = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: transport)
+        )
+        let activateTask = Task { @MainActor in await core.activate() }
+        _ = await transport.waitForRequestCount(1)
+        XCTAssertTrue(transport.respondJSON(
+            at: 0,
+            CodingChatTestFixtures.viewJSON(queuedMessagesJSON: CodingChatTestFixtures.queuedMessagesJSON([("q1", "fix tests")]))
+        ))
+        await activateTask.value
+
+        core.setComposerText("draft")
+        let editTask = Task { @MainActor in await core.editQueued(id: "q1") }
+        _ = await transport.waitForRequestCount(2)
+        XCTAssertEqual(transport.requests[1].httpMethod, "DELETE")
+        let doubleTap = await core.editQueued(id: "q1")
+        XCTAssertFalse(doubleTap)
+        core.setComposerText("draft typed later")
+        XCTAssertTrue(transport.respond(at: 1, with: HTTPResponse(statusCode: 204, body: Data())))
+        let edited = await editTask.value
+
+        XCTAssertTrue(edited)
+        XCTAssertTrue(core.state.queuedMessages.isEmpty)
+        XCTAssertTrue(core.state.removingQueuedIds.isEmpty)
+        XCTAssertEqual(core.state.composerText, "fix tests\ndraft typed later")
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
+    @MainActor
+    func testEditQueuedRereadsOn404AddsNothingAndSetsErrorWhenRereadFails() async throws {
+        let viewWithQueue = CodingChatTestFixtures.viewJSON(
+            queuedMessagesJSON: CodingChatTestFixtures.queuedMessagesJSON([("q1", "first")])
+        )
+        let notFoundTransport = StubTransport(httpResponses: [
+            jsonResponse(200, viewWithQueue),
+            CodingChatTestFixtures.serverError(404, code: "queued_message_not_found", message: "gone"),
+            jsonResponse(200, "{\"queued_messages\": []}"),
+        ])
+        let notFoundCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: notFoundTransport)
+        )
+        await notFoundCore.activate()
+        notFoundCore.setComposerText("draft")
+        let removed = await notFoundCore.editQueued(id: "q1")
+        XCTAssertFalse(removed)
+        XCTAssertTrue(notFoundCore.state.queuedMessages.isEmpty)
+        XCTAssertEqual(notFoundCore.state.composerText, "draft")
+        XCTAssertNil(notFoundCore.state.error)
+        XCTAssertEqual(notFoundTransport.requests.last?.httpMethod, "GET")
+
+        let failedRereadTransport = StubTransport(httpResponses: [
+            jsonResponse(200, viewWithQueue),
+            CodingChatTestFixtures.serverError(404, code: "queued_message_not_found", message: "gone"),
+            CodingChatTestFixtures.serverError(500, code: "boom", message: "bad"),
+        ])
+        let failedRereadCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: failedRereadTransport)
+        )
+        await failedRereadCore.activate()
+        let failedRereadResult = await failedRereadCore.editQueued(id: "q1")
+        XCTAssertFalse(failedRereadResult)
+        XCTAssertNotNil(failedRereadCore.state.error)
+
+        let failureTransport = StubTransport(httpResponses: [
+            jsonResponse(200, viewWithQueue),
+            CodingChatTestFixtures.serverError(500, code: "boom", message: "bad"),
+        ])
+        let failureCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: failureTransport)
+        )
+        await failureCore.activate()
+        failureCore.setComposerText("draft")
+        let failed = await failureCore.editQueued(id: "q1")
+        XCTAssertFalse(failed)
+        XCTAssertEqual(failureCore.state.queuedMessages.map(\.id), ["q1"])
+        XCTAssertEqual(failureCore.state.composerText, "draft")
+        XCTAssertEqual(failureCore.state.error, "Server error 500: bad.")
+
+        // A follow-up POST lands while the 404 re-read is in flight: it survives, the stale row goes.
+        let inFlightTransport = ControlledTransport()
+        let inFlightCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: inFlightTransport)
+        )
+        // A running turn makes the follow-up queue through send(), like the queued-send tests above.
+        let runningWithQueue = CodingChatTestFixtures.viewJSON(
+            status: "running",
+            activeTurn: true,
+            queuedMessagesJSON: CodingChatTestFixtures.queuedMessagesJSON([("q1", "first")])
+        )
+        let inFlightActivate = Task { @MainActor in await inFlightCore.activate() }
+        _ = await inFlightTransport.waitForRequestCount(1)
+        XCTAssertTrue(inFlightTransport.respondJSON(at: 0, runningWithQueue))
+        await inFlightActivate.value
+        // The running turn opens its follow stream (request 1); wait for it so the indices below are fixed.
+        _ = await inFlightTransport.waitForRequestCount(2)
+        let inFlightEdit = Task { @MainActor in await inFlightCore.editQueued(id: "q1") }
+        _ = await inFlightTransport.waitForRequestCount(3)
+        XCTAssertTrue(inFlightTransport.respondJSON(
+            at: 2,
+            status: 404,
+            "{\"detail\": {\"code\": \"queued_message_not_found\", \"message\": \"gone\"}}"
+        ))
+        // The queue re-read (request 3) is now pending.
+        _ = await inFlightTransport.waitForRequestCount(4)
+        inFlightCore.setComposerText("later")
+        let inFlightSend = Task { @MainActor in await inFlightCore.send() }
+        _ = await inFlightTransport.waitForRequestCount(5)
+        XCTAssertEqual(inFlightTransport.requests[4].httpMethod, "POST")
+        XCTAssertTrue(inFlightTransport.respondJSON(
+            at: 4,
+            status: 202,
+            CodingChatTestFixtures.queuedTurnJSON([("q2", "later")])
+        ))
+        await inFlightSend.value
+        XCTAssertTrue(inFlightTransport.respondJSON(at: 3, "{\"queued_messages\": []}"))
+        let inFlightResult = await inFlightEdit.value
+        XCTAssertFalse(inFlightResult)
+        XCTAssertEqual(inFlightCore.state.queuedMessages.map(\.id), ["q2"])
+        XCTAssertEqual(inFlightCore.state.composerText, "")
+    }
+
+    @MainActor
     func testStopMergesTakenQueueIntoComposer() async throws {
         let queuedEntries = [("q1", "a"), ("q2", "b")]
         let queuedJSON = CodingChatTestFixtures.queuedMessagesJSON(queuedEntries)

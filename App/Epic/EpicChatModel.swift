@@ -151,6 +151,10 @@ final class EpicChatModel: ObservableObject {
         await chatCore.removeQueued(id: id)
     }
 
+    func editQueued(id: String) async -> Bool {
+        await chatCore.editQueued(id: id)
+    }
+
     func compact() async {
         await chatCore.compact()
     }
@@ -167,8 +171,8 @@ final class EpicChatModel: ObservableObject {
         await chatCore.openActive()
     }
 
-    func selectHarness(_ harness: CodingHarness) {
-        chatCore.selectHarness(harness)
+    func selectChoice(harness: CodingHarness, model: String) {
+        chatCore.selectChoice(harness: harness, model: model)
     }
 
     func selectModel(_ model: String) {

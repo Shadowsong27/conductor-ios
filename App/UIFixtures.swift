@@ -81,8 +81,8 @@ enum UIFixtures {
                 #"{"type":"tool","id":"epic-run","name":"run_command","inputText":"swift test --filter EpicChat"}"#,
             ],
             "/api/v1/coding-chats/chat-2/turns/turn-1/stream": [
-                #"{"type":"tool","id":"live-read-1","name":"read_file","path":"App/Coding/ModelEffortSheet.swift","inputText":"{\"Path\":\"/srv/conductor/App/Coding/ModelEffortSheet.swift\",\"StartLine\":1,\"EndLine\":172}"}"#,
-                #"{"type":"tool_result","id":"live-read-1","isError":false,"resultChars":4812,"resultText":"import SwiftUI\nimport ConductorCore\n\n@MainActor\nstruct ModelEffortSheet: View {}"}"#,
+                #"{"type":"tool","id":"live-read-1","name":"read_file","path":"App/Chat/ChatPicker.swift","inputText":"{\"Path\":\"/srv/conductor/App/Chat/ChatPicker.swift\",\"StartLine\":1,\"EndLine\":172}"}"#,
+                #"{"type":"tool_result","id":"live-read-1","isError":false,"resultChars":4812,"resultText":"import SwiftUI\nimport ConductorCore\n\n@MainActor\nstruct ChatPickerSheet: View {}"}"#,
                 #"{"type":"tool","id":"live-read-2","name":"read_file","path":"App/Coding/MarkdownBlockView.swift","inputText":"{\"Path\":\"/srv/conductor/App/Coding/MarkdownBlockView.swift\"}"}"#,
                 #"{"type":"tool_result","id":"live-read-2","isError":false,"resultChars":6104}"#,
                 #"{"type":"tool","id":"live-search","name":"mcp__conductor__batch_search","inputText":"{\"query\":\"inputText|resultText\",\"path\":\"src\"}"}"#,
@@ -162,6 +162,7 @@ enum UIFixtures {
             "status": "running",
             "last_preview": "Drafting the summary.",
             "turns": 1,
+            "options": codingOptions,
             "created_at": iso(minutesAgo: 30),
             "updated_at": iso(minutesAgo: 1),
         ]
@@ -1007,6 +1008,7 @@ enum UIFixtures {
             ]),
             "/api/v1/coding-chats/chat-2": json(chatTwoThread),
             "/api/v1/coding-chats/chat-2/turns": json(queuedTurn),
+            "/api/v1/coding-chats/chat-2/queue/queued-1": json(["ok": true]),
             "/api/v1/terminals": json(["terminals": [terminal, terminalTwo]]),
             "/api/v1/terminals/external": json([
                 "sessions": [herdrDefault, herdrMosh, tmuxOne, tmuxTwo],
@@ -1059,6 +1061,13 @@ enum UIFixtures {
             "/api/v1/runs": json([
                 "window": "24h",
                 "runs": [run, runTwo],
+            ]),
+            "/api/tracker/v1/repos": json([
+                [
+                    "id": "repo-1",
+                    "org": "sample-org",
+                    "name": "sample-app",
+                ],
             ]),
             "/api/tracker/v1/projects": json([
                 [

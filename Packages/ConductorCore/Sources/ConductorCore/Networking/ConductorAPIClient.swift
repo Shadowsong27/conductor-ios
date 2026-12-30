@@ -816,7 +816,7 @@ private struct CodingStopResponse: Decodable, Sendable {
     }
 }
 
-private struct CodingQueueResponse: Decodable, Sendable {
+struct CodingQueueResponse: Decodable, Sendable {
     let queuedMessages: [CodingQueuedMessage]
 
     enum CodingKeys: String, CodingKey {
