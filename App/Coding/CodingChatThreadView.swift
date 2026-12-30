@@ -444,6 +444,7 @@ struct CodingChatThreadView: View {
                 ) {
                     pickerKind = .effort
                 }
+                .fixedSize()
             }
         }
     }

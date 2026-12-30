@@ -661,6 +661,7 @@ struct EpicChatView: View {
                 ) {
                     presentSheet(.effort)
                 }
+                .fixedSize()
             }
         }
     }

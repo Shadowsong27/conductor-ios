@@ -143,14 +143,14 @@ Files (23, two of them deleted; the re-plan adds none): ConductorCore `Chat/Codi
 <!-- opsx:phase-summary:5:end -->
 
 
-- [ ] 5.1 In `App/Chat/ChatComposerDock.swift`, set the card back to `.padding(.horizontal, 12)`. Rebuild the toolbar row as D10 step 2 says: gaps 5 / 6 / 0, `.padding(.trailing, -3)`, and Stop and Send as 32 pt circles in 38 × 44 hit frames. In `App/Chat/ChatPicker.swift` `composerBody`, set the padding to 9, drop `.minimumScaleFactor`, and use `.truncationMode(.tail)`. Give the Effort trigger `.fixedSize()` in the dock's controls (D10 steps 3 and 4).
+- [x] 5.1 In `App/Chat/ChatComposerDock.swift`, set the card back to `.padding(.horizontal, 12)`. Rebuild the toolbar row as D10 step 2 says: gaps 5 / 6 / 0, `.padding(.trailing, -3)`, and Stop and Send as 32 pt circles in 38 × 44 hit frames. In `App/Chat/ChatPicker.swift` `composerBody`, set the padding to 9, drop `.minimumScaleFactor`, and use `.truncationMode(.tail)`. Give the Effort trigger `.fixedSize()` in the dock's controls (D10 steps 3 and 4).
 <!-- opsx:tdd:5.1:begin -->
   - **Input**: the CI job macos (unsigned simulator build) and the screenshots `coding-thread-live` and `epic-chat-live`
   - **Expected Output**: The build succeeds; both screenshots show the 12 pt inset and full values (`gemini-4-neon` or `claude-sonnet`, `Claude · sonnet`, `Medium` or `High`) with no ellipsis
   - **Validation**: grep -n 'padding(.horizontal, 8)\|minimumScaleFactor\|truncationMode(.middle)' App/Chat/ChatComposerDock.swift App/Chat/ChatPicker.swift prints nothing
   - **Note**: Layout task. Task 5.2 and the screenshots prove it (no unit TC). If a fixture value still shows an ellipsis, follow R6; never narrow the inset.
 <!-- opsx:tdd:5.1:end -->
-- [ ] 5.2 Add `.accessibilityElement(children: .contain)` and the identifier `chat-composer-card` to the composer card. In `UITests/ScreenshotTests.swift`, add one private helper and call it right before `coding-thread-live` and `epic-chat-live` are captured (D11).
+- [x] 5.2 Add `.accessibilityElement(children: .contain)` and the identifier `chat-composer-card` to the composer card. In `UITests/ScreenshotTests.swift`, add one private helper and call it right before `coding-thread-live` and `epic-chat-live` are captured (D11).
 <!-- opsx:tdd:5.2:begin -->
   - **Input**: the CI job ui-evidence (ScreenshotTests in the iOS Simulator, iPhone 16, both themes)
   - **Expected Output**: UI tests pass and 55 PNG files are written
@@ -159,7 +159,7 @@ Files (23, two of them deleted; the re-plan adds none): ConductorCore `Chat/Codi
     - TC1: running Coding Chat 'Review the release notes' (Stop shown) → `buttons["Model"].frame.minX − otherElements["chat-composer-card"].frame.minX` is 12 ± 1; `buttons["Effort"]` exists and is hittable; Model.maxX ≤ Effort.minX and Effort.maxX ≤ `buttons["Stop"]`.minX
     - TC2: running Epic Chat 'Core Seam Hardening & RSI v2' (Stop shown, grouped trigger `Claude · sonnet`) → the same three checks
 <!-- opsx:tdd:5.2:end -->
-- [ ] 5.3 Keep the keyboard tests from `5fbc840` as they are: a transcript tap on its own, then a drag on its own, in Coding and Epic Chat, and Edit focusing the composer with no tap on it. Do not add a fallback from one gesture to the other. If the tap check fails on CI, fix the app (the transcript tap target), not the test (D2).
+- [x] 5.3 Keep the keyboard tests from `5fbc840` as they are: a transcript tap on its own, then a drag on its own, in Coding and Epic Chat, and Edit focusing the composer with no tap on it. Do not add a fallback from one gesture to the other. If the tap check fails on CI, fix the app (the transcript tap target), not the test (D2).
 <!-- opsx:tdd:5.3:begin -->
   - **Input**: the CI job ui-evidence
   - **Expected Output**: The tap and drag checks pass on their own

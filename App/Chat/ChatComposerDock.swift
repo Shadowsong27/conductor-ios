@@ -107,17 +107,22 @@ struct ChatComposerDock<Controls: View>: View {
             .textFieldStyle(.plain)
             .focused(focus)
             .accessibilityIdentifier(accessibilityId)
-            HStack(spacing: 4) {
-                controls
-                Spacer(minLength: 0)
-                if isRunning {
-                    stopButton
+            HStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    controls
                 }
-                sendButton
+                Spacer(minLength: 5)
+                HStack(spacing: 0) {
+                    if isRunning {
+                        stopButton
+                    }
+                    sendButton
+                }
             }
+            .padding(.trailing, -3)
         }
         .padding(.top, 10)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -131,6 +136,8 @@ struct ChatComposerDock<Controls: View>: View {
                 )
         )
         .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat-composer-card")
     }
 
     private var stopButton: some View {
@@ -141,7 +148,7 @@ struct ChatComposerDock<Controls: View>: View {
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(Theme.destructive.opacity(0.16)))
                 .overlay(Circle().strokeBorder(Theme.destructive.opacity(0.45), lineWidth: 1))
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -156,7 +163,7 @@ struct ChatComposerDock<Controls: View>: View {
                 .foregroundStyle(canSend ? Theme.primaryForeground : Theme.mutedForeground)
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(canSend ? Theme.primary : Theme.accent))
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

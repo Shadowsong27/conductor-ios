@@ -165,6 +165,7 @@ final class ScreenshotTests: XCTestCase {
             app.staticTexts["Working · 5 tool calls"].waitForExistence(timeout: 20),
             "Live status row is missing"
         )
+        assertComposerTriggerLayout(app)
         capture("coding-thread-live", theme: theme, into: directory)
 
         let liveGroupCollapsed = app.buttons["5 steps · 4 done, 1 running, collapsed"]
@@ -512,6 +513,7 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Stop"].firstMatch.waitForExistence(timeout: 10),
             "Stop button is missing"
         )
+        assertComposerTriggerLayout(app)
         capture("epic-chat-live", theme: theme, into: directory)
     }
 
@@ -786,6 +788,28 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(missing) is missing")
         XCTAssertTrue(element.isHittable, "\(missing) must be hittable")
         element.tap()
+    }
+
+    /// While a chat runs (Stop shown), the Model trigger sits 12 pt inside the composer card, and
+    /// Model, Effort and Stop follow each other from left to right without overlap.
+    private func assertComposerTriggerLayout(_ app: XCUIApplication) {
+        let card = app.otherElements["chat-composer-card"].firstMatch
+        let model = app.buttons["Model"].firstMatch
+        let effort = app.buttons["Effort"].firstMatch
+        let stop = app.buttons["Stop"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Composer card is missing")
+        XCTAssertTrue(model.waitForExistence(timeout: 10), "Model trigger is missing")
+        XCTAssertTrue(effort.waitForExistence(timeout: 10), "Effort trigger is missing")
+        XCTAssertTrue(effort.isHittable, "Effort trigger must be hittable")
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "Stop button is missing")
+        XCTAssertEqual(
+            model.frame.minX - card.frame.minX,
+            12,
+            accuracy: 1,
+            "Model trigger must sit 12 pt inside the composer card"
+        )
+        XCTAssertLessThanOrEqual(model.frame.maxX, effort.frame.minX, "Model and Effort triggers overlap")
+        XCTAssertLessThanOrEqual(effort.frame.maxX, stop.frame.minX, "Effort trigger overlaps Stop")
     }
 
     /// Drags from inside the transcript down to near the bottom of the screen. Interactive keyboard
