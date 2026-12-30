@@ -735,9 +735,10 @@ final class EpicChatCoreTests: XCTestCase {
         )
         let inFlightLoad = Task { @MainActor in await inFlightCore.load() }
         _ = await inFlightTransport.waitForRequestCount(1)
+        // A turn in progress makes the follow-up queue through send().
         XCTAssertTrue(inFlightTransport.respondJSON(
             at: 0,
-            EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, queued: [queued[0]])
+            EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, turnInProgress: true, queued: [queued[0]])
         ))
         await inFlightLoad.value
         let inFlightEdit = Task { @MainActor in await inFlightCore.editQueued(id: "q1") }
@@ -747,16 +748,23 @@ final class EpicChatCoreTests: XCTestCase {
             status: 404,
             "{\"detail\": {\"code\": \"queued_message_not_found\", \"message\": \"gone\"}}"
         ))
+        // The queue re-read (request 2) is now pending.
         _ = await inFlightTransport.waitForRequestCount(3)
-        let followUp = try JSONDecoder().decode(
-            CodingQueuedMessage.self,
-            from: Data(EpicTestFixtures.queuedMessage("q2", "later").utf8)
-        )
-        inFlightCore.state.queuedMessages.append(followUp)
+        inFlightCore.setComposerText("later")
+        let inFlightSend = Task { @MainActor in await inFlightCore.send() }
+        _ = await inFlightTransport.waitForRequestCount(4)
+        XCTAssertEqual(inFlightTransport.requests[3].httpMethod, "POST")
+        XCTAssertTrue(inFlightTransport.respondJSON(
+            at: 3,
+            status: 202,
+            "{\"queued_messages\": [\(EpicTestFixtures.queuedMessage("q2", "later"))]}"
+        ))
+        await inFlightSend.value
         XCTAssertTrue(inFlightTransport.respondJSON(at: 2, "{\"queued_messages\": []}"))
         let inFlightResult = await inFlightEdit.value
         XCTAssertFalse(inFlightResult)
         XCTAssertEqual(inFlightCore.state.queuedMessages.map(\.id), ["q2"])
+        XCTAssertEqual(inFlightCore.state.composerText, "")
     }
 
     @MainActor

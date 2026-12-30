@@ -1651,27 +1651,42 @@ final class CodingChatThreadCoreTests: XCTestCase {
             chatId: CodingChatTestFixtures.chatID,
             client: try testClient(transport: inFlightTransport)
         )
+        // A running turn makes the follow-up queue through send(), like the queued-send tests above.
+        let runningWithQueue = CodingChatTestFixtures.viewJSON(
+            status: "running",
+            activeTurn: true,
+            queuedMessagesJSON: CodingChatTestFixtures.queuedMessagesJSON([("q1", "first")])
+        )
         let inFlightActivate = Task { @MainActor in await inFlightCore.activate() }
         _ = await inFlightTransport.waitForRequestCount(1)
-        XCTAssertTrue(inFlightTransport.respondJSON(at: 0, viewWithQueue))
+        XCTAssertTrue(inFlightTransport.respondJSON(at: 0, runningWithQueue))
         await inFlightActivate.value
-        let inFlightEdit = Task { @MainActor in await inFlightCore.editQueued(id: "q1") }
+        // The running turn opens its follow stream (request 1); wait for it so the indices below are fixed.
         _ = await inFlightTransport.waitForRequestCount(2)
+        let inFlightEdit = Task { @MainActor in await inFlightCore.editQueued(id: "q1") }
+        _ = await inFlightTransport.waitForRequestCount(3)
         XCTAssertTrue(inFlightTransport.respondJSON(
-            at: 1,
+            at: 2,
             status: 404,
             "{\"detail\": {\"code\": \"queued_message_not_found\", \"message\": \"gone\"}}"
         ))
-        _ = await inFlightTransport.waitForRequestCount(3)
-        let followUp = try JSONDecoder().decode(
-            CodingQueuedMessage.self,
-            from: Data(CodingChatTestFixtures.queuedMessage("q2", "later").utf8)
-        )
-        inFlightCore.state.queuedMessages.append(followUp)
-        XCTAssertTrue(inFlightTransport.respondJSON(at: 2, "{\"queued_messages\": []}"))
+        // The queue re-read (request 3) is now pending.
+        _ = await inFlightTransport.waitForRequestCount(4)
+        inFlightCore.setComposerText("later")
+        let inFlightSend = Task { @MainActor in await inFlightCore.send() }
+        _ = await inFlightTransport.waitForRequestCount(5)
+        XCTAssertEqual(inFlightTransport.requests[4].httpMethod, "POST")
+        XCTAssertTrue(inFlightTransport.respondJSON(
+            at: 4,
+            status: 202,
+            CodingChatTestFixtures.queuedTurnJSON([("q2", "later")])
+        ))
+        await inFlightSend.value
+        XCTAssertTrue(inFlightTransport.respondJSON(at: 3, "{\"queued_messages\": []}"))
         let inFlightResult = await inFlightEdit.value
         XCTAssertFalse(inFlightResult)
         XCTAssertEqual(inFlightCore.state.queuedMessages.map(\.id), ["q2"])
+        XCTAssertEqual(inFlightCore.state.composerText, "")
     }
 
     @MainActor
