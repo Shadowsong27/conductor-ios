@@ -355,8 +355,14 @@ public final class CodingChatThreadCore {
         } catch {
             if Self.isNotFound(error) {
                 // Stop may have taken the queue first and already merged this text: add nothing.
+                let idsBeforeRead = Set(state.queuedMessages.map(\.id))
                 do {
-                    state.queuedMessages = try await client.codingChatQueue(chatId: chatId)
+                    let fetched = try await client.codingChatQueue(chatId: chatId)
+                    state.queuedMessages = Self.queueAfterRead(
+                        fetched: fetched,
+                        local: state.queuedMessages,
+                        idsBeforeRead: idsBeforeRead
+                    )
                 } catch is CancellationError {
                     return false
                 } catch {
@@ -469,6 +475,20 @@ public final class CodingChatThreadCore {
         if showError, let error {
             state.error = conductorErrorMessage(for: error)
         }
+    }
+
+    /// Queue after a re-read that answered an edit's 404. Rows the server returned win. A row added
+    /// locally while the GET was in flight (not in `idsBeforeRead`) survives unless the GET already has it.
+    nonisolated static func queueAfterRead(
+        fetched: [CodingQueuedMessage],
+        local: [CodingQueuedMessage],
+        idsBeforeRead: Set<String>
+    ) -> [CodingQueuedMessage] {
+        let fetchedIds = Set(fetched.map(\.id))
+        let addedDuringRead = local.filter {
+            !idsBeforeRead.contains($0.id) && !fetchedIds.contains($0.id)
+        }
+        return fetched + addedDuringRead
     }
 
     nonisolated static func mergeQueuedIntoComposer(

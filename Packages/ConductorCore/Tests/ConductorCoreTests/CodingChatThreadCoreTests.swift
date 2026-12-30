@@ -1644,6 +1644,34 @@ final class CodingChatThreadCoreTests: XCTestCase {
         XCTAssertEqual(failureCore.state.queuedMessages.map(\.id), ["q1"])
         XCTAssertEqual(failureCore.state.composerText, "draft")
         XCTAssertEqual(failureCore.state.error, "Server error 500: bad.")
+
+        // A follow-up POST lands while the 404 re-read is in flight: it survives, the stale row goes.
+        let inFlightTransport = ControlledTransport()
+        let inFlightCore = CodingChatThreadCore(
+            chatId: CodingChatTestFixtures.chatID,
+            client: try testClient(transport: inFlightTransport)
+        )
+        let inFlightActivate = Task { @MainActor in await inFlightCore.activate() }
+        _ = await inFlightTransport.waitForRequestCount(1)
+        XCTAssertTrue(inFlightTransport.respondJSON(at: 0, viewWithQueue))
+        await inFlightActivate.value
+        let inFlightEdit = Task { @MainActor in await inFlightCore.editQueued(id: "q1") }
+        _ = await inFlightTransport.waitForRequestCount(2)
+        XCTAssertTrue(inFlightTransport.respondJSON(
+            at: 1,
+            status: 404,
+            "{\"detail\": {\"code\": \"queued_message_not_found\", \"message\": \"gone\"}}"
+        ))
+        _ = await inFlightTransport.waitForRequestCount(3)
+        let followUp = try JSONDecoder().decode(
+            CodingQueuedMessage.self,
+            from: Data(CodingChatTestFixtures.queuedMessage("q2", "later").utf8)
+        )
+        inFlightCore.state.queuedMessages.append(followUp)
+        XCTAssertTrue(inFlightTransport.respondJSON(at: 2, "{\"queued_messages\": []}"))
+        let inFlightResult = await inFlightEdit.value
+        XCTAssertFalse(inFlightResult)
+        XCTAssertEqual(inFlightCore.state.queuedMessages.map(\.id), ["q2"])
     }
 
     @MainActor

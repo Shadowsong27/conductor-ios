@@ -6,6 +6,8 @@ import ConductorCore
 struct QueuedMessageCard: View {
     let message: CodingQueuedMessage
     let isBusy: Bool
+    /// False while the chat has no session id yet, so Edit cannot act on the server.
+    var canEdit: Bool = true
     let onEdit: () -> Void
     let onRemove: () -> Void
 
@@ -38,7 +40,7 @@ struct QueuedMessageCard: View {
                     )
             }
             .buttonStyle(.plain)
-            .disabled(isBusy)
+            .disabled(isBusy || !canEdit)
             .accessibilityLabel("Edit queued message")
             Button(action: onRemove) {
                 Image(systemName: "xmark")

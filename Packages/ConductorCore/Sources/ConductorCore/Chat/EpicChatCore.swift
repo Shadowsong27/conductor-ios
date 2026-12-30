@@ -360,8 +360,14 @@ public final class EpicChatCore {
         } catch {
             if Self.isNotFound(error) {
                 // Stop may have taken the queue first and already merged this text: add nothing.
+                let idsBeforeRead = Set(state.queuedMessages.map(\.id))
                 do {
-                    state.queuedMessages = try await client.conductorSessionQueue(sessionId: sessionId)
+                    let fetched = try await client.conductorSessionQueue(sessionId: sessionId)
+                    state.queuedMessages = CodingChatThreadCore.queueAfterRead(
+                        fetched: fetched,
+                        local: state.queuedMessages,
+                        idsBeforeRead: idsBeforeRead
+                    )
                 } catch is CancellationError {
                     return false
                 } catch {

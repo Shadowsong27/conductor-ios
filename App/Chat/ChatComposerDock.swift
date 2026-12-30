@@ -17,6 +17,7 @@ struct ChatComposerDock<Controls: View>: View {
     let isRunning: Bool
     let isStopping: Bool
     let canSend: Bool
+    let editEnabled: Bool
     let queued: [CodingQueuedMessage]
     let removingIds: Set<String>
     let onEdit: (String) -> Void
@@ -33,6 +34,7 @@ struct ChatComposerDock<Controls: View>: View {
         isRunning: Bool,
         isStopping: Bool,
         canSend: Bool,
+        editEnabled: Bool = true,
         queued: [CodingQueuedMessage],
         removingIds: Set<String>,
         onEdit: @escaping (String) -> Void,
@@ -48,6 +50,7 @@ struct ChatComposerDock<Controls: View>: View {
         self.isRunning = isRunning
         self.isStopping = isStopping
         self.canSend = canSend
+        self.editEnabled = editEnabled
         self.queued = queued
         self.removingIds = removingIds
         self.onEdit = onEdit
@@ -78,6 +81,7 @@ struct ChatComposerDock<Controls: View>: View {
                     QueuedMessageCard(
                         message: item,
                         isBusy: removingIds.contains(item.id),
+                        canEdit: editEnabled,
                         onEdit: { onEdit(item.id) },
                         onRemove: { onRemove(item.id) }
                     )

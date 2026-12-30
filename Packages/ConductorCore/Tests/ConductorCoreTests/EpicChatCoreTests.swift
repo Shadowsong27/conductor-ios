@@ -726,6 +726,37 @@ final class EpicChatCoreTests: XCTestCase {
         XCTAssertFalse(failedResult)
         XCTAssertEqual(failedCore.state.queuedMessages.map(\.id), ["q1"])
         XCTAssertNotNil(failedCore.state.error)
+
+        // A follow-up POST lands while the 404 re-read is in flight: it survives, the stale row goes.
+        let inFlightTransport = ControlledTransport()
+        let inFlightCore = EpicChatCore(
+            epicId: EpicTestFixtures.epicID,
+            client: try testClient(transport: inFlightTransport)
+        )
+        let inFlightLoad = Task { @MainActor in await inFlightCore.load() }
+        _ = await inFlightTransport.waitForRequestCount(1)
+        XCTAssertTrue(inFlightTransport.respondJSON(
+            at: 0,
+            EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, queued: [queued[0]])
+        ))
+        await inFlightLoad.value
+        let inFlightEdit = Task { @MainActor in await inFlightCore.editQueued(id: "q1") }
+        _ = await inFlightTransport.waitForRequestCount(2)
+        XCTAssertTrue(inFlightTransport.respondJSON(
+            at: 1,
+            status: 404,
+            "{\"detail\": {\"code\": \"queued_message_not_found\", \"message\": \"gone\"}}"
+        ))
+        _ = await inFlightTransport.waitForRequestCount(3)
+        let followUp = try JSONDecoder().decode(
+            CodingQueuedMessage.self,
+            from: Data(EpicTestFixtures.queuedMessage("q2", "later").utf8)
+        )
+        inFlightCore.state.queuedMessages.append(followUp)
+        XCTAssertTrue(inFlightTransport.respondJSON(at: 2, "{\"queued_messages\": []}"))
+        let inFlightResult = await inFlightEdit.value
+        XCTAssertFalse(inFlightResult)
+        XCTAssertEqual(inFlightCore.state.queuedMessages.map(\.id), ["q2"])
     }
 
     @MainActor

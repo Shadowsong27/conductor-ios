@@ -622,6 +622,8 @@ struct EpicChatView: View {
             isRunning: model.chat.turnInProgress,
             isStopping: model.chat.isStopping,
             canSend: model.chat.canSend,
+            // Edit needs the epic's session id; a follow-up queued during the first reply has none yet.
+            editEnabled: model.chat.session != nil,
             queued: model.chat.queuedMessages,
             removingIds: model.chat.removingQueuedIds,
             onEdit: { id in editQueued(id: id) },
