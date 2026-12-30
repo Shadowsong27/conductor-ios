@@ -100,9 +100,21 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "Composer field is missing")
         composer.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Keyboard must show while the composer has focus")
+        tapVisible(
+            app.staticTexts["A test expects an old colour. I changed the test and the build passes."].firstMatch,
+            "Transcript message"
+        )
         XCTAssertTrue(
-            dismissKeyboardThroughTranscript(app, messageText: "A test expects an old colour. I changed the test and the build passes."),
+            waitForDisappearance(app.keyboards.firstMatch, timeout: 5),
             "Tapping the transcript must dismiss the keyboard"
+        )
+
+        composer.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Keyboard must show again before the swipe check")
+        dragTranscriptDownIntoKeyboard(app, transcriptId: "coding-transcript")
+        XCTAssertTrue(
+            waitForDisappearance(app.keyboards.firstMatch, timeout: 5),
+            "Dragging the transcript down must dismiss the keyboard"
         )
 
         let modelTrigger = app.buttons["Model"].firstMatch
@@ -182,6 +194,13 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["QUEUED"].waitForExistence(timeout: 20), "Queued card is missing")
         capture("coding-thread-queued", theme: theme, into: directory)
 
+        // Dismiss the keyboard by a transcript tap first, so Edit's focus is tested on its own.
+        tapVisible(app.staticTexts["Working · 5 tool calls"].firstMatch, "Live status row")
+        XCTAssertTrue(
+            waitForDisappearance(app.keyboards.firstMatch, timeout: 5),
+            "Tapping the transcript must dismiss the keyboard before Edit"
+        )
+
         let editQueued = app.buttons["Edit queued message"].firstMatch
         XCTAssertTrue(editQueued.waitForExistence(timeout: 10), "Edit queued message is missing")
         editQueued.tap()
@@ -189,11 +208,7 @@ final class ScreenshotTests: XCTestCase {
         let editedComposer = app.descendants(matching: .any)
             .matching(identifier: "coding-composer")
             .firstMatch
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) {
-            // Focus can land after the queue row leaves; tapping the composer makes the focus explicit.
-            editedComposer.tap()
-        }
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Composer must take focus after Edit")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Edit must focus the composer without a tap on it")
         let editedValue = editedComposer.value as? String ?? ""
         XCTAssertTrue(
             editedValue.contains("Also capture the Settings theme picker"),
@@ -328,6 +343,26 @@ final class ScreenshotTests: XCTestCase {
         let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The epic chat must hide the tab bar")
         capture("epic-chat", theme: theme, into: directory)
+
+        let epicComposer = app.descendants(matching: .any)
+            .matching(identifier: "epic-composer")
+            .firstMatch
+        XCTAssertTrue(epicComposer.waitForExistence(timeout: 10), "Epic composer field is missing")
+        epicComposer.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Keyboard must show while the epic composer has focus")
+        tapVisible(app.staticTexts.matching(replyPredicate).firstMatch, "Epic reply")
+        XCTAssertTrue(
+            waitForDisappearance(app.keyboards.firstMatch, timeout: 5),
+            "Tapping the epic transcript must dismiss the keyboard"
+        )
+
+        epicComposer.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Keyboard must show again before the epic swipe check")
+        dragTranscriptDownIntoKeyboard(app, transcriptId: "epic-transcript")
+        XCTAssertTrue(
+            waitForDisappearance(app.keyboards.firstMatch, timeout: 5),
+            "Dragging the epic transcript down must dismiss the keyboard"
+        )
 
         let epicModelTrigger = app.buttons["Model"].firstMatch
         XCTAssertTrue(epicModelTrigger.waitForExistence(timeout: 10), "Epic model trigger is missing")
@@ -746,22 +781,21 @@ final class ScreenshotTests: XCTestCase {
         "device.appearance=\(appearanceName(device.appearance)), window=\(windowAppearance(in: app) ?? "unknown")"
     }
 
-    /// Dismisses the keyboard through the transcript. First taps a message that is on screen, which
-    /// the transcript's tap gesture must catch. If the keyboard stays, it drags the transcript down
-    /// (interactive keyboard dismissal). Returns true once the keyboard is gone.
-    private func dismissKeyboardThroughTranscript(_ app: XCUIApplication, messageText: String) -> Bool {
-        let keyboard = app.keyboards.firstMatch
-        let message = app.staticTexts[messageText].firstMatch
-        if message.waitForExistence(timeout: 2), message.isHittable {
-            message.tap()
-        } else {
-            app.scrollViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
-        if waitForDisappearance(keyboard, timeout: 3) {
-            return true
-        }
-        app.scrollViews.firstMatch.swipeDown()
-        return waitForDisappearance(keyboard, timeout: 3)
+    /// Asserts the element exists and is hittable, then taps it once.
+    private func tapVisible(_ element: XCUIElement, _ missing: String) {
+        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(missing) is missing")
+        XCTAssertTrue(element.isHittable, "\(missing) must be hittable")
+        element.tap()
+    }
+
+    /// Drags from inside the transcript down to near the bottom of the screen. Interactive keyboard
+    /// dismissal reacts only to a drag that travels down into the keyboard area.
+    private func dragTranscriptDownIntoKeyboard(_ app: XCUIApplication, transcriptId: String) {
+        let transcript = app.scrollViews[transcriptId].firstMatch
+        XCTAssertTrue(transcript.waitForExistence(timeout: 10), "Transcript \(transcriptId) is missing")
+        let start = transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let end = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        start.press(forDuration: 0.1, thenDragTo: end)
     }
 
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
