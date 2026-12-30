@@ -39,43 +39,71 @@ final class CodingToolGroupsTests: XCTestCase {
     }
 
     func testSummarisesFinishedAndRunningToolsAndDetectsRunning() {
-        XCTAssertEqual(
-            CodingToolGroups.summary([tool("Read"), tool("Read"), tool("Read"), tool("Bash")]),
-            "Read 3 files, ran 1 command"
-        )
-        XCTAssertEqual(CodingToolGroups.summary([tool("Edit")]), "Edited 1 file")
-        XCTAssertEqual(
-            CodingToolGroups.summary([
-                tool("Edit", path: "a.swift"), tool("Edit", path: "a.swift"),
-                tool("Edit", path: "b.swift"), tool("Edit", path: "a.swift"),
-                tool("Read", path: "a.swift"), tool("Read", path: "a.swift"),
-            ]),
-            "Edited 2 files, read 1 file"
-        )
-        XCTAssertEqual(
-            CodingToolGroups.summary([tool("Grep"), tool("Glob"), tool("WebFetch")]),
-            "Searched 2 times, fetched 1 page"
-        )
-        XCTAssertEqual(
-            CodingToolGroups.summary([tool("Task"), tool("Task")]),
-            "Used Task 2×"
-        )
+        let fiveWithOneRunning = CodingToolGroups.summary([
+            tool("Read"),
+            tool("Read"),
+            tool("Read"),
+            tool("Edit"),
+            tool("Bash", isFinished: false),
+        ], isRunning: true)
+        XCTAssertEqual(fiveWithOneRunning.count, "5 steps")
+        XCTAssertEqual(fiveWithOneRunning.detail, "4 done, 1 running")
+        XCTAssertEqual(fiveWithOneRunning.text, "5 steps · 4 done, 1 running")
+
         XCTAssertEqual(
             CodingToolGroups.summary([
                 tool("Read"),
-                tool("Edit", path: "Tests/SnapshotTests.swift", isFinished: false),
-            ]),
-            "Editing SnapshotTests.swift · 2 steps"
+                tool("Edit"),
+                tool("Grep"),
+                tool("Bash"),
+            ], isRunning: true).text,
+            "4 steps · 4 done"
         )
         XCTAssertEqual(
             CodingToolGroups.summary([
-                tool("Bash", isFinished: false, inputSummary: "swift test"),
-            ]),
-            "Running swift test"
+                tool("Bash", isFinished: false),
+            ], isRunning: true).text,
+            "1 step · 1 running"
         )
         XCTAssertEqual(
-            CodingToolGroups.summary([tool("Foo", isFinished: false)]),
-            "Running Foo"
+            CodingToolGroups.summary([
+                tool("Edit", isError: true),
+                tool("Read"),
+            ], isRunning: true).text,
+            "2 steps · 2 done"
+        )
+
+        XCTAssertEqual(
+            CodingToolGroups.summary([
+                tool("Read"),
+                tool("read_file"),
+                tool("view_file"),
+                tool("mcp__conductor__batch_search"),
+            ], isRunning: false).text,
+            "4 steps · 3 reads, 1 search"
+        )
+        XCTAssertEqual(
+            CodingToolGroups.summary([
+                tool("run_command"),
+                tool("command_execution"),
+                tool("Bash"),
+                tool("file_change"),
+                tool("edit_file"),
+                tool("Edit"),
+            ], isRunning: false).text,
+            "6 steps · 3 commands, 3 edits"
+        )
+        XCTAssertEqual(
+            CodingToolGroups.summary([
+                tool("Task"),
+                tool("mcp_my_server_batch_search"),
+                tool("WebFetch"),
+            ], isRunning: false).text,
+            "3 steps · 1 search, 1 fetch, 1 other"
+        )
+        XCTAssertEqual(
+            CodingToolGroups.summary([], isRunning: false).text,
+            ""
         )
 
         XCTAssertTrue(CodingToolGroups.isRunning([
@@ -88,23 +116,52 @@ final class CodingToolGroupsTests: XCTestCase {
         ]))
     }
 
+    func testToolDisclosureStartsClosedAndTogglesGroupsAndTools() {
+        var disclosure = ToolDisclosure()
+        XCTAssertFalse(disclosure.isGroupOpen("group-0-1"))
+        XCTAssertFalse(disclosure.isToolOpen("t1"))
+
+        disclosure.toggleGroup("group-0-1")
+        XCTAssertTrue(disclosure.isGroupOpen("group-0-1"))
+        XCTAssertFalse(disclosure.isGroupOpen("group-0-2"))
+        XCTAssertFalse(disclosure.isToolOpen("group-0-1"))
+
+        disclosure.toggleTool("t1")
+        XCTAssertTrue(disclosure.isToolOpen("t1"))
+        XCTAssertTrue(disclosure.isGroupOpen("group-0-1"))
+        XCTAssertFalse(disclosure.isToolOpen("t2"))
+
+        disclosure.toggleGroup("group-0-1")
+        XCTAssertFalse(disclosure.isGroupOpen("group-0-1"))
+        XCTAssertTrue(disclosure.isToolOpen("t1"))
+
+        disclosure.toggleTool("t1")
+        XCTAssertFalse(disclosure.isToolOpen("t1"))
+    }
+
     func testTurnStatusLabelsAndFormatsElapsedText() {
-        var editing = LiveTurn()
-        editing.apply(.tool(id: "t1", name: "Edit", path: "Tests/SnapshotTests.swift"))
-        XCTAssertEqual(CodingTurnStatus.label(for: editing), "Running Edit…")
+        XCTAssertEqual(CodingTurnStatus.label(for: LiveTurn()), "Working")
+        XCTAssertEqual(CodingTurnStatus.label(for: nil), "Working")
 
-        var writing = LiveTurn()
-        writing.apply(.text("hello"))
-        XCTAssertEqual(CodingTurnStatus.label(for: writing), "Writing…")
+        var oneTool = LiveTurn()
+        oneTool.apply(.tool(id: "t1", name: "Edit", path: "Tests/SnapshotTests.swift"))
+        XCTAssertEqual(CodingTurnStatus.label(for: oneTool), "Working · 1 tool call")
 
-        XCTAssertEqual(CodingTurnStatus.label(for: LiveTurn()), "Working…")
-        XCTAssertEqual(CodingTurnStatus.label(for: nil), "Working…")
+        var fiveTools = LiveTurn()
+        for index in 0..<5 {
+            fiveTools.apply(.tool(id: "t\(index)", name: "Read", path: nil))
+        }
+        XCTAssertEqual(CodingTurnStatus.label(for: fiveTools), "Working · 5 tool calls")
+
+        var textOnly = LiveTurn()
+        textOnly.apply(.text("hello"))
+        XCTAssertEqual(CodingTurnStatus.label(for: textOnly), "Working")
 
         XCTAssertEqual(
-            [-3, 0, 8, 59, 60, 65, 3599, 3600, 3725].map {
+            [-3, 0, 14, 65, 3599, 3600, 3725].map {
                 CodingTurnStatus.elapsedText(TimeInterval($0))
             },
-            ["0s", "0s", "8s", "59s", "1m 00s", "1m 05s", "59m 59s", "1h 00m", "1h 02m"]
+            ["0:00", "0:00", "0:14", "1:05", "59:59", "1:00:00", "1:02:05"]
         )
     }
 }

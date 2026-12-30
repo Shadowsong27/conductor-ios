@@ -254,7 +254,7 @@ jobs:
 
           MISSING=0
           for theme in notion-light catppuccin-frappe; do
-            for screen in code-chats code-sheet-existing code-terminals terminal-screen coding-thread coding-thread-live coding-model-sheet coding-context-sheet coding-thread-queued coding-thread-resumed desk conductor runs settings-appearance settings-connection epic-chat epic-chat-live epic-chat-past epic-brief-policy epic-brief-decisions epic-sessions project-epics; do
+            for screen in code-chats code-sheet-existing code-terminals terminal-screen coding-thread coding-thread-live coding-tool-detail coding-model-sheet coding-context-sheet coding-thread-queued coding-thread-resumed desk conductor runs settings-appearance settings-connection epic-chat epic-chat-live epic-chat-past epic-brief-policy epic-brief-decisions epic-sessions project-epics; do
               if [ ! -s "$SNAPSHOTS/$theme-$screen.png" ]; then
                 echo "ERROR: missing screenshot $theme-$screen.png" >&2
                 MISSING=$((MISSING + 1))
@@ -265,7 +265,7 @@ jobs:
             echo "ERROR: missing screenshot catppuccin-frappe-switched-nord-code-chats.png" >&2
             MISSING=$((MISSING + 1))
           fi
-          echo "Screenshots written: $(ls "$SNAPSHOTS" 2>/dev/null | wc -l | tr -d ' ') of 45"
+          echo "Screenshots written: $(ls "$SNAPSHOTS" 2>/dev/null | wc -l | tr -d ' ') of 47"
           if [ "$MISSING" -ne 0 ]; then exit 1; fi
           if [ "$TEST_STATUS" -ne 0 ]; then
             echo "ERROR: the Simulator UI tests failed (exit $TEST_STATUS)" >&2

@@ -128,8 +128,26 @@ final class ScreenshotTests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Review the release notes"].waitForExistence(timeout: 20), "Running chat fixture is missing")
         app.staticTexts["Review the release notes"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Running Edit…"].waitForExistence(timeout: 20), "Live status row is missing")
+        XCTAssertTrue(
+            app.staticTexts["Working · 5 tool calls"].waitForExistence(timeout: 20),
+            "Live status row is missing"
+        )
         capture("coding-thread-live", theme: theme, into: directory)
+
+        let liveGroupCollapsed = app.buttons["5 steps · 4 done, 1 running, collapsed"]
+        XCTAssertTrue(liveGroupCollapsed.waitForExistence(timeout: 10), "Live tool group is missing")
+        liveGroupCollapsed.tap()
+        let firstRead = app.buttons["read_file, ModelEffortSheet.swift, collapsed"]
+        XCTAssertTrue(firstRead.waitForExistence(timeout: 10), "First read_file row is missing")
+        firstRead.tap()
+        capture("coding-tool-detail", theme: theme, into: directory)
+        let liveGroupExpanded = app.buttons["5 steps · 4 done, 1 running, expanded"]
+        XCTAssertTrue(liveGroupExpanded.waitForExistence(timeout: 10), "Opened tool group is missing")
+        liveGroupExpanded.tap()
+        XCTAssertTrue(
+            app.buttons["5 steps · 4 done, 1 running, collapsed"].waitForExistence(timeout: 10),
+            "Live tool group must close again"
+        )
 
         let liveComposer = app.descendants(matching: .any)
             .matching(identifier: "coding-composer")

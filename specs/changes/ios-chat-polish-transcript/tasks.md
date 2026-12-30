@@ -42,7 +42,7 @@ Files (27): ConductorCore `Models/CodingChatModels.swift`, `Chat/CodingTurnStrea
 <!-- opsx:phase-summary:1:end -->
 
 
-- [ ] 1.1 Decode `inputText` and `resultText` on `CodingToolCall`, and `inputText`, `resultText` and `resultChars` on the live `tool` and `tool_result` events; merge them in `LiveTurn.apply` (D7).
+- [x] 1.1 Decode `inputText` and `resultText` on `CodingToolCall`, and `inputText`, `resultText` and `resultChars` on the live `tool` and `tool_result` events; merge them in `LiveTurn.apply` (D7).
 <!-- opsx:tdd:1.1:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter "ModelDecodingTests|CodingTurnStreamTests"
   - **Expected Output**: Both classes pass
@@ -52,7 +52,7 @@ Files (27): ConductorCore `Models/CodingChatModels.swift`, `Chat/CodingTurnStrea
     - TC2: apply a decoded live tool line with inputText, then its tool_result line with resultText and resultChars → the finished part has all three (extend testFoldsTextMergesToolResultAndDone)
     - TC3: apply a tool line without inputText, then a tool_result line with inputText → the finished part has the result's inputText
 <!-- opsx:tdd:1.1:end -->
-- [ ] 1.2 Add `CodingToolKind`, and rewrite `CodingToolGroups.summary` to the count-first form with an `isRunning` argument (D3, D4). Replace the old summary expectations in `CodingToolGroupsTests`.
+- [x] 1.2 Add `CodingToolKind`, and rewrite `CodingToolGroups.summary` to the count-first form with an `isRunning` argument (D3, D4). Replace the old summary expectations in `CodingToolGroupsTests`.
 <!-- opsx:tdd:1.2:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingToolGroupsTests
   - **Expected Output**: The class passes with the new texts
@@ -63,7 +63,7 @@ Files (27): ConductorCore `Models/CodingChatModels.swift`, `Chat/CodingTurnStrea
     - TC3: summary of [run_command, command_execution, Bash, file_change, edit_file, Edit] → 6 steps · 3 commands, 3 edits
     - TC4: summary of [Task, mcp_my_server_batch_search, WebFetch] → 3 steps · 1 search, 1 fetch, 1 other
 <!-- opsx:tdd:1.2:end -->
-- [ ] 1.3 Add `ToolDisclosure` with every group and tool closed at the start (D5).
+- [x] 1.3 Add `ToolDisclosure` with every group and tool closed at the start (D5).
 <!-- opsx:tdd:1.3:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingToolGroupsTests
   - **Expected Output**: The disclosure case passes
@@ -71,7 +71,7 @@ Files (27): ConductorCore `Models/CodingChatModels.swift`, `Chat/CodingTurnStrea
   - **Test Cases (behaviours to cover):**
     - TC1: a new ToolDisclosure asked about any group key → closed; after one toggle → open, and another group and a tool with the same key stay closed; after a second toggle → closed
 <!-- opsx:tdd:1.3:end -->
-- [ ] 1.4 Add `CodingToolDetail`: field reading for whole and cut JSON, line range, target, rows and preview (D6).
+- [x] 1.4 Add `CodingToolDetail`: field reading for whole and cut JSON, line range, target, rows and preview (D6).
 <!-- opsx:tdd:1.4:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingToolDetailTests
   - **Expected Output**: The new class passes
@@ -86,7 +86,7 @@ Files (27): ConductorCore `Models/CodingChatModels.swift`, `Chat/CodingTurnStrea
     - TC7: resultText of three lines, not cut → Result adds 3 lines; cut resultText → no line count; resultChars 0 → No output
     - TC8: a tool with no inputText but a path → Path from the path field; an unknown tool with inputText → row Input with that text
 <!-- opsx:tdd:1.4:end -->
-- [ ] 1.5 Change `CodingTurnStatus.label` and `elapsedText` to the calm status line texts (D8).
+- [x] 1.5 Change `CodingTurnStatus.label` and `elapsedText` to the calm status line texts (D8).
 <!-- opsx:tdd:1.5:begin -->
   - **Input**: swift test --package-path Packages/ConductorCore --filter CodingToolGroupsTests
   - **Expected Output**: testTurnStatusLabelsAndFormatsElapsedText passes with the new values
@@ -106,12 +106,12 @@ Files (27): ConductorCore `Models/CodingChatModels.swift`, `Chat/CodingTurnStrea
 <!-- opsx:phase-summary:2:end -->
 
 
-- [ ] 2.1 Add `ChatTypography.swift` and apply it to `MessageText`, `MarkdownBlockView` and `UserMessageBubble`; merge `InlineMarkdownText` into `MessageText`; style inline code (D1, D2).
-- [ ] 2.2 Remove `isPending` and its 60% fade from `UserMessageBubble` and its three callers; set the bubble radius and padding (Visual Delta).
-- [ ] 2.3 Rebuild `ToolCallCard` and `ToolGroupCard` on `CodingToolDetail` and the new summary: two-colour header, range badge, detail box, bounded preview, explicit accessibility labels with the summary text and an expanded or collapsed value (D4, D6, D9).
-- [ ] 2.4 Use `ToolDisclosure` in `CodingMessageRow`, `CodingChatThreadView` and `EpicChatView`; delete `groupOverrides`, `expandedTools` and the copied toggle functions (D5).
-- [ ] 2.5 Make `CodingStatusRow` one plain line with the elapsed time at the right edge (D8).
-- [ ] 2.6 Apply the scale to the rest of the transcript: history dividers, compact marker, speaker header, notices, past-session banner, context pills, brief count, `EpicActionCard`, and the Conductor Chat captions. The Epic title becomes 16 pt, as on the board. Leave the composers and queued cards for Part 2 (D1).
+- [x] 2.1 Add `ChatTypography.swift` and apply it to `MessageText`, `MarkdownBlockView` and `UserMessageBubble`; merge `InlineMarkdownText` into `MessageText`; style inline code (D1, D2).
+- [x] 2.2 Remove `isPending` and its 60% fade from `UserMessageBubble` and its three callers; set the bubble radius and padding (Visual Delta).
+- [x] 2.3 Rebuild `ToolCallCard` and `ToolGroupCard` on `CodingToolDetail` and the new summary: two-colour header, range badge, detail box, bounded preview, explicit accessibility labels with the summary text and an expanded or collapsed value (D4, D6, D9).
+- [x] 2.4 Use `ToolDisclosure` in `CodingMessageRow`, `CodingChatThreadView` and `EpicChatView`; delete `groupOverrides`, `expandedTools` and the copied toggle functions (D5).
+- [x] 2.5 Make `CodingStatusRow` one plain line with the elapsed time at the right edge (D8).
+- [x] 2.6 Apply the scale to the rest of the transcript: history dividers, compact marker, speaker header, notices, past-session banner, context pills, brief count, `EpicActionCard`, and the Conductor Chat captions. The Epic title becomes 16 pt, as on the board. Leave the composers and queued cards for Part 2 (D1).
 
 ## 3. Evidence
 
@@ -123,8 +123,8 @@ Files (27): ConductorCore `Models/CodingChatModels.swift`, `Chat/CodingTurnStrea
 <!-- opsx:phase-summary:3:end -->
 
 
-- [ ] 3.1 Copy the board unchanged from commit `d2fd3396c721f2aba1f99a9a6e6791d03fa8875e` to `docs/design/ios-chat-polish-preview.html`, and add it to the approved boards in `AGENTS.md`.
-- [ ] 3.2 Update `UIFixtures` and `ScreenshotTests` for the new texts, add the `coding-tool-detail` screenshot in both themes, and raise the count from 45 to 47 in `ci.yml` and `AGENTS.md` (D10).
+- [x] 3.1 Copy the board unchanged from commit `d2fd3396c721f2aba1f99a9a6e6791d03fa8875e` to `docs/design/ios-chat-polish-preview.html`, and add it to the approved boards in `AGENTS.md`.
+- [x] 3.2 Update `UIFixtures` and `ScreenshotTests` for the new texts, add the `coding-tool-detail` screenshot in both themes, and raise the count from 45 to 47 in `ci.yml` and `AGENTS.md` (D10).
 - [ ] 3.3 Push, then check that the CI jobs `macos`, `ui-evidence` and `repo-guards` are green on the pull request head (R1, R4).
 - [ ] 3.4 Download the `ios-simulator-screenshots` artifact. Compare `coding-thread`, `coding-thread-live`, `coding-tool-detail` and `epic-chat-live`, in light and dark, with the board's transcript regions. Fix each mismatch or state it as a kept difference. Write `## UI evidence` in the pull request body with the board path, the kept differences of D2 and D6, and the regions left to Part 2.
 

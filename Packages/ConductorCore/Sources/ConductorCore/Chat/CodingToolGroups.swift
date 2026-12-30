@@ -6,16 +6,21 @@ public enum CodingPartGroup: Sendable, Equatable {
     case compact(trigger: String, partIndex: Int)
 }
 
-public enum CodingToolGroups {
-    private enum VerbClass: Hashable {
-        case read
-        case edit
-        case bash
-        case search
-        case fetch
-        case other(String)
+public struct CodingToolSummary: Sendable, Equatable {
+    public let count: String
+    public let detail: String
+
+    public var text: String {
+        detail.isEmpty ? count : "\(count) · \(detail)"
     }
 
+    public init(count: String, detail: String) {
+        self.count = count
+        self.detail = detail
+    }
+}
+
+public enum CodingToolGroups {
     public static func group(_ parts: [CodingPart]) -> [CodingPartGroup] {
         var groups: [CodingPartGroup] = []
         var index = 0
@@ -44,121 +49,62 @@ public enum CodingToolGroups {
         tools.contains { !$0.isFinished }
     }
 
-    public static func summary(_ tools: [CodingToolCall]) -> String {
+    public static func summary(_ tools: [CodingToolCall], isRunning: Bool) -> CodingToolSummary {
         guard !tools.isEmpty else {
-            return ""
+            return CodingToolSummary(count: "", detail: "")
         }
-        if isRunning(tools) {
-            return runningSummary(tools)
-        }
-        return finishedSummary(tools)
+        let count = "\(tools.count) \(tools.count == 1 ? "step" : "steps")"
+        let detail = isRunning ? liveDetail(tools) : kindDetail(tools)
+        return CodingToolSummary(count: count, detail: detail)
     }
 
-    private static func finishedSummary(_ tools: [CodingToolCall]) -> String {
-        var order: [VerbClass] = []
-        var counts: [VerbClass: Int] = [:]
-        var seenPaths: [VerbClass: Set<String>] = [:]
+    private static func liveDetail(_ tools: [CodingToolCall]) -> String {
+        let done = tools.filter { $0.isFinished || $0.isError }.count
+        let running = tools.count - done
+        var parts: [String] = []
+        if done > 0 {
+            parts.append("\(done) done")
+        }
+        if running > 0 {
+            parts.append("\(running) running")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private static func kindDetail(_ tools: [CodingToolCall]) -> String {
+        var order: [CodingToolKind] = []
+        var counts: [CodingToolKind: Int] = [:]
         for tool in tools {
-            let cls = verbClass(tool.name)
-            if counts[cls] == nil {
-                order.append(cls)
+            let kind = CodingToolKind.kind(tool.name)
+            if counts[kind] == nil {
+                order.append(kind)
             }
-            switch cls {
-            case .read, .edit:
-                // Repeated reads or edits of one file count as one file.
-                if let path = tool.path, !path.isEmpty {
-                    if seenPaths[cls, default: []].insert(path).inserted {
-                        counts[cls, default: 0] += 1
-                    }
-                } else {
-                    counts[cls, default: 0] += 1
-                }
-            default:
-                counts[cls, default: 0] += 1
-            }
+            counts[kind, default: 0] += 1
         }
-        let phrases = order.map { cls -> String in
-            phrase(for: cls, count: counts[cls] ?? 0)
+        order.removeAll { $0 == .other }
+        if (counts[.other] ?? 0) > 0 {
+            order.append(.other)
         }
-        let joined = phrases.joined(separator: ", ")
-        guard !joined.isEmpty else {
-            return ""
-        }
-        return String(joined.prefix(1)).uppercased() + String(joined.dropFirst())
+        return order.map { kind in
+            let count = counts[kind] ?? 0
+            return "\(count) \(noun(for: kind, count: count))"
+        }.joined(separator: ", ")
     }
 
-    private static func phrase(for cls: VerbClass, count: Int) -> String {
-        switch cls {
+    private static func noun(for kind: CodingToolKind, count: Int) -> String {
+        switch kind {
         case .read:
-            return "read \(count) \(count == 1 ? "file" : "files")"
+            return count == 1 ? "read" : "reads"
         case .edit:
-            return "edited \(count) \(count == 1 ? "file" : "files")"
-        case .bash:
-            return "ran \(count) \(count == 1 ? "command" : "commands")"
+            return count == 1 ? "edit" : "edits"
+        case .command:
+            return count == 1 ? "command" : "commands"
         case .search:
-            return "searched \(count) \(count == 1 ? "time" : "times")"
+            return count == 1 ? "search" : "searches"
         case .fetch:
-            return "fetched \(count) \(count == 1 ? "page" : "pages")"
-        case .other(let name):
-            if count > 1 {
-                return "used \(name) \(count)×"
-            }
-            return "used \(name)"
-        }
-    }
-
-    private static func runningSummary(_ tools: [CodingToolCall]) -> String {
-        guard let tool = tools.last(where: { !$0.isFinished }) else {
-            return ""
-        }
-        let gerund: String
-        switch verbClass(tool.name) {
-        case .read:
-            gerund = "Reading"
-        case .edit:
-            gerund = "Editing"
-        case .bash:
-            gerund = "Running"
-        case .search:
-            gerund = "Searching"
-        case .fetch:
-            gerund = "Fetching"
-        case .other(let name):
-            gerund = "Running \(name)"
-        }
-        let target = runningTarget(for: tool)
-        var header = target.isEmpty ? gerund : "\(gerund) \(target)"
-        if tools.count > 1 {
-            header += " · \(tools.count) steps"
-        }
-        return header
-    }
-
-    private static func runningTarget(for tool: CodingToolCall) -> String {
-        if let path = trimmedNonEmpty(tool.path) {
-            let last = (path as NSString).lastPathComponent
-            return last.isEmpty ? path : last
-        }
-        if let input = trimmedNonEmpty(tool.inputSummary) {
-            return String(input.prefix(40))
-        }
-        return ""
-    }
-
-    private static func verbClass(_ name: String) -> VerbClass {
-        switch name {
-        case "Read":
-            return .read
-        case "Edit", "MultiEdit", "Write", "NotebookEdit":
-            return .edit
-        case "Bash":
-            return .bash
-        case "Grep", "Glob":
-            return .search
-        case "WebFetch", "WebSearch":
-            return .fetch
-        default:
-            return .other(name)
+            return count == 1 ? "fetch" : "fetches"
+        case .other:
+            return "other"
         }
     }
 }

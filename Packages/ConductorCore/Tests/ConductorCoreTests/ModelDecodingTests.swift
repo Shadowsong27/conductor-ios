@@ -1015,7 +1015,16 @@ final class ModelDecodingTests: XCTestCase {
                 },
                 {"type": "tool", "id": "b", "name": "Bash", "input": {"command": "swift test"}},
                 {"type": "tool", "id": "c", "name": "Read", "input": {"file_path": "src/app.swift"}},
-                {"type": "tool", "id": "d", "name": "Noop", "input": {"other": "x"}}
+                {"type": "tool", "id": "d", "name": "Noop", "input": {"other": "x"}},
+                {
+                  "type": "tool",
+                  "id": "e",
+                  "name": "Read",
+                  "inputText": "{\\\"Path\\\":\\\"a.swift\\\"}",
+                  "resultText": "line one…",
+                  "resultChars": 4812
+                },
+                {"type": "tool", "id": "f", "name": "Read", "inputText": 42}
               ]
             }
           ]
@@ -1023,19 +1032,25 @@ final class ModelDecodingTests: XCTestCase {
         """
         let view = try decode(CodingChatView.self, from: json)
         let parts = view.messages[0].parts
-        XCTAssertEqual(parts.count, 4)
+        XCTAssertEqual(parts.count, 6)
         var tools: [CodingToolCall] = []
         for part in parts {
             if case .tool(let tool) = part {
                 tools.append(tool)
             }
         }
-        XCTAssertEqual(tools.count, 4)
+        XCTAssertEqual(tools.count, 6)
         XCTAssertEqual(
             tools.map(\.inputSummary),
-            ["Capture idea", "swift test", "src/app.swift", ""]
+            ["Capture idea", "swift test", "src/app.swift", "", "", ""]
         )
         XCTAssertTrue(tools.allSatisfy(\.isFinished))
+        XCTAssertEqual(tools[4].inputText, "{\"Path\":\"a.swift\"}")
+        XCTAssertEqual(tools[4].resultText, "line one…")
+        XCTAssertEqual(tools[4].resultChars, 4812)
+        XCTAssertNil(tools[5].inputText)
+        XCTAssertNil(tools[5].resultText)
+        XCTAssertNil(tools[5].resultChars)
     }
 
     func testDecodesCodingChatsCapabilityWithFalseDefault() throws {

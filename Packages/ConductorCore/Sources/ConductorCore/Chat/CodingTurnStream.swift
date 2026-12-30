@@ -3,8 +3,14 @@ import Foundation
 public enum CodingTurnEvent: Sendable, Equatable {
     case meta(model: String)
     case text(String)
-    case tool(id: String, name: String, path: String?)
-    case toolResult(id: String, isError: Bool)
+    case tool(id: String, name: String, path: String?, inputText: String? = nil)
+    case toolResult(
+        id: String,
+        isError: Bool,
+        resultText: String? = nil,
+        resultChars: Int? = nil,
+        inputText: String? = nil
+    )
     case compact(trigger: String)
     case done(sessionId: String, isError: Bool, result: String)
     case error(code: String?, message: String)
@@ -27,12 +33,16 @@ public enum CodingTurnEvent: Sendable, Equatable {
             return .tool(
                 id: payload.id ?? "",
                 name: payload.name ?? "",
-                path: payload.path
+                path: payload.path,
+                inputText: payload.inputText
             )
         case "tool_result":
             return .toolResult(
                 id: payload.id ?? "",
-                isError: payload.isError ?? false
+                isError: payload.isError ?? false,
+                resultText: payload.resultText,
+                resultChars: payload.resultChars,
+                inputText: payload.inputText
             )
         case "compact":
             return .compact(trigger: payload.trigger ?? "")
@@ -66,6 +76,9 @@ private struct LinePayload: Decodable {
     let result: String?
     let message: String?
     let code: String?
+    let inputText: String?
+    let resultText: String?
+    let resultChars: Int?
 
     enum CodingKeys: String, CodingKey {
         case type
@@ -80,6 +93,9 @@ private struct LinePayload: Decodable {
         case result
         case message
         case code
+        case inputText
+        case resultText
+        case resultChars
     }
 
     init(from decoder: Decoder) throws {
@@ -96,6 +112,9 @@ private struct LinePayload: Decodable {
         result = container.lenientOptionalString(forKey: .result)
         message = container.lenientOptionalString(forKey: .message)
         code = container.lenientOptionalString(forKey: .code)
+        inputText = container.lenientOptionalString(forKey: .inputText)
+        resultText = container.lenientOptionalString(forKey: .resultText)
+        resultChars = lenientDecode(Int.self, from: container, forKey: .resultChars)
     }
 }
 
@@ -138,7 +157,7 @@ public struct LiveTurn: Sendable, Equatable {
                 parts.append(.text(text))
             }
 
-        case .tool(let id, let name, let path):
+        case .tool(let id, let name, let path, let inputText):
             let tool = CodingToolCall(
                 id: id,
                 name: name,
@@ -146,11 +165,12 @@ public struct LiveTurn: Sendable, Equatable {
                 isError: true,
                 isFinished: false,
                 inputSummary: "",
-                resultChars: nil
+                resultChars: nil,
+                inputText: inputText
             )
             parts.append(.tool(tool))
 
-        case .toolResult(let id, let isError):
+        case .toolResult(let id, let isError, let resultText, let resultChars, let inputText):
             guard let index = parts.lastIndex(where: { part in
                 if case .tool(let tool) = part {
                     return tool.id == id
@@ -167,7 +187,9 @@ public struct LiveTurn: Sendable, Equatable {
                     isError: isError,
                     isFinished: true,
                     inputSummary: tool.inputSummary,
-                    resultChars: tool.resultChars
+                    resultChars: resultChars,
+                    inputText: tool.inputText ?? inputText,
+                    resultText: resultText
                 )
             )
 

@@ -16,8 +16,7 @@ struct CodingChatThreadView: View {
     @StateObject private var model: CodingChatThreadModel
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var composerFocused: Bool
-    @State private var expandedTools: Set<String> = []
-    @State private var groupOverrides: [String: Bool] = [:]
+    @State private var disclosure = ToolDisclosure()
     @State private var terminalRoute: TerminalRoute?
     @State private var showModelSheet = false
     @State private var showContextSheet = false
@@ -58,11 +57,11 @@ struct CodingChatThreadView: View {
                     ToolbarItem(placement: .principal) {
                         VStack(spacing: 0) {
                             Text(displayedTitle)
-                                .font(.headline)
+                                .chatFont(.h2)
                                 .foregroundStyle(Theme.foreground)
                                 .lineLimit(1)
                             Text(subtitle)
-                                .font(.system(size: 11, design: .monospaced))
+                                .chatFont(.badge)
                                 .foregroundStyle(Theme.mutedForeground)
                                 .lineLimit(1)
                         }
@@ -117,7 +116,7 @@ struct CodingChatThreadView: View {
             HStack(spacing: 6) {
                 ContextRing(fraction: model.state.chat?.usage?.contextFraction ?? 0)
                 Text("\(percent)%")
-                    .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                    .chatFont(.meta, weight: .semibold, mono: true)
                     .foregroundStyle(Theme.foreground)
             }
             .padding(.horizontal, 9)
@@ -278,20 +277,19 @@ struct CodingChatThreadView: View {
                         storedRow(index: index)
                     }
                     if let pending = model.state.pendingText {
-                        UserMessageBubble(text: pending, isPending: true)
+                        UserMessageBubble(text: pending)
                     }
                     if let live = model.state.liveTurn, !live.parts.isEmpty {
                         CodingMessageRow(
                             message: live.message,
                             rowIndex: model.state.messages.count + 1,
-                            expandedTools: expandedTools,
-                            groupOverrides: groupOverrides,
+                            disclosure: disclosure,
                             isLive: !live.isEnded,
                             onToggleTool: { key in
-                                toggleTool(key)
+                                disclosure.toggleTool(key)
                             },
-                            onToggleGroup: { key, isRunning in
-                                toggleGroup(key, isRunning: isRunning)
+                            onToggleGroup: { key in
+                                disclosure.toggleGroup(key)
                             }
                         )
                     }
@@ -362,14 +360,13 @@ struct CodingChatThreadView: View {
             CodingMessageRow(
                 message: message,
                 rowIndex: index,
-                expandedTools: expandedTools,
-                groupOverrides: groupOverrides,
+                disclosure: disclosure,
                 isLive: false,
                 onToggleTool: { key in
-                    toggleTool(key)
+                    disclosure.toggleTool(key)
                 },
-                onToggleGroup: { key, isRunning in
-                    toggleGroup(key, isRunning: isRunning)
+                onToggleGroup: { key in
+                    disclosure.toggleGroup(key)
                 }
             )
             .equatable()
@@ -386,19 +383,6 @@ struct CodingChatThreadView: View {
             && old.livePartCount == new.livePartCount
             && old.queuedCount == new.queuedCount
             && old.liveTextLength != new.liveTextLength
-    }
-
-    private func toggleTool(_ key: String) {
-        if expandedTools.contains(key) {
-            expandedTools.remove(key)
-        } else {
-            expandedTools.insert(key)
-        }
-    }
-
-    private func toggleGroup(_ key: String, isRunning: Bool) {
-        let expanded = groupOverrides[key] ?? isRunning
-        groupOverrides[key] = !expanded
     }
 
     private var composer: some View {
@@ -543,7 +527,7 @@ private struct HistoryDivider: View {
                 .fill(Theme.border)
                 .frame(height: 1)
             Text(text)
-                .font(.system(size: 10.5, design: .monospaced))
+                .chatFont(.meta, mono: true)
                 .foregroundStyle(Theme.mutedForeground)
                 .fixedSize()
             Rectangle()

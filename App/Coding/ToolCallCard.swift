@@ -20,12 +20,17 @@ struct ToolCallCard: View {
         self.isEmbedded = isEmbedded
     }
 
+    private var detail: CodingToolDetail {
+        CodingToolDetail(tool)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: onToggle) {
                 collapsedRow
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(rowAccessibilityLabel)
             if isExpanded {
                 expandedDetails
             }
@@ -43,21 +48,43 @@ struct ToolCallCard: View {
         )
     }
 
+    private var rowAccessibilityLabel: String {
+        [detail.name, detail.target, isExpanded ? "expanded" : "collapsed"]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
     private var collapsedRow: some View {
         ToolCallRowLayout {
             statusMark
-            Text(tool.name)
-                .font(.system(.caption, design: .monospaced))
+            Text(detail.name)
+                .chatFont(.meta, weight: .semibold, mono: true)
                 .foregroundStyle(Theme.foreground)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Text(summaryText)
-                .font(.system(.caption, design: .monospaced))
+            Text(detail.target)
+                .chatFont(.meta, mono: true)
                 .foregroundStyle(Theme.mutedForeground)
                 .lineLimit(1)
                 .truncationMode(.middle)
+            if let badge = detail.rangeBadge {
+                Text(badge)
+                    .chatFont(.badge)
+                    .foregroundStyle(Theme.mutedForeground)
+                    .lineLimit(1)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Theme.code)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Theme.border, lineWidth: 1)
+                    )
+            }
             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                .font(.caption2)
+                .chatFont(.badge)
                 .foregroundStyle(Theme.mutedForeground)
         }
         .padding(.horizontal, 10)
@@ -70,50 +97,50 @@ struct ToolCallCard: View {
         ToolStatusMark(isRunning: !tool.isFinished, isError: tool.isError)
     }
 
-    private var summaryText: String {
-        if let path = trimmed(tool.path) {
-            return path
-        }
-        return trimmed(tool.inputSummary) ?? ""
-    }
-
     private var expandedDetails: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(tool.name)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(Theme.foreground)
-            if let path = trimmed(tool.path) {
-                Text(path)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Theme.mutedForeground)
+        let detail = self.detail
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(detail.rows.indices, id: \.self) { index in
+                let row = detail.rows[index]
+                HStack(alignment: .top, spacing: 6) {
+                    Text(row.label)
+                        .chatFont(.meta, mono: true)
+                        .foregroundStyle(Theme.mutedForeground)
+                        .frame(width: 54, alignment: .leading)
+                    Text(row.value)
+                        .chatFont(.meta, mono: true)
+                        .foregroundStyle(Theme.foreground)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            if let input = trimmed(tool.inputSummary) {
-                Text(input)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Theme.mutedForeground)
-            }
-            if let resultChars = tool.resultChars {
-                Text(resultSizeText(resultChars))
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Theme.mutedForeground)
+            if let preview = detail.preview {
+                Rectangle()
+                    .fill(Theme.border)
+                    .frame(height: 1)
+                ScrollView(.vertical, showsIndicators: true) {
+                    Text(preview)
+                        .chatFont(.meta, mono: true)
+                        .foregroundStyle(Theme.mutedForeground)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(maxHeight: 96)
             }
         }
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.bottom, 10)
-        .textSelection(.enabled)
-    }
-
-    private func trimmed(_ value: String?) -> String? {
-        guard let value else {
-            return nil
-        }
-        let trimmedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedValue.isEmpty ? nil : trimmedValue
-    }
-
-    private func resultSizeText(_ count: Int) -> String {
-        count == 1 ? "1 character" : "\(count) characters"
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Theme.code)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Theme.border, lineWidth: 1)
+        )
+        .padding(.leading, 24)
+        .padding(.trailing, 6)
+        .padding(.bottom, 6)
     }
 }
 
@@ -122,11 +149,15 @@ struct ToolGroupCard: View {
     let tools: [CodingToolCall]
     let isExpanded: Bool
     let isRunning: Bool
-    let expandedTools: Set<String>
+    let disclosure: ToolDisclosure
     let rowIndex: Int
     let firstPartIndex: Int
     let onToggle: () -> Void
     let onToggleTool: (String) -> Void
+
+    private var summary: CodingToolSummary {
+        CodingToolGroups.summary(tools, isRunning: isRunning)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -134,6 +165,7 @@ struct ToolGroupCard: View {
                 header
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("\(summary.text), \(isExpanded ? "expanded" : "collapsed")")
             if isExpanded {
                 Rectangle()
                     .fill(Theme.border)
@@ -148,7 +180,7 @@ struct ToolGroupCard: View {
                         )
                         ToolCallCard(
                             tool: tool,
-                            isExpanded: expandedTools.contains(key),
+                            isExpanded: disclosure.isToolOpen(key),
                             onToggle: { onToggleTool(key) },
                             isEmbedded: true
                         )
@@ -172,20 +204,28 @@ struct ToolGroupCard: View {
     private var header: some View {
         HStack(spacing: 8) {
             statusMark
-            Text(CodingToolGroups.summary(tools))
-                .font(.footnote)
-                .foregroundStyle(Theme.foreground)
+            headerTitle
+                .chatFont(.control)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                .font(.caption2)
+                .chatFont(.badge)
                 .foregroundStyle(Theme.mutedForeground)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private var headerTitle: Text {
+        let count = Text(summary.count)
+            .foregroundStyle(Theme.foreground)
+        guard !summary.detail.isEmpty else {
+            return count
+        }
+        return count + Text(" · \(summary.detail)").foregroundStyle(Theme.mutedForeground)
     }
 
     private var statusMark: some View {
@@ -220,31 +260,35 @@ private struct ToolCallRowLayout: Layout {
         subviews: Subviews,
         cache: inout ()
     ) {
-        guard subviews.count == 4 else {
+        guard subviews.count >= 4 else {
             placeFallback(in: bounds, subviews: subviews)
             return
         }
 
+        let chevronIndex = subviews.count - 1
         let markSize = subviews[0].sizeThatFits(.unspecified)
         let nameSize = subviews[1].sizeThatFits(.unspecified)
-        let summarySize = subviews[2].sizeThatFits(.unspecified)
-        let chevronSize = subviews[3].sizeThatFits(.unspecified)
+        let targetSize = subviews[2].sizeThatFits(.unspecified)
+        let chevronSize = subviews[chevronIndex].sizeThatFits(.unspecified)
+        let badgeSizes = (3..<chevronIndex).map { subviews[$0].sizeThatFits(.unspecified) }
+        let badgeWidth = badgeSizes.reduce(CGFloat.zero) { $0 + $1.width }
 
-        let fixedWidth = markSize.width + chevronSize.width + spacing * 3
+        let gaps = spacing * CGFloat(subviews.count - 1)
+        let fixedWidth = markSize.width + chevronSize.width + badgeWidth + gaps
         let nameWidth: CGFloat
         let summaryWidth: CGFloat
         if let proposedWidth = proposal.width, proposedWidth.isFinite {
             let available = max(0, bounds.width - fixedWidth)
             let computed = ToolCardRowWidths.widths(
                 nameIdeal: Double(nameSize.width),
-                summaryIdeal: Double(summarySize.width),
+                summaryIdeal: Double(targetSize.width),
                 available: Double(available)
             )
             nameWidth = CGFloat(computed.name)
             summaryWidth = CGFloat(computed.summary)
         } else {
             nameWidth = nameSize.width
-            summaryWidth = summarySize.width
+            summaryWidth = targetSize.width
         }
 
         var x = bounds.minX
@@ -269,7 +313,19 @@ private struct ToolCallRowLayout: Layout {
         )
         x += summaryWidth + spacing
 
-        subviews[3].place(
+        if chevronIndex > 3 {
+            for offset in 0..<badgeSizes.count {
+                let size = badgeSizes[offset]
+                subviews[3 + offset].place(
+                    at: CGPoint(x: x, y: bounds.midY),
+                    anchor: .leading,
+                    proposal: ProposedViewSize(width: size.width, height: size.height)
+                )
+                x += size.width + spacing
+            }
+        }
+
+        subviews[chevronIndex].place(
             at: CGPoint(x: x, y: bounds.midY),
             anchor: .leading,
             proposal: ProposedViewSize(width: chevronSize.width, height: chevronSize.height)

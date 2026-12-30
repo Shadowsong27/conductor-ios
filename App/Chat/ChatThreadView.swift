@@ -77,23 +77,23 @@ struct ChatThreadView: View {
                         messageRow(model.state.messages[index])
                     }
                     if let pending = model.state.pendingText {
-                        UserMessageBubble(text: pending, isPending: true)
+                        UserMessageBubble(text: pending)
                     }
                     if model.state.turnInProgress && !model.state.isReadOnly {
                         HStack(spacing: 8) {
                             ProgressView()
                             Text("Conductor is working…")
-                                .font(.footnote)
+                                .chatFont(.meta)
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                     }
                     ForEach(model.state.queuedMessages, id: \.id) { queued in
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Queued")
-                                .font(.caption)
+                                .chatFont(.badge)
                                 .foregroundStyle(Theme.mutedForeground)
                             Text(queued.text)
-                                .font(.subheadline)
+                                .chatFont(.body)
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                     }
@@ -133,7 +133,7 @@ struct ChatThreadView: View {
                 }
                 if message.toolCount > 0 {
                     Text("\(message.toolCount) tools used")
-                        .font(.system(.caption, design: .monospaced))
+                        .chatFont(.meta, mono: true)
                         .foregroundStyle(Theme.mutedForeground)
                 }
             }
