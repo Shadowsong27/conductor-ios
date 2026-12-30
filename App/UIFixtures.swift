@@ -162,6 +162,7 @@ enum UIFixtures {
             "status": "running",
             "last_preview": "Drafting the summary.",
             "turns": 1,
+            "options": codingOptions,
             "created_at": iso(minutesAgo: 30),
             "updated_at": iso(minutesAgo: 1),
         ]
@@ -1060,6 +1061,13 @@ enum UIFixtures {
             "/api/v1/runs": json([
                 "window": "24h",
                 "runs": [run, runTwo],
+            ]),
+            "/api/tracker/v1/repos": json([
+                [
+                    "id": "repo-1",
+                    "org": "sample-org",
+                    "name": "sample-app",
+                ],
             ]),
             "/api/tracker/v1/projects": json([
                 [

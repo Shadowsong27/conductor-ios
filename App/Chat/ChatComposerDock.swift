@@ -107,9 +107,9 @@ struct ChatComposerDock<Controls: View>: View {
             .textFieldStyle(.plain)
             .focused(focus)
             .accessibilityIdentifier(accessibilityId)
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 controls
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
                 if isRunning {
                     stopButton
                 }
@@ -117,7 +117,7 @@ struct ChatComposerDock<Controls: View>: View {
             }
         }
         .padding(.top, 10)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 8)
         .padding(.bottom, 8)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
