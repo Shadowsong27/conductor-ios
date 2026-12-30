@@ -2,12 +2,12 @@
 
 ## 1. Theme token
 
-- [ ] 1.1 In `Packages/ConductorCore/Sources/ConductorCore/Theme/ThemeCatalog.swift`, change the
+- [x] 1.1 In `Packages/ConductorCore/Sources/ConductorCore/Theme/ThemeCatalog.swift`, change the
   Catppuccin Frappé row's 11th column (`code`) from `292c3c` to `232634`. Leave the other 14
   columns and every other theme as they are.
   Validation: the Frappé row reads
   `232634 292c3c 303446 3a3f54 c6d0f5 b5bfe2 454a60 414559 ca9ee6 303446 232634 a6d189 ef9f76 e78284 8caaee`.
-- [ ] 1.2 In `Packages/ConductorCore/Tests/ConductorCoreTests/ThemeCatalogTests.swift`, change
+- [x] 1.2 In `Packages/ConductorCore/Tests/ConductorCoreTests/ThemeCatalogTests.swift`, change
   `XCTAssertEqual(frappe.code, RGB(hex: "292c3c"))` to `RGB(hex: "232634")`.
   TC: `ThemePalette` for `.catppuccinFrappe` → `code` is `232634` and differs from `background`
   `292c3c`.
