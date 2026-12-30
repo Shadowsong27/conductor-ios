@@ -40,7 +40,7 @@ final class ThemeCatalogTests: XCTestCase {
         XCTAssertEqual(frappe.foreground, RGB(hex: "c6d0f5"))
         XCTAssertEqual(frappe.primary, RGB(hex: "ca9ee6"))
         XCTAssertEqual(frappe.primaryForeground, RGB(hex: "303446"))
-        XCTAssertEqual(frappe.code, RGB(hex: "292c3c"))
+        XCTAssertEqual(frappe.code, RGB(hex: "232634"))
         XCTAssertEqual(frappe.warning, RGB(hex: "ef9f76"))
         XCTAssertEqual(frappe.commentProcessing, RGB(hex: "8caaee"))
     }

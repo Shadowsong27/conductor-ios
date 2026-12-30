@@ -195,7 +195,7 @@ public enum ThemeCatalog {
         ThemePalette(id: .solarizedDark, name: "Solarized Dark", kind: .dark,
             columns: "00212b 002b36 073642 0f424f a3b2b2 97aab0 164e5c 0b404d 2aa2e6 002b36 073642 859900 cb4b16 dc322f 268bd2"),
         ThemePalette(id: .catppuccinFrappe, name: "Catppuccin Frappé", kind: .dark,
-            columns: "232634 292c3c 303446 3a3f54 c6d0f5 b5bfe2 454a60 414559 ca9ee6 303446 292c3c a6d189 ef9f76 e78284 8caaee"),
+            columns: "232634 292c3c 303446 3a3f54 c6d0f5 b5bfe2 454a60 414559 ca9ee6 303446 232634 a6d189 ef9f76 e78284 8caaee"),
         ThemePalette(id: .catppuccinMacchiato, name: "Catppuccin Macchiato", kind: .dark,
             columns: "181926 1e2030 24273a 2e324a cad3f5 b8c0e0 3b405a 363a4f c6a0f6 24273a 1e2030 a6da95 f5a97f ed8796 8aadf4"),
         ThemePalette(id: .catppuccinMocha, name: "Catppuccin Mocha", kind: .dark,
