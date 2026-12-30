@@ -87,6 +87,11 @@ public final class CodingChatThreadCore {
             return chat?.activeTurn != nil
         }
 
+        /// A chat that has sent or shown anything. Decides whether the picker sheets show the prompt-cache note.
+        public var isStarted: Bool {
+            !messages.isEmpty || pendingText != nil || hasTurnRunning
+        }
+
         public var canSend: Bool {
             guard let chat, chat.status != .closed else {
                 return false
@@ -331,6 +336,44 @@ public final class CodingChatThreadCore {
                 state.error = conductorErrorMessage(for: error)
             }
         }
+    }
+
+    /// Deletes a queued message on the server, then puts its text above the composer draft.
+    /// Returns true when the text was added, so the view can focus the composer.
+    public func editQueued(id: String) async -> Bool {
+        guard !state.removingQueuedIds.contains(id),
+              let row = state.queuedMessages.first(where: { $0.id == id }) else {
+            return false
+        }
+        state.removingQueuedIds.insert(id)
+        defer { state.removingQueuedIds.remove(id) }
+        state.error = nil
+        do {
+            try await client.removeQueuedCodingMessage(chatId: chatId, messageId: id)
+        } catch is CancellationError {
+            return false
+        } catch {
+            if Self.isNotFound(error) {
+                // Stop may have taken the queue first and already merged this text: add nothing.
+                do {
+                    state.queuedMessages = try await client.codingChatQueue(chatId: chatId)
+                } catch is CancellationError {
+                    return false
+                } catch {
+                    state.error = conductorErrorMessage(for: error)
+                }
+            } else {
+                state.error = conductorErrorMessage(for: error)
+            }
+            return false
+        }
+        state.queuedMessages.removeAll { $0.id == id }
+        // Read the draft after the await so text typed meanwhile is kept.
+        state.composerText = Self.mergeQueuedIntoComposer(
+            queued: [row.text],
+            current: state.composerText
+        )
+        return true
     }
 
     public func stop() async {

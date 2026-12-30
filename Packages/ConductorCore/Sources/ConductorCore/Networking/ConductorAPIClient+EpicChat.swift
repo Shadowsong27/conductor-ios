@@ -141,6 +141,14 @@ extension ConductorAPIClient {
         return try await get("/api/v1/conductor/sessions/\(segment)")
     }
 
+    public func conductorSessionQueue(sessionId: String) async throws -> [CodingQueuedMessage] {
+        let segment = try Self.percentEncodedSegment(sessionId)
+        let response: CodingQueueResponse = try await get(
+            "/api/v1/conductor/sessions/\(segment)/queue"
+        )
+        return response.queuedMessages
+    }
+
     public func removeQueuedConductorMessage(
         sessionId: String,
         messageId: String

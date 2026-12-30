@@ -675,6 +675,95 @@ final class EpicChatCoreTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testEditQueuedDeletesThenPutsTextAboveDraftAndRereadsOn404() async throws {
+        let queued = [EpicTestFixtures.queuedMessage("q1", "also capture")]
+        let (core, transport) = try makeCore(responses: [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, queued: queued)
+            ),
+            .success(HTTPResponse(statusCode: 204, body: Data())),
+        ])
+        await core.load()
+        core.setComposerText("draft")
+        let edited = await core.editQueued(id: "q1")
+        XCTAssertTrue(edited)
+        XCTAssertTrue(core.state.queuedMessages.isEmpty)
+        XCTAssertEqual(core.state.composerText, "also capture\ndraft")
+        XCTAssertEqual(
+            transport.requests.last?.url?.path,
+            "/api/v1/conductor/sessions/s1/queue/q1"
+        )
+
+        let (notFoundCore, notFoundTransport) = try makeCore(responses: [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, queued: queued)
+            ),
+            EpicTestFixtures.failure(404, code: "queued_message_not_found", message: "gone"),
+            EpicTestFixtures.success("{\"queued_messages\": []}"),
+        ])
+        await notFoundCore.load()
+        notFoundCore.setComposerText("draft")
+        let notFoundResult = await notFoundCore.editQueued(id: "q1")
+        XCTAssertFalse(notFoundResult)
+        XCTAssertTrue(notFoundCore.state.queuedMessages.isEmpty)
+        XCTAssertEqual(notFoundCore.state.composerText, "draft")
+        XCTAssertNil(notFoundCore.state.error)
+        XCTAssertEqual(notFoundTransport.requests.last?.httpMethod, "GET")
+        XCTAssertEqual(
+            notFoundTransport.requests.last?.url?.path,
+            "/api/v1/conductor/sessions/s1/queue"
+        )
+
+        let (failedCore, _) = try makeCore(responses: [
+            EpicTestFixtures.success(
+                EpicTestFixtures.snapshot(sessionId: "s1", turns: 1, queued: queued)
+            ),
+            EpicTestFixtures.failure(500, code: "boom", message: "bad"),
+        ])
+        await failedCore.load()
+        let failedResult = await failedCore.editQueued(id: "q1")
+        XCTAssertFalse(failedResult)
+        XCTAssertEqual(failedCore.state.queuedMessages.map(\.id), ["q1"])
+        XCTAssertNotNil(failedCore.state.error)
+    }
+
+    @MainActor
+    func testSelectChoicePicksHarnessAndModelAndKeepsEffortWhenOffered() async throws {
+        let options = """
+        {
+          "harnesses": [
+            {"harness": "claude", "chat_ready": true,
+             "models": [{"model": "m-claude", "efforts": ["low", "medium", "high"]}]},
+            {"harness": "codex", "chat_ready": true,
+             "models": [
+               {"model": "gpt-fixture", "efforts": ["low", "medium", "high"]},
+               {"model": "gpt-mid", "efforts": ["low", "medium"]},
+               {"model": "gpt-small", "efforts": ["low"]}
+             ]}
+          ],
+          "default_harness": "claude",
+          "default_model": "m-claude",
+          "default_effort": "medium"
+        }
+        """
+        let (core, _) = try makeCore(responses: EpicTestFixtures.activateResponses(options: options))
+        await core.activate()
+
+        core.selectChoice(harness: .claude, model: "m-claude")
+        core.selectEffort("high")
+        XCTAssertTrue(core.state.hasChangedPick)
+
+        core.selectChoice(harness: .codex, model: "gpt-fixture")
+        XCTAssertEqual(core.state.pick, EpicChatPick(harness: "codex", model: "gpt-fixture", effort: "high"))
+
+        core.selectChoice(harness: .codex, model: "gpt-mid")
+        XCTAssertEqual(core.state.pick, EpicChatPick(harness: "codex", model: "gpt-mid", effort: "medium"))
+
+        core.selectChoice(harness: .codex, model: "gpt-small")
+        XCTAssertEqual(core.state.pick, EpicChatPick(harness: "codex", model: "gpt-small", effort: "low"))
+    }
+
     // MARK: - 3.2
 
     @MainActor

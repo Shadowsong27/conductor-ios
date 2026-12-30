@@ -69,6 +69,11 @@ public final class EpicChatCore {
                 && !isSending
                 && !isCompacting
         }
+
+        /// A session that has sent or shown anything. Decides whether the picker sheets show the prompt-cache note.
+        public var isStarted: Bool {
+            session != nil && (!messages.isEmpty || turnInProgress || pendingText != nil)
+        }
     }
 
     public private(set) var state: State {
@@ -174,15 +179,13 @@ public final class EpicChatCore {
         state.composerText = EpicChatText.addDraftText(state.composerText, text)
     }
 
-    public func selectHarness(_ harness: CodingHarness) {
+    /// Picks a harness and model together, as the grouped Epic Model sheet does. Keeps the current
+    /// effort when the new model offers it.
+    public func selectChoice(harness: CodingHarness, model: String) {
         state.pick.harness = harness.rawValue
-        if let option = state.options?.option(for: harness), let first = option.models.first {
-            state.pick.model = first.model
-            state.pick.effort = Self.defaultEffort(
-                current: state.pick.effort,
-                offered: first.efforts
-            )
-        }
+        state.pick.model = model
+        let efforts = ChatModelChoices.efforts(options: state.options, harness: harness, model: model)
+        state.pick.effort = Self.defaultEffort(current: state.pick.effort, offered: efforts)
         state.hasChangedPick = true
     }
 
@@ -335,6 +338,47 @@ public final class EpicChatCore {
         state.liveTurn = nil
         state.turnStartedAt = nil
         await load()
+    }
+
+    /// Deletes a queued message on the server, then puts its text above the composer draft.
+    /// Returns true when the text was added, so the view can focus the composer.
+    public func editQueued(id: String) async -> Bool {
+        guard state.pastSession == nil, let sessionId = state.session?.id else {
+            return false
+        }
+        guard !state.removingQueuedIds.contains(id),
+              let row = state.queuedMessages.first(where: { $0.id == id }) else {
+            return false
+        }
+        state.removingQueuedIds.insert(id)
+        defer { state.removingQueuedIds.remove(id) }
+        state.error = nil
+        do {
+            try await client.removeQueuedConductorMessage(sessionId: sessionId, messageId: id)
+        } catch is CancellationError {
+            return false
+        } catch {
+            if Self.isNotFound(error) {
+                // Stop may have taken the queue first and already merged this text: add nothing.
+                do {
+                    state.queuedMessages = try await client.conductorSessionQueue(sessionId: sessionId)
+                } catch is CancellationError {
+                    return false
+                } catch {
+                    state.error = conductorErrorMessage(for: error)
+                }
+            } else {
+                state.error = conductorErrorMessage(for: error)
+            }
+            return false
+        }
+        state.queuedMessages.removeAll { $0.id == id }
+        // Read the draft after the await so text typed meanwhile is kept.
+        state.composerText = CodingChatThreadCore.mergeQueuedIntoComposer(
+            queued: [row.text],
+            current: state.composerText
+        )
+        return true
     }
 
     public func removeQueued(id: String) async {
