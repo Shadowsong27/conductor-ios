@@ -1,6 +1,7 @@
 import SwiftUI
 import ConductorCore
 
+@MainActor
 extension EpicMode {
     /// The mode name on a Roadmap card and its section header.
     var roadmapTitle: String {
@@ -21,6 +22,7 @@ extension EpicMode {
     }
 }
 
+@MainActor
 extension TicketStatusPill.Tone {
     /// The dot of a feature or task row (board `.task-dot`).
     var dotColor: Color {
