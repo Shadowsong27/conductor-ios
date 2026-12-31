@@ -118,6 +118,7 @@ final class TicketQuickViewCoreTests: XCTestCase {
         XCTAssertEqual(core.state.blockers.count, 5)
     }
 
+    @MainActor
     func testStatusPillTable() throws {
         let cases: [(json: String, label: String, tone: TicketStatusPill.Tone)] = [
             ("{\"id\": \"a\", \"status\": \"running\"}", "Running", .primary),
@@ -137,6 +138,7 @@ final class TicketQuickViewCoreTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testLinkedDecisionMatchesMemberKeyOrEpicId() throws {
         func row(_ id: String, member: String? = nil, epic: String? = nil) throws -> DeskDecision {
             let members = member.map { "[{\"question\": \"Q\", \"item\": {\"key\": \"\($0)\"}}]" } ?? "[]"
