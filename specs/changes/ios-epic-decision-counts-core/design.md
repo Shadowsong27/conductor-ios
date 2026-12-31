@@ -215,7 +215,7 @@ unchanged (covered by the existing `DeskCoreTests`).
 ### D9 — Board copy and hygiene (A, AGENTS.md rule)
 
 Copy the board byte for byte to `docs/design/ios-roadmap-and-decision-badge-preview.html`, except
-board line 849: the sample goal `"Enforce maxWorkers=2 on dev-devmachine."` names a host the
+board line 849: the sample goal `"Enforce maxWorkers=2 on <internal-host>."` names a host the
 `repo-guards` hygiene check rejects (`.github/workflows/repo-guards.yml` extra pattern); it becomes
 `"Enforce maxWorkers=2 on execution hosts."` (AGENTS.md: board copies have sample hostnames
 neutralized). Add the file to the approved-board list in `AGENTS.md`.

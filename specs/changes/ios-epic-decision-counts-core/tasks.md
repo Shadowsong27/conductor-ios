@@ -27,10 +27,10 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
 
 - [x] 1.1 Copy `docs/design/ios-roadmap-and-decision-badge-preview.html` from commit
   `17f628d9d57b355b44f06d8e3596c1104ed1394b` into `docs/design/`, replacing only the sample text
-  `on dev-devmachine.` with `on execution hosts.` (design D9), and add the file to the
+  `on <internal-host>.` with `on execution hosts.` (design D9), and add the file to the
   approved-board list in `AGENTS.md`.
   Validation: `git show 17f628d9d57b355b44f06d8e3596c1104ed1394b:docs/design/ios-roadmap-and-decision-badge-preview.html | diff - docs/design/ios-roadmap-and-decision-badge-preview.html`
-  shows only that one line; `grep -ciE 'dev-devmachine|devmachine' docs/design/ios-roadmap-and-decision-badge-preview.html` prints 0.
+  shows only that one line; `grep -ciE '<internal-host>' docs/design/ios-roadmap-and-decision-badge-preview.html` prints 0.
 
 ## 2. Desk models and reads
 
