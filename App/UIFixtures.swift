@@ -556,7 +556,6 @@ enum UIFixtures {
                 ["id": "opt-hold", "label": "Hold one day", "consequences": ["Waits for the weekly review."]],
                 ["id": "opt-skip", "label": "Skip this release", "consequences": []],
             ],
-            "project": ["key": "CND"],
             "members": [
                 ["question": "Ship the release?", "item": ["key": "CND-4911", "title": "Quota exhausted"]],
             ],

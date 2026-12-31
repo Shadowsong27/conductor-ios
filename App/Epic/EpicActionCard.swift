@@ -190,8 +190,12 @@ struct EpicActionCard: View {
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .background(
-                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
-                        .fill(Theme.background.overlay(Theme.needsYou.opacity(0.14)))
+                    ZStack {
+                        RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                            .fill(Theme.background)
+                        RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                            .fill(Theme.needsYou.opacity(0.14))
+                    }
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)

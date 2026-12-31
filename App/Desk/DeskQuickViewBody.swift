@@ -11,6 +11,10 @@ struct DeskQuickViewBody: View {
 
     var body: some View {
         let decision = model.decision(id: decisionId)
+        // Sent but not yet refreshed away: hidden from the store and no longer held for Undo.
+        // Offer no options or Send for it. A failed post unhides it and the form returns.
+        let settled = model.counts.hidden.contains(decisionId)
+            && model.quickView.pending?.decisionId != decisionId
         VStack(spacing: 0) {
             QuickViewHeader(
                 canGoBack: model.canGoBack,
@@ -30,8 +34,10 @@ struct DeskQuickViewBody: View {
                         .lineLimit(1)
                 }
             }
-            if let decision {
+            if let decision, !settled {
                 decisionContent(decision)
+            } else if settled {
+                notOpen
             } else if let error = model.counts.error, !model.counts.hasLoaded {
                 InlineErrorLine(text: error)
                     .padding(16)
@@ -151,8 +157,12 @@ struct DeskQuickViewBody: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                .fill(Theme.card.overlay(Theme.success.opacity(0.14)))
+            ZStack {
+                RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                    .fill(Theme.card)
+                RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                    .fill(Theme.success.opacity(0.14))
+            }
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
@@ -203,8 +213,12 @@ struct DeskQuickViewBody: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                    .fill(Theme.background.overlay(Theme.primary.opacity(0.10)))
+                ZStack {
+                    RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                        .fill(Theme.background)
+                    RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                        .fill(Theme.primary.opacity(0.10))
+                }
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
@@ -262,8 +276,12 @@ struct DeskQuickViewBody: View {
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                    .fill(picked ? Theme.card.overlay(Theme.primary.opacity(0.10)) : Theme.card)
+                ZStack {
+                    RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                        .fill(Theme.card)
+                    RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
+                        .fill(Theme.primary.opacity(picked ? 0.10 : 0))
+                }
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)

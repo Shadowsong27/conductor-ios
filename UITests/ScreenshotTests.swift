@@ -343,10 +343,15 @@ final class ScreenshotTests: XCTestCase {
         )
         let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The epic chat must hide the tab bar")
+        // The decision store loads after the chat; wait for the badged Inbox button so the badge is in the shot.
+        let inboxButton = app.buttons["3 decisions waiting on you for CND-4897"].firstMatch
+        XCTAssertTrue(
+            inboxButton.waitForExistence(timeout: 10),
+            "Inbox button with badge 3 is missing"
+        )
         capture("epic-chat", theme: theme, into: directory)
 
         // Quick-View: Inbox sheet, Desk decision, ticket breadcrumb and ticket chip.
-        let inboxButton = app.buttons["3 decisions waiting on you for CND-4897"].firstMatch
         tapVisible(inboxButton, "Inbox button with badge 3")
         XCTAssertTrue(
             app.buttons["Open all on Desk ↗"].firstMatch.waitForExistence(timeout: 10),
@@ -370,7 +375,10 @@ final class ScreenshotTests: XCTestCase {
             app.staticTexts["GOAL"].firstMatch.waitForExistence(timeout: 10),
             "Epic Ticket Quick-View is missing"
         )
-        XCTAssertFalse(app.staticTexts["Parent ›"].firstMatch.exists, "An epic has no parent crumb")
+        XCTAssertFalse(
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Parent ›")).firstMatch.exists,
+            "An epic has no parent crumb"
+        )
         app.buttons["‹ Back"].firstMatch.tap()
         XCTAssertTrue(
             app.buttons["Send answer"].firstMatch.waitForExistence(timeout: 10),
@@ -389,7 +397,7 @@ final class ScreenshotTests: XCTestCase {
             "Ticket Quick-View blocker is missing"
         )
         XCTAssertTrue(
-            app.staticTexts["Tap to answer ›"].firstMatch.exists,
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Tap to answer ›")).firstMatch.exists,
             "Ticket Quick-View linked decision is missing"
         )
         capture("epic-ticket-quickview", theme: theme, into: directory)

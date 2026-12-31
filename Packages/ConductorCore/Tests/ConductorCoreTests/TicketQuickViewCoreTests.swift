@@ -29,7 +29,7 @@ final class TicketQuickViewCoreTests: XCTestCase {
 
     @MainActor
     func testLoadReadsItemParentAndOpenBlockersOnly() async throws {
-        let links = "[\(link("b1", "CND-2", "blocks")), \(link("CND-2", "b2", "waits_on")), \(link("CND-2", "x9", "blocks"))]"
+        let links = "[\(link("b1", "i2", "blocks")), \(link("i2", "b2", "waits_on")), \(link("i2", "x9", "blocks"))]"
         let transport = PathRoutingTransport(routes: [
             "/api/tracker/v1/items/by-key/CND-2": jsonResponse(200, item("i2", key: "CND-2", parent: "e1", links: links)),
             "/api/tracker/v1/items/e1": jsonResponse(200, item("e1", key: "CND-1", level: "epic")),

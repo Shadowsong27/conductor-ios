@@ -150,7 +150,7 @@ struct QuickViewCrumb: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(detail.map { "\(key) \($0)" } ?? key)
+        .accessibilityLabel("\(detail.map { "\(key) \($0)" } ?? key) \(trailing)")
         .accessibilityIdentifier("qv-crumb-\(key)")
     }
 }
