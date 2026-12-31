@@ -225,3 +225,71 @@ struct CompactButton: View {
         .buttonStyle(.plain)
     }
 }
+
+/// The amber count on the Epic Chat Inbox button (board `.corner-badge.on-sidebar`).
+/// The parent places it at the top-right corner; it is never drawn for an empty count.
+struct CornerCountBadge: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .foregroundStyle(Theme.background)
+            .lineLimit(1)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 17, minHeight: 17)
+            .background(Capsule().fill(Theme.needsYou))
+            .overlay(Capsule().strokeBorder(Theme.sidebar, lineWidth: 2))
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+}
+
+/// The level tag of a Quick-View header: "DESK" in the amber tone, or a neutral tag for a ticket.
+struct QuickViewLevelPill: View {
+    enum Tone {
+        case neutral
+        case desk
+    }
+
+    let text: String
+    var tone: Tone = .neutral
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 10.5, weight: .semibold))
+            .kerning(0.4)
+            .foregroundStyle(tone == .desk ? Theme.needsYou : Theme.mutedForeground)
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(
+                Capsule().fill(tone == .desk ? Theme.needsYou.opacity(0.14) : Theme.background)
+            )
+            .overlay(
+                Capsule().strokeBorder(
+                    tone == .desk ? Theme.needsYou.opacity(0.38) : Theme.border,
+                    lineWidth: 1
+                )
+            )
+            .fixedSize()
+    }
+}
+
+/// The kind of a Desk row: "Decision" or "Approval" in the amber tone, "Your hands" in primary.
+struct DeskKindPill: View {
+    let text: String
+    let isHands: Bool
+
+    var body: some View {
+        let tint = isHands ? Theme.primary : Theme.needsYou
+        Text(text)
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(tint.opacity(0.15)))
+            .fixedSize()
+    }
+}

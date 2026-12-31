@@ -345,6 +345,56 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The epic chat must hide the tab bar")
         capture("epic-chat", theme: theme, into: directory)
 
+        // Quick-View: Inbox sheet, Desk decision, ticket breadcrumb and ticket chip.
+        let inboxButton = app.buttons["3 decisions waiting on you for CND-4897"].firstMatch
+        tapVisible(inboxButton, "Inbox button with badge 3")
+        XCTAssertTrue(
+            app.buttons["Open all on Desk ↗"].firstMatch.waitForExistence(timeout: 10),
+            "Inbox sheet is missing"
+        )
+        capture("epic-inbox-sheet", theme: theme, into: directory)
+
+        tapVisible(app.buttons.matching(identifier: "epic-inbox-row").firstMatch, "Inbox decision row")
+        XCTAssertTrue(
+            app.buttons["Send answer"].firstMatch.waitForExistence(timeout: 10),
+            "Desk Quick-View is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Why #1:")).firstMatch.exists,
+            "Why #1 is missing"
+        )
+        capture("epic-desk-quickview", theme: theme, into: directory)
+
+        tapVisible(app.buttons["qv-crumb-CND-4897"].firstMatch, "Epic breadcrumb")
+        XCTAssertTrue(
+            app.staticTexts["GOAL"].firstMatch.waitForExistence(timeout: 10),
+            "Epic Ticket Quick-View is missing"
+        )
+        XCTAssertFalse(app.staticTexts["Parent ›"].firstMatch.exists, "An epic has no parent crumb")
+        app.buttons["‹ Back"].firstMatch.tap()
+        XCTAssertTrue(
+            app.buttons["Send answer"].firstMatch.waitForExistence(timeout: 10),
+            "Back must return to the Desk Quick-View"
+        )
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(
+            waitForDisappearance(app.buttons["Open all on Desk ↗"].firstMatch),
+            "Quick-View sheet must close"
+        )
+
+        let ticketChip = app.links["CND-4911"].firstMatch
+        tapVisible(ticketChip, "CND-4911 ticket chip")
+        XCTAssertTrue(
+            app.staticTexts["after CND-4910"].firstMatch.waitForExistence(timeout: 10),
+            "Ticket Quick-View blocker is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts["Tap to answer ›"].firstMatch.exists,
+            "Ticket Quick-View linked decision is missing"
+        )
+        capture("epic-ticket-quickview", theme: theme, into: directory)
+        app.buttons["Close"].firstMatch.tap()
+
         let epicComposer = app.descendants(matching: .any)
             .matching(identifier: "epic-composer")
             .firstMatch

@@ -38,12 +38,12 @@ screenshot job run in the PR's `macos-15` CI jobs (`ci.yml`). Read their results
 
 ## 1. Core models and reads
 
-- [ ] 1.1 Add `EpicAction.deskDecisionId` (`desk_decision_id`, lenient trimmed, trailing defaulted
+- [x] 1.1 Add `EpicAction.deskDecisionId` (`desk_decision_id`, lenient trimmed, trailing defaulted
   init parameter) (design D9).
   TC: decoding an epic action JSON with `"kind": "handoff", "desk_decision_id": "dec-1"` gives
   `deskDecisionId == "dec-1"`. Without the field, or with `""`, it gives nil (extend the existing
   epic actions decode test in `ModelDecodingTests`).
-- [ ] 1.2 Add `TicketItem`, `TicketLink` (`Models/TicketModels.swift`) and
+- [x] 1.2 Add `TicketItem`, `TicketLink` (`Models/TicketModels.swift`) and
   `ConductorAPIClient.trackerItem(id:)` / `trackerItem(key:)` (design D5).
   TC: decoding an `ItemByKey` JSON (`id`, `level` "feature", `key`, `title`, `status`
   "waiting_on_you", `goal`, `parent_id`, `links` with one valid and one malformed link) gives
@@ -52,7 +52,7 @@ screenshot job run in the PR's `macos-15` CI jobs (`ci.yml`). Read their results
   TC: `TicketQuickViewCore.load` with a ticket whose key is `CND-1` requests
   `/api/tracker/v1/items/by-key/CND-1`; with an empty key and id `i1` it requests
   `/api/tracker/v1/items/i1` (task 2.1 test, recorded `StubTransport` paths).
-- [ ] 1.3 Add `EpicDecisionCounts.isHands`, `kindLabel`, `focusKey` (design D11).
+- [x] 1.3 Add `EpicDecisionCounts.isHands`, `kindLabel`, `focusKey` (design D11).
   TC: `kindLabel` of rows with `cardKind` `work_order`, `foreground`, `approval`, `decision` gives
   "Your hands", "Your hands", "Approval", "Decision". `focusKey` gives the first member
   `itemKey`; with no member key it gives `projectKey`; with neither it gives the id prefix of 8
@@ -60,7 +60,7 @@ screenshot job run in the PR's `macos-15` CI jobs (`ci.yml`). Read their results
 
 ## 2. Ticket Quick-View core
 
-- [ ] 2.1 Add `TicketQuickViewCore` (`load`, `blockerIds`, `linkedDecision`, `statusPill`,
+- [x] 2.1 Add `TicketQuickViewCore` (`load`, `blockerIds`, `linkedDecision`, `statusPill`,
   `blockerReadLimit = 5`) in `Desk/TicketQuickViewCore.swift` (design D5).
   TC: `load` of key `CND-2`, where the item has `parent_id` `e1`, a `blocks` link from `b1` into it,
   a `waits_on` link from it to `b2`, and a `blocks` link from it to `x9`: `b1` reads open and `b2`
@@ -80,7 +80,7 @@ screenshot job run in the PR's `macos-15` CI jobs (`ci.yml`). Read their results
 
 ## 3. Ticket key links
 
-- [ ] 3.1 Add `TicketKeyLinks` (`scheme`, `linkify`, `key(from:)`) in `Chat/TicketKeyLinks.swift`
+- [x] 3.1 Add `TicketKeyLinks` (`scheme`, `linkify`, `key(from:)`) in `Chat/TicketKeyLinks.swift`
   (design D10).
   TC: `linkify` of a text holding a bare key CND-4911, the key CND-1 inside a backtick code span,
   a markdown link whose URL ends in CND-2, and a bare https URL ending in CND-3 links only CND-4911,
@@ -90,12 +90,12 @@ screenshot job run in the PR's `macos-15` CI jobs (`ci.yml`). Read their results
 
 ## 4. Shared primitives and the Quick-View model
 
-- [ ] 4.1 Add `CornerCountBadge`, `QuickViewLevelPill`, `DeskKindPill` to `App/Chips.swift` and
+- [x] 4.1 Add `CornerCountBadge`, `QuickViewLevelPill`, `DeskKindPill` to `App/Chips.swift` and
   `QuickViewCrumb` / `QuickViewHeader` in `App/Desk/QuickViewSheet.swift`, using theme tokens only
   (design D1, D3, Visual Delta).
   Validation: `grep -nE 'Color\((red|white|black)|#[0-9A-Fa-f]{6}|\.(red|orange|yellow|green|blue|gray)\b' App/Chips.swift App/Desk/QuickViewSheet.swift App/Desk/EpicInboxBody.swift App/Desk/DeskQuickViewBody.swift App/Desk/TicketQuickViewBody.swift`
   prints nothing; the simulator build job is green.
-- [ ] 4.2 Add `App/Desk/QuickViewModel.swift`: it owns the store, `QuickViewCore` and
+- [x] 4.2 Add `App/Desk/QuickViewModel.swift`: it owns the store, `QuickViewCore` and
   `TicketQuickViewCore`, publishes their states, has `open`/`drill`/`back`/`close`/`send`/`undo`/
   `flush`/`refresh`, and calls `afterAnswer` after `onAnswered`. Opening or drilling a `.ticket`
   entry starts `ticketCore.load` (design D2, D5).
@@ -103,40 +103,40 @@ screenshot job run in the PR's `macos-15` CI jobs (`ci.yml`). Read their results
 
 ## 5. Sheets
 
-- [ ] 5.1 Add `App/Desk/QuickViewSheet.swift` (container, detents, popover background, top-entry
+- [x] 5.1 Add `App/Desk/QuickViewSheet.swift` (container, detents, popover background, top-entry
   switch, dismiss on empty stack) and `App/Desk/EpicInboxBody.swift` (design D3, D4).
   Validation: the `epic-inbox-sheet` screenshot (task 8.1) shows the header "· 3 waiting", three
   cards with kind pills, and the footer.
-- [ ] 5.2 Add `App/Desk/DeskQuickViewBody.swift`: crumb, title and sub line, Undo banner, Context,
+- [x] 5.2 Add `App/Desk/DeskQuickViewBody.swift`: crumb, title and sub line, Undo banner, Context,
   Why #1, numbered option cards with uniform 1 px borders, note, Send, error line, and the
   not-open state (design D7).
   Validation: the `epic-desk-quickview` screenshot shows the Recommended option picked, with a
   primary 1 px stroke and the same border width as the other cards.
-- [ ] 5.3 Add `App/Desk/TicketQuickViewBody.swift`: level pill, crumb, status pill or epic mode
+- [x] 5.3 Add `App/Desk/TicketQuickViewBody.swift`: level pill, crumb, status pill or epic mode
   badge, blocker chips, Goal, linked decision card, loading and error states (design D6).
   Validation: the `epic-ticket-quickview` screenshot shows FEATURE, CND-4911, "Needs you",
   "after CND-4910", GOAL and the linked card.
 
 ## 6. Epic Chat wiring
 
-- [ ] 6.1 In `EpicChatView`: add `@StateObject` `QuickViewModel`, `@EnvironmentObject AppSession`,
+- [x] 6.1 In `EpicChatView`: add `@StateObject` `QuickViewModel`, `@EnvironmentObject AppSession`,
   `inboxButton` first in the trailing group (shown only with badge text), `EpicSheet.quickView`,
   `close()` in `handleSheetDismiss`, refresh on `.task`, on scene active and on Inbox open,
   `flush()` on scene background, and the `\.ticketKeyAction` environment on the transcript
   (design D1, D2, D3, D10).
   Validation: the `epic-chat` screenshot shows the Inbox button with badge "3" before Brief & Log,
   and the `CND-4911` chip in the transcript.
-- [ ] 6.2 In `EpicActionCard`: add `onReviewDesk` and the "Review Desk item" button for an open
+- [x] 6.2 In `EpicActionCard`: add `onReviewDesk` and the "Review Desk item" button for an open
   hand-off with a `deskDecisionId`; `EpicChatView` passes it to `open(.desk(...))` (design D9).
   Validation: the `epic-chat` screenshot shows the button on the hand-off card.
-- [ ] 6.3 In `MessageText`: add the `ticketKeyAction` environment key, run linkify only when it is
+- [x] 6.3 In `MessageText`: add the `ticketKeyAction` environment key, run linkify only when it is
   set, apply the chip look to ticket-scheme runs, and route the scheme in `openURL` (design D10).
   Validation: the `coding-thread` and `desk` screenshots are unchanged from the PR base (compare the
   two artifacts).
 
 ## 7. Desk deep-links
 
-- [ ] 7.1 Add `AppSession.deskRequest` / `DeskRequest`. `RootTabView` switches to `.desk` and
+- [x] 7.1 Add `AppSession.deskRequest` / `DeskRequest`. `RootTabView` switches to `.desk` and
   passes the request to `DeskListView`, which pushes `DecisionDetailView` for a matching id through
   `navigationDestination(item:)` and then clears the request. "Desk ↗" and "Open all on Desk ↗" set
   it after closing the sheet (design D8).
@@ -144,14 +144,14 @@ screenshot job run in the PR's `macos-15` CI jobs (`ci.yml`). Read their results
 
 ## 8. Fixtures, screenshots, CI
 
-- [ ] 8.1 Update `App/UIFixtures.swift` (epic refs on `decision`/`decisionTwo`, context bullets,
+- [x] 8.1 Update `App/UIFixtures.swift` (epic refs on `decision`/`decisionTwo`, context bullets,
   recommendation `why`, foreground route, unsettled hand-off with `desk_decision_id`, transcript line
   naming `CND-4911`, tracker item routes) and `captureEpicScreens` (Inbox, Desk Quick-View, crumb
   and Back, ticket chip; captures `epic-inbox-sheet`, `epic-desk-quickview`,
   `epic-ticket-quickview`) (design D12).
   Validation: the `ui-evidence` job is green, and the artifact holds
   `notion-light-` and `catppuccin-frappe-` versions of the three new names.
-- [ ] 8.2 Add the three names to the `ci.yml` screen loop, change "of 55" to "of 61", and change
+- [x] 8.2 Add the three names to the `ci.yml` screen loop, change "of 55" to "of 61", and change
   55 to 61 in `AGENTS.md` (design D12).
   Validation: `grep -c 'epic-inbox-sheet epic-desk-quickview epic-ticket-quickview\|of 61' .github/workflows/ci.yml`
   prints 2, and `grep -c '61 named PNG\|all 61 PNG' AGENTS.md` prints 2.

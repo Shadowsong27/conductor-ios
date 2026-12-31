@@ -523,13 +523,44 @@ enum UIFixtures {
             "coding_chat_id": NSNull(),
         ]
 
+        let epicOneRef: [String: Any] = [
+            "id": "epic-1",
+            "key": "CND-4897",
+            "title": "Conductor iOS UX Overhaul",
+        ]
         let decision: [String: Any] = [
             "id": "decision-1",
             "kind": "decision",
             "card_kind": "decision",
             "context": "The release branch is ready.",
-            "options": [],
-            "members": [],
+            "brief": [
+                "context": [
+                    "lead": "Quota is back, so the release can start.",
+                    "bullets": [
+                        "All wave checks are green.",
+                        "The release needs one yes before it ships.",
+                    ],
+                ],
+                "ask": [
+                    "question": "The release branch is ready.",
+                    "bullets": [],
+                ],
+                "steps": [],
+            ],
+            "recommendation": [
+                "option_id": "opt-ship",
+                "why": "Every check is green and the rollback is one command.",
+            ],
+            "options": [
+                ["id": "opt-ship", "label": "Ship it now", "consequences": ["Merges to main today."]],
+                ["id": "opt-hold", "label": "Hold one day", "consequences": ["Waits for the weekly review."]],
+                ["id": "opt-skip", "label": "Skip this release", "consequences": []],
+            ],
+            "project": ["key": "CND"],
+            "members": [
+                ["question": "Ship the release?", "item": ["key": "CND-4911", "title": "Quota exhausted"]],
+            ],
+            "epic": epicOneRef,
             "oldest_filed_at": iso(minutesAgo: 40),
         ]
         let decisionTwo: [String: Any] = [
@@ -539,7 +570,53 @@ enum UIFixtures {
             "context": "A new tracker item needs a yes or no.",
             "options": [],
             "members": [],
+            "epic": epicOneRef,
             "oldest_filed_at": iso(minutesAgo: 75),
+        ]
+        let foregroundItem: [String: Any] = [
+            "id": "fg-1",
+            "kind": "work_order",
+            "card_kind": "foreground",
+            "context": "Add the sign-in screen copy.",
+            "options": [],
+            "members": [
+                ["question": "Add the sign-in copy", "item": ["key": "CND-4920", "title": "Sign-in copy"]],
+            ],
+            "project": ["key": "CND"],
+            "epic": epicOneRef,
+            "oldest_filed_at": iso(minutesAgo: 15),
+        ]
+
+        let trackerItemCND4911: [String: Any] = [
+            "id": "item-4911",
+            "level": "feature",
+            "key": "CND-4911",
+            "title": "Quota exhausted",
+            "status": "waiting_on_you",
+            "goal": "Restore the quota before the next wave starts.",
+            "parent_id": "epic-1",
+            "links": [
+                ["from_item_id": "item-4910", "to_item_id": "item-4911", "kind": "blocks"],
+            ],
+        ]
+        let trackerEpicOne: [String: Any] = [
+            "id": "epic-1",
+            "level": "epic",
+            "key": "CND-4897",
+            "title": "Conductor iOS UX Overhaul",
+            "status": "running",
+            "epic_mode": "autopilot",
+            "goal": "Ship the iOS UX overhaul in four waves.",
+            "links": [],
+        ]
+        let trackerItem4910: [String: Any] = [
+            "id": "item-4910",
+            "level": "task",
+            "key": "CND-4910",
+            "title": "Wave 3 prep",
+            "status": "running",
+            "parent_id": "epic-1",
+            "links": [],
         ]
 
         let epicUsage: [String: Any] = [
@@ -565,6 +642,8 @@ enum UIFixtures {
 
         - **PR #14** — Model/Effort sheet, context ring + `/compact`, message queueing.
         - **PR #13** — unified `herdr` + `tmux` discovery and `New | Existing` resume.
+
+        CND-4911 still waits on your call before the next wave.
         """
         let epicOneUserMessage: [String: Any] = [
             "role": "user",
@@ -685,7 +764,8 @@ enum UIFixtures {
             "item_key": "CND-4911",
             "item_title": "Quota exhausted",
             "red_line": "money",
-            "settled": true,
+            "settled": false,
+            "desk_decision_id": "decision-1",
         ]
         let epicOneActions: [String: Any] = [
             "session": ["id": "sess-open-1", "turns": 14],
@@ -1018,6 +1098,12 @@ enum UIFixtures {
                 "awaiting_brief": 0,
                 "decisions": [decision, decisionTwo],
             ]),
+            "/api/v1/conductor/desk/foreground": json([
+                "foreground": [foregroundItem],
+            ]),
+            "/api/tracker/v1/items/by-key/CND-4911": json(trackerItemCND4911),
+            "/api/tracker/v1/items/epic-1": json(trackerEpicOne),
+            "/api/tracker/v1/items/item-4910": json(trackerItem4910),
             "/api/v1/conductor/chats": json([
                 "chats": [
                     [

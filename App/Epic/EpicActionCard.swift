@@ -25,6 +25,8 @@ struct EpicActionCard: View {
     let isPromoting: Bool
     let onOverride: (String) -> Void
     let onPromote: (String) -> Void
+    /// Opens the Desk decision of an open hand-off (HARN-5397 D9). Nil hides the button.
+    var onReviewDesk: ((String) -> Void)? = nil
 
     @State private var expanded = false
     @State private var fullHeight: CGFloat = 0
@@ -79,6 +81,7 @@ struct EpicActionCard: View {
                 }
                 .buttonStyle(.plain)
             }
+            reviewDeskButton
             if hasFooter {
                 footer
             }
@@ -169,6 +172,37 @@ struct EpicActionCard: View {
                 )
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private var reviewDeskButton: some View {
+        if isHandoff, !action.settled, let deskId = action.deskDecisionId, let onReviewDesk {
+            Button {
+                onReviewDesk(deskId)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "tray")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Review Desk item")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(Theme.needsYou)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                        .fill(Theme.background.overlay(Theme.needsYou.opacity(0.14)))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.controlCornerRadius, style: .continuous)
+                        .strokeBorder(Theme.needsYou.opacity(0.38), lineWidth: 1)
+                )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("epic-review-desk")
+        }
     }
 
     @ViewBuilder
