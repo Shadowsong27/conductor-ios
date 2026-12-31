@@ -390,8 +390,20 @@ final class ScreenshotTests: XCTestCase {
             "Quick-View sheet must close"
         )
 
-        let ticketChip = app.links["CND-4911"].firstMatch
-        tapVisible(ticketChip, "CND-4911 ticket chip")
+        // The chip is a link run inside the reply's single SwiftUI Text, so XCUITest does not expose
+        // it as a Link element labelled "CND-4911". The chip is the last line of that reply, at its
+        // leading edge, so tap there by position.
+        let ticketReply = app.staticTexts
+            .matching(NSPredicate(format: "label CONTAINS %@", "CND-4911 still waits"))
+            .firstMatch
+        XCTAssertTrue(
+            ticketReply.waitForExistence(timeout: 10),
+            "CND-4911 ticket reply is missing"
+        )
+        XCTAssertTrue(ticketReply.isHittable, "CND-4911 ticket reply must be hittable")
+        ticketReply.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1))
+            .withOffset(CGVector(dx: 12, dy: -10))
+            .tap()
         XCTAssertTrue(
             app.staticTexts["after CND-4910"].firstMatch.waitForExistence(timeout: 10),
             "Ticket Quick-View blocker is missing"
