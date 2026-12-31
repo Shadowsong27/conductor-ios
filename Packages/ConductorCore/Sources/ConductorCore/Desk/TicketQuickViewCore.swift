@@ -163,12 +163,12 @@ public final class TicketQuickViewCore {
     }
 
     /// The status pill (Web `quickViewStatus`, with the board's labels).
-    public static func statusPill(for item: TicketItem) -> TicketStatusPill {
+    public nonisolated static func statusPill(for item: TicketItem) -> TicketStatusPill {
         statusPill(status: item.status, outcome: item.outcome)
     }
 
     /// The pill of a status and outcome, shared by tickets, roadmap features and tasks (HARN-5398 D6).
-    public static func statusPill(status: TrackerItemStatus, outcome: String?) -> TicketStatusPill {
+    public nonisolated static func statusPill(status: TrackerItemStatus, outcome: String?) -> TicketStatusPill {
         if outcome == "done" || status == .done {
             return TicketStatusPill(label: "Done", tone: .success)
         }
