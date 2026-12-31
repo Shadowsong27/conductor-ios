@@ -171,12 +171,13 @@ struct EpicChatView: View {
                 Image(systemName: "tray")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.mutedForeground)
-                    .frame(minWidth: 32, minHeight: 44)
-                    .contentShape(Rectangle())
+                    .frame(width: 32, height: 30)
                     .overlay(alignment: .topTrailing) {
                         CornerCountBadge(text: badge)
-                            .offset(x: 6, y: -6)
+                            .offset(x: 4, y: -6)
                     }
+                    .frame(minWidth: 32, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(EpicDecisionCounts.waitingText(inboxCount)) for \(route.displayKey)")

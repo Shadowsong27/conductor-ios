@@ -1100,6 +1100,7 @@ enum UIFixtures {
             "/api/v1/conductor/desk/foreground": json([
                 "foreground": [foregroundItem],
             ]),
+            "/api/tracker/v1/items/by-key/CND-4897": json(trackerEpicOne),
             "/api/tracker/v1/items/by-key/CND-4911": json(trackerItemCND4911),
             "/api/tracker/v1/items/epic-1": json(trackerEpicOne),
             "/api/tracker/v1/items/item-4910": json(trackerItem4910),
