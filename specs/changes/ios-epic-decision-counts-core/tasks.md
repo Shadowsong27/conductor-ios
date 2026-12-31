@@ -25,7 +25,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
 
 ## 1. Board copy
 
-- [ ] 1.1 Copy `docs/design/ios-roadmap-and-decision-badge-preview.html` from commit
+- [x] 1.1 Copy `docs/design/ios-roadmap-and-decision-badge-preview.html` from commit
   `17f628d9d57b355b44f06d8e3596c1104ed1394b` into `docs/design/`, replacing only the sample text
   `on dev-devmachine.` with `on execution hosts.` (design D9), and add the file to the
   approved-board list in `AGENTS.md`.
@@ -34,7 +34,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
 
 ## 2. Desk models and reads
 
-- [ ] 2.1 Add `DeskEpicRef` and `DeskDecision.epic` (lenient, trailing defaulted init parameter),
+- [x] 2.1 Add `DeskEpicRef` and `DeskDecision.epic` (lenient, trailing defaulted init parameter),
   `DeskForegroundList`, and `ConductorAPIClient.deskForeground()` reading
   `GET /api/v1/conductor/desk/foreground` (design D3).
   TC: decoding a Desk decision JSON with `"epic": {"id": "e1", "key": "HARN-1", "title": "Epic"}`
@@ -43,7 +43,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
   TC: `deskForeground()` on a `StubTransport` answering `{"foreground": [<row with card_kind
   "foreground">]}` returns one row with `cardKind == "foreground"` and requests path
   `/api/v1/conductor/desk/foreground`; a body with a row missing `id` throws.
-- [ ] 2.2 Refactor `DeskCore`: `initialPick(for:)` and `isAlreadyAnswered(_:)` become module
+- [x] 2.2 Refactor `DeskCore`: `initialPick(for:)` and `isAlreadyAnswered(_:)` become module
   statics, add `public static func answerBody(decision:draft:)` and make
   `answerBody(for:)` call it (design D8).
   TC: covered by `DeskCoreTests.testAnswerBodyCombinesWordsAndPickOrReturnsNil`,
@@ -52,7 +52,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
 
 ## 3. Epic human-decision counts
 
-- [ ] 3.1 Add `EpicDecisionCounts` (`rows`, `counts`, `badgeText`, `waitingText`) in
+- [x] 3.1 Add `EpicDecisionCounts` (`rows`, `counts`, `badgeText`, `waitingText`) in
   `Desk/EpicDecisionCounts.swift` (design D1, D2).
   TC: `EpicDecisionCounts.counts(decisions:foreground:)` for (a) no rows gives `[:]`; (b) one
   decision on epic `e1` gives `["e1": 1]`; (c) decisions `d1`, `d2` (approval card) on `e1`, `d3`
@@ -62,7 +62,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
   TC: `EpicDecisionCounts.rows(decisions:foreground:epicId: "e1")` for input (c) returns ids
   `[d1, d2, f1]` in that order.
   TC: `badgeText` of 0 is `nil`, 1 is `"1"`, 99 is `"99"`, 100 is `"99+"`, 120 is `"99+"`.
-- [ ] 3.2 Add `EpicDecisionCountStore` in the same file: parallel `refresh()`, `count(for:)`,
+- [x] 3.2 Add `EpicDecisionCountStore` in the same file: parallel `refresh()`, `count(for:)`,
   `badgeText(for:)`, `rows(for:)`, `total`, `hide` / `unhide` (design D4).
   TC: `refresh()` with a `StubTransport` answering the decisions read (`d1` on `e1`, `d2` on `e2`)
   and the foreground read (`f1` on `e1`) gives `count(for: "e1") == 2`, `total == 3`, `hasLoaded`,
@@ -76,7 +76,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
 
 ## 4. Mode and attention filter
 
-- [ ] 4.1 Add `Runs/EpicModeFilter.swift`: `EpicAttentionFilter`, `EpicFilterRow` (conformances
+- [x] 4.1 Add `Runs/EpicModeFilter.swift`: `EpicAttentionFilter`, `EpicFilterRow` (conformances
   for `RoadmapEpic` and `EpicChatRow`), `EpicMode.sectionRank`, `EpicModeFilter.chipCounts`,
   `filter`, `sections`; make `EpicChatsListCore` use `EpicMode.sectionRank` (design D5).
   TC: for rows A1 (autopilot, 0 waiting), A2 (autopilot, 3), S1 (standard, 1), S2 (standard, 0),
@@ -91,7 +91,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
 
 ## 5. Roadmap features and tasks
 
-- [ ] 5.1 Extend `RoadmapModels.swift`: `RoadmapBlocker`, `RoadmapFeature.blockers` /
+- [x] 5.1 Extend `RoadmapModels.swift`: `RoadmapBlocker`, `RoadmapFeature.blockers` /
   `tasksClosed` / `blockedTasks`, `RoadmapTask`, `RoadmapTaskPage`, `RoadmapTaskCount`,
   `RoadmapTasks.byFeature` / `counts` (design D6).
   TC: decoding a roadmap epic whose feature has `"blockers": [{"id": "b1", "key": "HARN-9",
@@ -103,7 +103,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
   awaiting_consolidation), t3 (rank 3, open), t4 (outcome cancelled) — and t5 with no parent give
   `RoadmapTasks.byFeature` `["f1": [t2, t1, t3]]` and `RoadmapTasks.counts`
   `["f1": RoadmapTaskCount(done: 2, total: 3)]`.
-- [ ] 5.2 Add `ConductorAPIClient.projectTasks(projectID:)` with paging in
+- [x] 5.2 Add `ConductorAPIClient.projectTasks(projectID:)` with paging in
   `ConductorAPIClient+EpicChat.swift` (design D6).
   TC: a `StubTransport` answering page 1 (`total: 3`, two items) then page 2 (one item) returns
   3 tasks, and the second request has `offset=2`, `level=task`, `limit=1000`.
@@ -111,7 +111,7 @@ Files (16, tests included). New: `Sources/ConductorCore/Desk/EpicDecisionCounts.
 
 ## 6. Quick-View state
 
-- [ ] 6.1 Add `Desk/QuickViewCore.swift`: `QuickViewEntry`, `QuickViewTicket`, stack operations,
+- [x] 6.1 Add `Desk/QuickViewCore.swift`: `QuickViewEntry`, `QuickViewTicket`, stack operations,
   desk draft, deferred `send`, `undo`, `flush`, `onAnswered`, `undoWindow = 5` (design D7). Tests
   use a manual `PollClock` whose `sleep` resumes when the test advances it.
   TC: `open(.inbox("e1"))`, `drill(.desk("d1"))`, `drill(.desk("d1"))` gives a stack of 2 and

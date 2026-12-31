@@ -543,6 +543,22 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(decision.options[0].label, "Done — resume & verify")
         XCTAssertEqual(decision.options[0].consequences, ["The run resumes and verifies"])
         XCTAssertEqual(decision.brief?.context.lead, "CoS")
+        XCTAssertNil(decision.epic)
+        let withEpic = try decode(DeskDecision.self, from: """
+        {"id": "d1", "kind": "approval", "card_kind": "decision",
+         "epic": {"id": "e1", "key": "HARN-1", "title": "Epic"}}
+        """)
+        XCTAssertEqual(withEpic.epic?.id, "e1")
+        XCTAssertEqual(withEpic.epic?.key, "HARN-1")
+        XCTAssertEqual(withEpic.epic?.title, "Epic")
+        let nullEpic = try decode(DeskDecision.self, from: """
+        {"id": "d2", "kind": "approval", "card_kind": "decision", "epic": null}
+        """)
+        XCTAssertNil(nullEpic.epic)
+        let titlelessEpic = try decode(DeskDecision.self, from: """
+        {"id": "d3", "kind": "approval", "card_kind": "decision", "epic": {"id": "e1"}}
+        """)
+        XCTAssertNil(titlelessEpic.epic)
         XCTAssertEqual(decision.brief?.context.bullets, ["1 ticket waits on this step"])
         XCTAssertEqual(decision.brief?.ask.question, "Restart hostd after the deploy")
         XCTAssertEqual(decision.brief?.steps.count, 3)
@@ -1268,6 +1284,43 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(epic.counted, 6)
         XCTAssertEqual(epic.overview.running, 3)
 
+        let featureJSON = """
+        {
+          "id": "f1", "key": "HARN-7", "title": "Feature", "status": "running",
+          "blockers": [
+            {"id": "b1", "key": "HARN-9", "title": "Dep", "status": "running",
+             "open_gate": true, "waiting_task_key": "HARN-12"},
+            7
+          ],
+          "tasks_closed": true,
+          "blocked_tasks": 2
+        }
+        """
+        let feature = try decode(RoadmapFeature.self, from: featureJSON)
+        XCTAssertEqual(feature.blockers.count, 1)
+        XCTAssertEqual(feature.blockers.first?.id, "b1")
+        XCTAssertEqual(feature.blockers.first?.openGate, true)
+        XCTAssertEqual(feature.blockers.first?.waitingTaskKey, "HARN-12")
+        XCTAssertTrue(feature.tasksClosed)
+        XCTAssertEqual(feature.blockedTasks, 2)
+        let bareFeature = try decode(RoadmapFeature.self, from: "{\"id\": \"f2\"}")
+        XCTAssertEqual(bareFeature.blockers, [])
+        XCTAssertFalse(bareFeature.tasksClosed)
+        XCTAssertEqual(bareFeature.blockedTasks, 0)
+
+        let taskJSON = """
+        {"id": "t1", "key": "HARN-20", "title": "Task", "status": "running",
+         "outcome": "done", "parent_id": "f1", "rank": 2}
+        """
+        let task = try decode(RoadmapTask.self, from: taskJSON)
+        XCTAssertEqual(task.parentId, "f1")
+        XCTAssertEqual(task.rank, 2)
+        XCTAssertTrue(task.isDone)
+        XCTAssertTrue(task.isCounted)
+        let page = try decode(RoadmapTaskPage.self, from: "{\"items\": [\(taskJSON), 5], \"total\": 2}")
+        XCTAssertEqual(page.items.map(\.id), ["t1"])
+        XCTAssertEqual(page.total, 2)
+
         let stateWithBlock = """
         {
           "paused": false,
@@ -1320,5 +1373,20 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(options.defaultHarness, "claude")
         XCTAssertEqual(options.defaultModel, "m")
         XCTAssertEqual(options.defaultEffort, "high")
+    }
+
+    func testRoadmapTasksGroupCountedTasksByFeature() throws {
+        let tasks = [
+            RoadmapTask(id: "t1", outcome: "done", parentId: "f1", rank: 2),
+            RoadmapTask(id: "t2", status: "awaiting_consolidation", parentId: "f1", rank: 1),
+            RoadmapTask(id: "t3", status: "open", parentId: "f1", rank: 3),
+            RoadmapTask(id: "t4", outcome: "cancelled", parentId: "f1", rank: 4),
+            RoadmapTask(id: "t5", rank: 5),
+        ]
+        XCTAssertEqual(RoadmapTasks.byFeature(tasks).mapValues { $0.map(\.id) }, ["f1": ["t2", "t1", "t3"]])
+        XCTAssertEqual(
+            RoadmapTasks.counts(tasks),
+            ["f1": RoadmapTaskCount(done: 2, total: 3)]
+        )
     }
 }
