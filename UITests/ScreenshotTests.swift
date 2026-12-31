@@ -421,7 +421,10 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(epicComposer.waitForExistence(timeout: 10), "Epic composer field is missing")
         epicComposer.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Keyboard must show while the epic composer has focus")
-        tapVisible(app.staticTexts.matching(replyPredicate).firstMatch, "Epic reply")
+        // Tap blank transcript margin: the reply's first paragraph can scroll out of view while the keyboard is up.
+        let transcript = app.scrollViews["epic-transcript"].firstMatch
+        XCTAssertTrue(transcript.waitForExistence(timeout: 10), "Epic transcript is missing")
+        transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.3)).tap()
         XCTAssertTrue(
             waitForDisappearance(app.keyboards.firstMatch, timeout: 5),
             "Tapping the epic transcript must dismiss the keyboard"
