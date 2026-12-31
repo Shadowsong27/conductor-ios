@@ -10,11 +10,13 @@ private struct ConductorChatRoute: Identifiable, Hashable {
 @MainActor
 struct ConductorChatsView: View {
     @StateObject private var model: EpicChatsModel
+    /// Counts only (HARN-5398 D3, D11): the decision counts for the badges and chips.
+    @StateObject private var quickView: QuickViewModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var openedChatRoute: ConductorChatRoute?
     @State private var openedEpicRoute: EpicChatRoute?
     @State private var showingCloseConfirm = false
-    @State private var showAllEpics = false
+    @State private var epicFilter: EpicAttentionFilter = .all
     private let credentials: ServerCredentials
     private let transport: HTTPTransport
 
@@ -28,6 +30,15 @@ struct ConductorChatsView: View {
             wrappedValue: EpicChatsModel(
                 credentials: credentials,
                 transport: transport
+            )
+        )
+        _quickView = StateObject(
+            wrappedValue: QuickViewModel(
+                client: ConductorAPIClient(
+                    baseURL: credentials.serverURL,
+                    token: credentials.token,
+                    transport: transport
+                )
             )
         )
     }
@@ -45,12 +56,12 @@ struct ConductorChatsView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .task {
-            await model.load()
+            await reload()
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 Task { @MainActor in
-                    await model.load()
+                    await reload()
                 }
             }
         }
@@ -98,53 +109,73 @@ struct ConductorChatsView: View {
         model.chats.chats.filter { $0.kind == "decision" }
     }
 
-    private var visibleEpics: [EpicChatRow] {
-        if showAllEpics {
-            return model.epics.rows
-        }
-        return Array(model.epics.rows.prefix(8))
-    }
-
     private var showsEpicSection: Bool {
         !model.epics.rows.isEmpty || model.epics.error != nil
     }
 
+    /// Live counts for the chips: All, Needs you, and one chip per mode (board `renderFilterChips`).
+    private var chipCounts: [EpicAttentionFilter: Int] {
+        EpicModeFilter.chipCounts(rows: model.epics.rows, decisionCounts: quickView.counts.counts)
+    }
+
+    /// Every open epic under the chip, grouped by mode under All, waiting epics first. No cap.
+    private var epicSections: [EpicModeSection<EpicChatRow>] {
+        EpicModeFilter.sections(
+            model.epics.rows,
+            filter: epicFilter,
+            decisionCounts: quickView.counts.counts
+        )
+    }
+
     private var listContent: some View {
+        VStack(spacing: 0) {
+            EpicFilterChipRow(selection: $epicFilter, counts: chipCounts)
+            conductorList
+        }
+    }
+
+    private var conductorList: some View {
         List {
             if showsEpicSection {
-                sectionHeaderRow(
-                    SectionHeaderLabel(
-                        title: "Epic Chats",
-                        count: "\(model.epics.rows.count) open"
-                    ),
-                    top: 12
-                )
                 if let error = model.epics.error {
                     InlineErrorLine(text: error)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
-                ForEach(visibleEpics) { row in
-                    epicButton(row)
+                if epicSections.isEmpty {
+                    noMatchRow
                 }
-                if model.epics.rows.count > 8 && !showAllEpics {
-                    showAllRow
+                ForEach(epicSections.indices, id: \.self) { index in
+                    let section = epicSections[index]
+                    if let mode = section.mode {
+                        sectionHeaderRow(
+                            SectionHeaderLabel(
+                                title: modeTitle(mode),
+                                count: "\(section.rows.count)",
+                                dot: modeDotColor(mode)
+                            ),
+                            top: index == 0 ? 12 : 8
+                        )
+                    }
+                    ForEach(section.rows) { row in
+                        epicButton(row)
+                    }
                 }
             }
-            if let error = model.chats.error {
+            if epicFilter == .all, let error = model.chats.error {
                 InlineErrorLine(text: error)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            if !conductorChats.isEmpty {
+            if epicFilter == .all, !conductorChats.isEmpty {
                 sectionHeaderRow(SectionHeaderLabel(title: "Conductor Chats"), top: 4)
                 ForEach(conductorChats, id: \.sessionId) { ref in
                     chatButton(ref)
                 }
             }
-            if !decisionChats.isEmpty {
+            if epicFilter == .all, !decisionChats.isEmpty {
                 sectionHeaderRow(SectionHeaderLabel(title: "Decision Chats"), top: 4)
                 ForEach(decisionChats, id: \.sessionId) { ref in
                     chatButton(ref)
@@ -161,8 +192,26 @@ struct ConductorChatsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background.ignoresSafeArea())
         .refreshable {
-            await model.load()
+            await reload()
         }
+    }
+
+    /// Reloads the lists and the decision counts. The lists never wait on the counts.
+    private func reload() async {
+        Task { @MainActor in
+            await quickView.refresh()
+        }
+        await model.load()
+    }
+
+    private var noMatchRow: some View {
+        Text("No epics match this filter.")
+            .font(.subheadline)
+            .foregroundStyle(Theme.mutedForeground)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 
     private func sectionHeaderRow(_ label: SectionHeaderLabel, top: CGFloat) -> some View {
@@ -172,24 +221,13 @@ struct ConductorChatsView: View {
             .listRowSeparator(.hidden)
     }
 
-    private var showAllRow: some View {
-        Button {
-            showAllEpics = true
-        } label: {
-            Text("Show all \(model.epics.rows.count)")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.primary)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-    }
-
     private func epicButton(_ row: EpicChatRow) -> some View {
-        Button {
+        let waiting = quickView.counts.counts[row.id] ?? 0
+        let name = row.key.map { "\($0) \(row.title)" } ?? row.title
+        let accessibilityName = waiting > 0
+            ? "\(name), \(EpicDecisionCounts.waitingText(waiting))"
+            : name
+        return Button {
             openedEpicRoute = EpicChatRoute(
                 id: row.id,
                 key: row.key ?? "",
@@ -198,10 +236,11 @@ struct ConductorChatsView: View {
             )
         } label: {
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                epicRow(row, now: context.date)
+                epicRow(row, now: context.date, waiting: waiting)
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityName)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
@@ -215,11 +254,12 @@ struct ConductorChatsView: View {
         }
     }
 
-    private func epicRow(_ row: EpicChatRow, now: Date) -> some View {
-        EpicCardRow(
+    private func epicRow(_ row: EpicChatRow, now: Date, waiting: Int) -> some View {
+        let badge = EpicDecisionCounts.badgeText(waiting)
+        return EpicCardRow(
             key: row.key,
             title: row.title,
-            mode: row.mode,
+            mode: nil,
             secondLine: EpicChatText.listLine(
                 mode: row.mode,
                 running: row.running,
@@ -233,8 +273,20 @@ struct ConductorChatsView: View {
             ),
             keyColor: modeKeyColor(row.mode),
             dotColor: modeDotColor(row.mode),
-            showsChevron: false
+            showsChevron: badge == nil,
+            badgeText: badge
         )
+    }
+
+    private func modeTitle(_ mode: EpicMode) -> String {
+        switch mode {
+        case .autopilot:
+            return "Autopilot"
+        case .standard:
+            return "Standard"
+        case .paused:
+            return "Paused"
+        }
     }
 
     private func modeDotColor(_ mode: EpicMode) -> Color {

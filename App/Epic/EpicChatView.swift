@@ -766,7 +766,7 @@ struct EpicChatView: View {
         case .quickView:
             QuickViewSheet(
                 model: quickView,
-                route: route,
+                inboxKey: route.displayKey,
                 onOpenDesk: { decisionId in openDeskFromSheet(decisionId) }
             )
         }

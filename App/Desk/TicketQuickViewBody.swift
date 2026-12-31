@@ -110,31 +110,7 @@ struct TicketQuickViewBody: View {
         if item.level == "epic", let mode = item.epicMode {
             SourceBadge.epicMode(mode)
         } else {
-            let pill = TicketQuickViewCore.statusPill(for: item)
-            Text(pill.label)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(color(for: pill.tone))
-                .lineLimit(1)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1)
-                .background(Capsule().fill(Theme.accent))
-                .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
-                .fixedSize()
-        }
-    }
-
-    private func color(for tone: TicketStatusPill.Tone) -> Color {
-        switch tone {
-        case .neutral:
-            return Theme.mutedForeground
-        case .primary:
-            return Theme.primary
-        case .warning:
-            return Theme.needsYou
-        case .success:
-            return Theme.success
-        case .destructive:
-            return Theme.destructive
+            StatusPill(pill: TicketQuickViewCore.statusPill(for: item))
         }
     }
 

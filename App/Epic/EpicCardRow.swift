@@ -10,6 +10,8 @@ struct EpicCardRow: View {
     let keyColor: Color
     let dotColor: Color?
     let showsChevron: Bool
+    /// The amber count that replaces the chevron on a Conductor row (board `.inline-warn-badge`).
+    var badgeText: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -35,7 +37,9 @@ struct EpicCardRow: View {
                 if let mode {
                     SourceBadge.epicMode(mode)
                 }
-                if showsChevron {
+                if let badgeText {
+                    InlineCountBadge(text: badgeText)
+                } else if showsChevron {
                     Image(systemName: "chevron.right")
                         .font(.caption2)
                         .foregroundStyle(Theme.mutedForeground)
@@ -55,7 +59,10 @@ struct EpicCardRow: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.panelCornerRadius, style: .continuous)
-                .strokeBorder(Theme.border, lineWidth: 1)
+                .strokeBorder(
+                    badgeText == nil ? Theme.border : Theme.needsYou.opacity(0.42),
+                    lineWidth: 1
+                )
         )
         .contentShape(Rectangle())
     }

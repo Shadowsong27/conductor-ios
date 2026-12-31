@@ -56,7 +56,7 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
   TC: projects [P-plane "A", P1 native "B", P2 native "C"] give: stored "p2" → P2; stored
   "gone" → P1; stored nil → P1. All-plane [P-plane] with nil gives P-plane, and [] gives nil. One
   table in `ProjectsCoreTests`.
-- [ ] 1.4 Add `ProjectsCore.loadRoadmap(projectID:)` with `roadmaps`, `roadmapErrors` and
+- [x] 1.4 Add `ProjectsCore.loadRoadmap(projectID:)` with `roadmaps`, `roadmapErrors` and
   `loadingRoadmaps`, cleared with the epic state on a credential change. Forward them through
   `ProjectsModel` (design D4).
   TC: with stub routes for `/api/tracker/v1/projects/p1/roadmap` (one epic with feature `f1`)
@@ -96,24 +96,24 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
 
 ## 3. Shared App primitives
 
-- [ ] 3.1 In `App/Chips.swift`, add `EpicFilterChipRow`, `InlineCountBadge` and `StatusPill`.
+- [x] 3.1 In `App/Chips.swift`, add `EpicFilterChipRow`, `InlineCountBadge` and `StatusPill`.
   Add `dot: Color? = nil` to `SectionHeaderLabel` and `ring: Color = Theme.sidebar` to
   `CornerCountBadge`. In `App/Epic/EpicCardRow.swift`, add `badgeText: String? = nil`. Use theme
   tokens only (design D6, D7, D11, Visual Delta).
   Validation: `grep -nE 'Color\((red|white|black)|#[0-9A-Fa-f]{6}|\.(red|orange|yellow|green|blue|gray)\b' App/Chips.swift App/Epic/EpicCardRow.swift App/Runs/RoadmapView.swift App/Runs/RoadmapEpicCard.swift App/Conductor/ConductorChatsView.swift`
   prints nothing, and the simulator build job is green.
-- [ ] 3.2 Make `TicketQuickViewBody.statusBadge` use `StatusPill`. Change `QuickViewSheet` from
+- [x] 3.2 Make `TicketQuickViewBody.statusBadge` use `StatusPill`. Change `QuickViewSheet` from
   `route:` to `inboxKey: String`, with `EpicChatView` passing `route.displayKey` (design D6, D10).
   Validation: the `epic-inbox-sheet` screenshot still shows "CND-4897 · 3 waiting", and
   `epic-ticket-quickview` shows "Needs you" in the amber tinted pill.
 
 ## 4. Mobile Roadmap
 
-- [ ] 4.1 Add `AppSession.roadmapProjectID` (`@Published`, `didSet` writes preferences, `init`
+- [x] 4.1 Add `AppSession.roadmapProjectID` (`@Published`, `didSet` writes preferences, `init`
   loads it). In `RunsTabView`, rename the segment to `Roadmap` and build
   `RoadmapView(model:credentials:transport:)` with `.id(credentials)` (design D1, D2).
   Validation: simulator build job green.
-- [ ] 4.2 Add `App/Runs/RoadmapView.swift`. It has the switcher `Menu` pill and the running badge
+- [x] 4.2 Add `App/Runs/RoadmapView.swift`. It has the switcher `Menu` pill and the running badge
   as its own toolbar items, the chip row, the grouped `LazyVStack` of cards, Unplaced / Intake
   under All, the empty, loading and error states, and the Plane epic-list branch moved from
   `ProjectDetailView`. It owns `@StateObject QuickViewModel`, presents `QuickViewSheet` on taps,
@@ -121,7 +121,7 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
   `ProjectsListView.swift` and `ProjectDetailView.swift` (design D1, D2, D3, D7, D9, D10).
   Validation: the `roadmap` screenshot (task 6.1) shows the "CND ▾" pill, "N running", the five
   chips with counts, the AUTOPILOT / STANDARD / PAUSED headers and "UNPLACED / INTAKE".
-- [ ] 4.3 Add `App/Runs/RoadmapEpicCard.swift`. It has the header with done/counted, the mode
+- [x] 4.3 Add `App/Runs/RoadmapEpicCard.swift`. It has the header with done/counted, the mode
   pill, the running text, the Chat button with the card-ring corner badge, the open feature rows
   with `StatusPill`, blocker chips and the tasks toggle, the expanded task stack, and the done
   footer. Every row tap goes to the Quick-View callback (design D8).
@@ -130,7 +130,7 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
 
 ## 5. Conductor tab
 
-- [ ] 5.1 In `ConductorChatsView`, pin `EpicFilterChipRow` above the list. Draw the epic part
+- [x] 5.1 In `ConductorChatsView`, pin `EpicFilterChipRow` above the list. Draw the epic part
   from `EpicModeFilter.sections` with dot headers, and remove `visibleEpics`, `showAllEpics`,
   `showAllRow` and the "Epic Chats · N open" header. Pass `badgeText`, `mode: nil` and
   `showsChevron: badgeText == nil` to `EpicCardRow`. Show the Conductor and Decision chat

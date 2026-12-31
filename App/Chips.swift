@@ -136,13 +136,20 @@ extension SourceBadge {
     }
 }
 
-/// An 11 pt uppercase section header with an optional trailing count.
+/// An 11 pt uppercase section header with an optional trailing count and mode dot (board `.sec-hdr`).
 struct SectionHeaderLabel: View {
     let title: String
     var count: String? = nil
+    var dot: Color? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let dot {
+                Circle()
+                    .fill(dot)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+            }
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
                 .kerning(0.4)
@@ -230,6 +237,8 @@ struct CompactButton: View {
 /// The parent places it at the top-right corner; it is never drawn for an empty count.
 struct CornerCountBadge: View {
     let text: String
+    /// The ring matches the surface the badge sits on: `card` on a card, `sidebar` in a nav bar.
+    var ring: Color = Theme.sidebar
 
     var body: some View {
         Text(text)
@@ -239,9 +248,164 @@ struct CornerCountBadge: View {
             .padding(.horizontal, 4)
             .frame(minWidth: 17, minHeight: 17)
             .background(Capsule().fill(Theme.needsYou))
-            .overlay(Capsule().strokeBorder(Theme.sidebar, lineWidth: 2))
+            .overlay(Capsule().strokeBorder(ring, lineWidth: 2))
             .fixedSize()
             .accessibilityHidden(true)
+    }
+}
+
+/// The amber count on a Conductor row (board `.inline-warn-badge`): min 20 x 20, never for zero.
+struct InlineCountBadge: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .foregroundStyle(Theme.background)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 20, minHeight: 20)
+            .background(Capsule().fill(Theme.needsYou))
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+}
+
+/// A ticket, feature or task status (board `.status-pill`). Its tint comes from the tone.
+struct StatusPill: View {
+    let pill: TicketStatusPill
+
+    var body: some View {
+        Text(pill.label)
+            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+            .foregroundStyle(foreground)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(fill))
+            .overlay {
+                if let stroke {
+                    Capsule().strokeBorder(stroke, lineWidth: 1)
+                }
+            }
+            .fixedSize()
+    }
+
+    private var foreground: Color {
+        switch pill.tone {
+        case .neutral: return Theme.mutedForeground
+        case .primary: return Theme.primary
+        case .warning: return Theme.needsYou
+        case .success: return Theme.success
+        case .destructive: return Theme.destructive
+        }
+    }
+
+    private var fill: Color {
+        switch pill.tone {
+        case .neutral: return Theme.background
+        case .primary: return Theme.primary.opacity(0.14)
+        case .warning: return Theme.needsYou.opacity(0.15)
+        case .success: return Theme.success.opacity(0.14)
+        case .destructive: return Theme.destructive.opacity(0.14)
+        }
+    }
+
+    private var stroke: Color? {
+        pill.tone == .neutral ? Theme.border : nil
+    }
+}
+
+/// The attention chips above the Roadmap and the Conductor list (board `renderFilterChips`).
+/// Chips with a zero count hide the count. The row is pinned above the scrolling list.
+struct EpicFilterChipRow: View {
+    @Binding var selection: EpicAttentionFilter
+    let counts: [EpicAttentionFilter: Int]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(EpicAttentionFilter.allCases, id: \.self) { filter in
+                    chip(filter)
+                }
+            }
+            .padding(.top, 8)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+        }
+        .background(Theme.background)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.border.opacity(0.6))
+                .frame(height: 1)
+        }
+    }
+
+    private func chip(_ filter: EpicAttentionFilter) -> some View {
+        let isActive = selection == filter
+        let count = counts[filter] ?? 0
+        return Button {
+            selection = filter
+        } label: {
+            HStack(spacing: 6) {
+                if let dot = dotColor(filter) {
+                    Circle()
+                        .fill(dot)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
+                }
+                Text(filter.label)
+                    .font(.system(size: 12, weight: isActive ? .semibold : .medium))
+                    .foregroundStyle(isActive ? Theme.foreground : Theme.mutedForeground)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 10.5, weight: filter == .needsYou ? .bold : .semibold, design: .monospaced))
+                        .foregroundStyle(filter == .needsYou ? Theme.needsYou : Theme.mutedForeground)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Capsule().fill(Theme.card))
+            .background {
+                if isActive {
+                    Capsule().fill(activeTint(filter).opacity(0.16))
+                }
+            }
+            .overlay {
+                Capsule().strokeBorder(
+                    isActive ? activeTint(filter).opacity(activeStrokeOpacity(filter)) : Theme.border,
+                    lineWidth: 1
+                )
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(filter.label), \(count)")
+        .accessibilityIdentifier("epic-filter-\(filter.rawValue)")
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
+    private func dotColor(_ filter: EpicAttentionFilter) -> Color? {
+        switch filter {
+        case .all: return nil
+        case .needsYou: return Theme.needsYou
+        case .autopilot: return Theme.primary
+        case .standard: return Theme.success
+        case .paused: return Theme.mutedForeground
+        }
+    }
+
+    private func activeTint(_ filter: EpicAttentionFilter) -> Color {
+        switch filter {
+        case .needsYou: return Theme.needsYou
+        case .standard: return Theme.success
+        case .all, .autopilot, .paused: return Theme.primary
+        }
+    }
+
+    private func activeStrokeOpacity(_ filter: EpicAttentionFilter) -> Double {
+        filter == .needsYou || filter == .standard ? 0.48 : 0.45
     }
 }
 
