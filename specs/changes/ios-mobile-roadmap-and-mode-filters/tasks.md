@@ -39,7 +39,7 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
 
 ## 1. Core models, reads and preferences
 
-- [ ] 1.1 Add `RoadmapBlocker.viaBlockerId` (`via_blocker_id`) and `ProjectRoadmap` (`epics`,
+- [x] 1.1 Add `RoadmapBlocker.viaBlockerId` (`via_blocker_id`) and `ProjectRoadmap` (`epics`,
   `unplaced`). Add `ConductorAPIClient.projectRoadmapDetail(projectID:includeClosed:)`, make
   `projectRoadmap` wrap it, and remove the private `RoadmapResponse` (design D4).
   TC: decoding a roadmap JSON with two epics, `unplaced` holding one valid and one malformed
@@ -48,11 +48,11 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
   `via_blocker_id`, or with `""`, it gives nil. Extend
   `testDecodesRoadmapEpicAutopilotBlockAndTrackerExtras` or add one case beside it in
   `ModelDecodingTests`.
-- [ ] 1.2 Add `AppPreferences.roadmapProjectIDKey` and `roadmapProjectID` (design D2).
+- [x] 1.2 Add `AppPreferences.roadmapProjectIDKey` and `roadmapProjectID` (design D2).
   TC: a fresh `AppPreferences` over an in-memory store gives `roadmapProjectID == nil`. Setting
   `"p1"` reads `"p1"`, setting `"  "` reads nil, and setting nil reads nil. Extend
   `testStoresAndReadsIntervalAndWindow` in `AppPreferencesTests`.
-- [ ] 1.3 Add `ProjectsCore.selectedProject(in:storedID:)` (design D2).
+- [x] 1.3 Add `ProjectsCore.selectedProject(in:storedID:)` (design D2).
   TC: projects [P-plane "A", P1 native "B", P2 native "C"] give: stored "p2" → P2; stored
   "gone" → P1; stored nil → P1. All-plane [P-plane] with nil gives P-plane, and [] gives nil. One
   table in `ProjectsCoreTests`.
@@ -71,12 +71,12 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
 
 ## 2. Core card rules
 
-- [ ] 2.1 Extract `TicketQuickViewCore.statusPill(status:outcome:)`, with `statusPill(for:)`
+- [x] 2.1 Extract `TicketQuickViewCore.statusPill(status:outcome:)`, with `statusPill(for:)`
   calling it, and read `waiting_external` as Running (design D6).
   TC: `statusPill(for:)` of an item with status `waiting_external` gives Running / primary. Add
   one row to the existing `statusPill` table in `TicketQuickViewCoreTests`; the other rows must
   still pass.
-- [ ] 2.2 Add `RoadmapRows` (`openFeatures`, `finishedFeatures`, `blockerChips`,
+- [x] 2.2 Add `RoadmapRows` (`openFeatures`, `finishedFeatures`, `blockerChips`,
   `featureStatus`, `taskStatus`, `runningCount`, `openUnplaced`, `tasksLabel`, `doneLabel`) in
   `Runs/RoadmapRows.swift` (design D5).
   TC: an epic with features (`f1`, outcome nil), (`f2`, outcome "done"), (`f3`, outcome

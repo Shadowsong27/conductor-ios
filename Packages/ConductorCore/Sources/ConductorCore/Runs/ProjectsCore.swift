@@ -12,16 +12,30 @@ public final class ProjectsCore {
         }
     }
 
+    /// One project's roadmap: the epics and unplaced features, and the counted tasks per feature id.
+    public struct Roadmap: Equatable, Sendable {
+        public var roadmap: ProjectRoadmap
+        public var tasksByFeature: [String: [RoadmapTask]]
+
+        public init(roadmap: ProjectRoadmap, tasksByFeature: [String: [RoadmapTask]] = [:]) {
+            self.roadmap = roadmap
+            self.tasksByFeature = tasksByFeature
+        }
+    }
+
     public struct State: Equatable, Sendable {
         public var credentials: ServerCredentials?
         public var projects: [TrackerItem]
         public var epics: [String: EpicList]
         public var epicErrors: [String: String]
         public var epicOverviews: [String: [String: EpicOverview]]
+        public var roadmaps: [String: Roadmap]
+        public var roadmapErrors: [String: String]
         public var error: String?
         public var isLoadingProjects: Bool
         public var hasLoadedProjects: Bool
         public var loadingEpics: Set<String>
+        public var loadingRoadmaps: Set<String>
 
         public init(
             credentials: ServerCredentials? = nil,
@@ -29,20 +43,26 @@ public final class ProjectsCore {
             epics: [String: EpicList] = [:],
             epicErrors: [String: String] = [:],
             epicOverviews: [String: [String: EpicOverview]] = [:],
+            roadmaps: [String: Roadmap] = [:],
+            roadmapErrors: [String: String] = [:],
             error: String? = nil,
             isLoadingProjects: Bool = false,
             hasLoadedProjects: Bool = false,
-            loadingEpics: Set<String> = []
+            loadingEpics: Set<String> = [],
+            loadingRoadmaps: Set<String> = []
         ) {
             self.credentials = credentials
             self.projects = projects
             self.epics = epics
             self.epicErrors = epicErrors
             self.epicOverviews = epicOverviews
+            self.roadmaps = roadmaps
+            self.roadmapErrors = roadmapErrors
             self.error = error
             self.isLoadingProjects = isLoadingProjects
             self.hasLoadedProjects = hasLoadedProjects
             self.loadingEpics = loadingEpics
+            self.loadingRoadmaps = loadingRoadmaps
         }
     }
 
@@ -68,6 +88,7 @@ public final class ProjectsCore {
     private var projectsGeneration = 0
     private var epicGenerations: [String: Int] = [:]
     private var overviewGenerations: [String: Int] = [:]
+    private var roadmapGenerations: [String: Int] = [:]
 
     public init(store: CredentialStore, transport: HTTPTransport) {
         self.store = store
@@ -99,10 +120,13 @@ public final class ProjectsCore {
         guard let usedCredentials = loadedCredentials else {
             projectsGeneration &+= 1
             overviewGenerations = [:]
+            roadmapGenerations = [:]
             state.projects = []
             state.epics = [:]
             state.epicErrors = [:]
             state.epicOverviews = [:]
+            state.roadmaps = [:]
+            state.roadmapErrors = [:]
             state.error = nil
             state.isLoadingProjects = false
             state.hasLoadedProjects = true
@@ -151,6 +175,8 @@ public final class ProjectsCore {
                 state.epics = [:]
                 state.epicErrors = [:]
                 state.epicOverviews = [:]
+                state.roadmaps = [:]
+                state.roadmapErrors = [:]
                 state.error = nil
                 state.isLoadingProjects = false
                 state.hasLoadedProjects = false
@@ -187,6 +213,8 @@ public final class ProjectsCore {
             state.epics = [:]
             state.epicErrors = [:]
             state.epicOverviews = [:]
+            state.roadmaps = [:]
+            state.roadmapErrors = [:]
             state.error = nil
             return
         }
@@ -231,7 +259,10 @@ public final class ProjectsCore {
                 state.epics = [:]
                 state.epicErrors = [:]
                 state.epicOverviews = [:]
+                state.roadmaps = [:]
+                state.roadmapErrors = [:]
                 state.loadingEpics = []
+                state.loadingRoadmaps = []
                 state.error = nil
                 state.hasLoadedProjects = false
             }
@@ -322,6 +353,98 @@ public final class ProjectsCore {
         }
     }
 
+    /// Loads one project's roadmap and its counted tasks in parallel (HARN-5398 D4). A failed task
+    /// read keeps the earlier tasks and still shows the roadmap. A failed roadmap read keeps the last roadmap.
+    public func loadRoadmap(projectID: String) async {
+        let loadedCredentials: ServerCredentials?
+        do {
+            loadedCredentials = try store.load()
+        } catch {
+            state.roadmapErrors[projectID] = AppSessionCore.loadErrorMessage(for: error)
+            return
+        }
+
+        applyCredentials(loadedCredentials)
+
+        guard let usedCredentials = loadedCredentials else {
+            state.roadmaps = [:]
+            state.roadmapErrors = [:]
+            state.loadingRoadmaps = []
+            return
+        }
+
+        let generation = (roadmapGenerations[projectID] ?? 0) &+ 1
+        roadmapGenerations[projectID] = generation
+        state.loadingRoadmaps.insert(projectID)
+
+        let client = ConductorAPIClient(
+            baseURL: usedCredentials.serverURL,
+            token: usedCredentials.token,
+            transport: transport
+        )
+        async let roadmapRead = client.projectRoadmapDetail(projectID: projectID, includeClosed: false)
+        async let taskRead = client.projectTasks(projectID: projectID)
+
+        let roadmapResult: FetchResult<ProjectRoadmap>
+        do {
+            roadmapResult = .success(try await roadmapRead)
+        } catch is CancellationError {
+            roadmapResult = .cancelled
+        } catch {
+            roadmapResult = .failure(AppSessionCore.message(for: error))
+        }
+        let taskResult: FetchResult<[RoadmapTask]>
+        do {
+            taskResult = .success(try await taskRead)
+        } catch is CancellationError {
+            taskResult = .cancelled
+        } catch {
+            taskResult = .failure(AppSessionCore.message(for: error))
+        }
+
+        let currentCredentials: ServerCredentials?
+        do {
+            currentCredentials = try store.load()
+        } catch {
+            guard roadmapGenerations[projectID] == generation else {
+                return
+            }
+            state.loadingRoadmaps.remove(projectID)
+            state.roadmapErrors[projectID] = AppSessionCore.loadErrorMessage(for: error)
+            return
+        }
+
+        guard currentCredentials == usedCredentials,
+              state.credentials == usedCredentials,
+              roadmapGenerations[projectID] == generation
+        else {
+            if roadmapGenerations[projectID] == generation, currentCredentials != usedCredentials {
+                applyCredentials(currentCredentials)
+                roadmapGenerations[projectID] = generation &+ 1
+                state.roadmaps = [:]
+                state.roadmapErrors = [:]
+                state.loadingRoadmaps = []
+            }
+            return
+        }
+
+        state.loadingRoadmaps.remove(projectID)
+
+        switch roadmapResult {
+        case .success(let roadmap):
+            var byFeature = state.roadmaps[projectID]?.tasksByFeature ?? [:]
+            if case .success(let tasks) = taskResult {
+                byFeature = RoadmapTasks.byFeature(tasks)
+            }
+            state.roadmaps[projectID] = Roadmap(roadmap: roadmap, tasksByFeature: byFeature)
+            state.roadmapErrors[projectID] = nil
+        case .failure(let message):
+            state.roadmapErrors[projectID] = message
+        case .cancelled:
+            break
+        }
+    }
+
     public func credentialsChanged() {
         let loaded: ServerCredentials?
         do {
@@ -335,15 +458,19 @@ public final class ProjectsCore {
         projectsGeneration &+= 1
         epicGenerations = [:]
         overviewGenerations = [:]
+        roadmapGenerations = [:]
         state.credentials = loaded
         state.projects = []
         state.epics = [:]
         state.epicErrors = [:]
         state.epicOverviews = [:]
+        state.roadmaps = [:]
+        state.roadmapErrors = [:]
         state.error = nil
         state.isLoadingProjects = false
         state.hasLoadedProjects = false
         state.loadingEpics = []
+        state.loadingRoadmaps = []
     }
 
     private func applyCredentials(_ loadedCredentials: ServerCredentials?) {
@@ -353,13 +480,26 @@ public final class ProjectsCore {
         projectsGeneration &+= 1
         epicGenerations = [:]
         overviewGenerations = [:]
+        roadmapGenerations = [:]
         state.credentials = loadedCredentials
         state.projects = []
         state.epics = [:]
         state.epicErrors = [:]
         state.epicOverviews = [:]
+        state.roadmaps = [:]
+        state.roadmapErrors = [:]
         state.error = nil
         state.loadingEpics = []
+        state.loadingRoadmaps = []
+    }
+
+    /// The project the Roadmap shows (HARN-5398 D2): the stored id when it is in the list, else the
+    /// first non-Plane project, else the first project. A stored id from another server falls back.
+    public static func selectedProject(in projects: [TrackerItem], storedID: String?) -> TrackerItem? {
+        if let storedID, let stored = projects.first(where: { $0.id == storedID }) {
+            return stored
+        }
+        return projects.first(where: { $0.tracker != "plane" }) ?? projects.first
     }
 
     private static func sortProjects(_ projects: [TrackerItem]) -> [TrackerItem] {

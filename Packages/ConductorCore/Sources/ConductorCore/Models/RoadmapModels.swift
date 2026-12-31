@@ -11,6 +11,8 @@ public struct RoadmapBlocker: Decodable, Equatable, Sendable {
     public let held: Bool
     public let waitingTaskId: String?
     public let waitingTaskKey: String?
+    /// The blocker id this row is reached through (a chain row), nil for a direct blocker.
+    public let viaBlockerId: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -22,6 +24,7 @@ public struct RoadmapBlocker: Decodable, Equatable, Sendable {
         case held
         case waitingTaskId = "waiting_task_id"
         case waitingTaskKey = "waiting_task_key"
+        case viaBlockerId = "via_blocker_id"
     }
 
     public init(
@@ -33,7 +36,8 @@ public struct RoadmapBlocker: Decodable, Equatable, Sendable {
         openGate: Bool = false,
         held: Bool = false,
         waitingTaskId: String? = nil,
-        waitingTaskKey: String? = nil
+        waitingTaskKey: String? = nil,
+        viaBlockerId: String? = nil
     ) {
         self.id = id
         self.key = key
@@ -44,6 +48,7 @@ public struct RoadmapBlocker: Decodable, Equatable, Sendable {
         self.held = held
         self.waitingTaskId = waitingTaskId
         self.waitingTaskKey = waitingTaskKey
+        self.viaBlockerId = viaBlockerId
     }
 
     public init(from decoder: Decoder) throws {
@@ -57,6 +62,7 @@ public struct RoadmapBlocker: Decodable, Equatable, Sendable {
         held = container.lenientBool(forKey: .held)
         waitingTaskId = trimmedNonEmpty(container.lenientOptionalString(forKey: .waitingTaskId))
         waitingTaskKey = trimmedNonEmpty(container.lenientOptionalString(forKey: .waitingTaskKey))
+        viaBlockerId = trimmedNonEmpty(container.lenientOptionalString(forKey: .viaBlockerId))
     }
 }
 
@@ -220,6 +226,38 @@ public struct RoadmapEpic: Decodable, Equatable, Sendable, Identifiable {
             done: done,
             counted: counted
         )
+    }
+}
+
+/// The project roadmap: the epics, and the open features that belong to no epic (`unplaced`).
+public struct ProjectRoadmap: Decodable, Equatable, Sendable {
+    public let epics: [RoadmapEpic]
+    public let unplaced: [RoadmapFeature]
+
+    enum CodingKeys: String, CodingKey {
+        case epics
+        case unplaced
+    }
+
+    public init(epics: [RoadmapEpic] = [], unplaced: [RoadmapFeature] = []) {
+        self.epics = epics
+        self.unplaced = unplaced
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let epicWrappers = lenientDecode(
+            [FailableDecodable<RoadmapEpic>].self,
+            from: container,
+            forKey: .epics
+        ) ?? []
+        epics = epicWrappers.compactMap(\.value)
+        let featureWrappers = lenientDecode(
+            [FailableDecodable<RoadmapFeature>].self,
+            from: container,
+            forKey: .unplaced
+        ) ?? []
+        unplaced = featureWrappers.compactMap(\.value)
     }
 }
 
