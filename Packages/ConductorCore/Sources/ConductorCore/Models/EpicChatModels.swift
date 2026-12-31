@@ -200,6 +200,7 @@ public struct EpicAction: Decodable, Equatable, Sendable, Identifiable {
     public let reason: String?
     public let settled: Bool
     public let decision: EpicDecision?
+    public let deskDecisionId: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -212,6 +213,7 @@ public struct EpicAction: Decodable, Equatable, Sendable, Identifiable {
         case reason
         case settled
         case decision
+        case deskDecisionId = "desk_decision_id"
     }
 
     public init(
@@ -224,7 +226,8 @@ public struct EpicAction: Decodable, Equatable, Sendable, Identifiable {
         redLine: String? = nil,
         reason: String? = nil,
         settled: Bool = false,
-        decision: EpicDecision? = nil
+        decision: EpicDecision? = nil,
+        deskDecisionId: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -236,6 +239,7 @@ public struct EpicAction: Decodable, Equatable, Sendable, Identifiable {
         self.reason = reason
         self.settled = settled
         self.decision = decision
+        self.deskDecisionId = deskDecisionId
     }
 
     public init(from decoder: Decoder) throws {
@@ -267,6 +271,7 @@ public struct EpicAction: Decodable, Equatable, Sendable, Identifiable {
         reason = trimmedNonEmpty(container.lenientOptionalString(forKey: .reason))
         settled = container.lenientBool(forKey: .settled)
         decision = lenientDecode(EpicDecision.self, from: container, forKey: .decision)
+        deskDecisionId = trimmedNonEmpty(container.lenientOptionalString(forKey: .deskDecisionId))
     }
 }
 

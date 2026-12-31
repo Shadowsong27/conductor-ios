@@ -47,6 +47,31 @@ public enum EpicDecisionCounts {
         return counts
     }
 
+    /// Web `isHandsRow`: a work order or foreground item is "Your hands", not a decision.
+    public static func isHands(_ row: DeskDecision) -> Bool {
+        row.cardKind == "work_order" || row.cardKind == "foreground"
+    }
+
+    /// Kind pill text: "Your hands", "Approval" or "Decision" (Web `kindLabelOf`).
+    public static func kindLabel(_ row: DeskDecision) -> String {
+        if isHands(row) {
+            return "Your hands"
+        }
+        return row.cardKind == "approval" ? "Approval" : "Decision"
+    }
+
+    /// The key a row is about: the first member item key, then the project key, then the first
+    /// eight characters of the decision id (Web `focusKeyOf`).
+    public static func focusKey(_ row: DeskDecision) -> String {
+        if let key = row.members.lazy.compactMap({ trimmedNonEmpty($0.itemKey) }).first {
+            return key
+        }
+        if let project = trimmedNonEmpty(row.projectKey) {
+            return project
+        }
+        return String(row.id.prefix(8))
+    }
+
     /// Badge text: hidden at zero (a muted healthy zero), `99+` above 99, else the number.
     public static func badgeText(_ count: Int) -> String? {
         guard count > 0 else {
