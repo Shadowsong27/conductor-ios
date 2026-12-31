@@ -65,13 +65,13 @@ The **Code** tab is the first tab and is selected at launch. It lists Native Cod
 
 Two limits are known and accepted: if the desktop is resized while the phone is peeking, no server frame reports the new pane size, so the picture stays stale until a mode switch, Reconnect, or a wake that reconnects reloads it. After switching from Peek to Fit, a plain shell can show earlier wrapping because tmux sends no redraw; programs that redraw on resize fix it themselves, otherwise press `^L` or use Reconnect.
 
-## Runs & Projects tab
+## Runs & Roadmap tab
 
-The **Runs** tab has a segmented switch between **Runs** and **Projects**.
+The **Runs** tab has a segmented switch between **Runs** and **Roadmap**.
 
 - **Runs:** lists runs in three sections: **Needs you** (escalated runs or runs waiting on input, oldest first), **Running** (newest first) and **Recent** (newest finished first). A paused dispatch shows a yellow-bordered **Dispatch paused** banner with the reason. Service health is one compact line (`All services OK`, or the first degraded/offline service); tap it to see each service's `label · status · reason`. Tap a row with a pull request to open it in Safari.
 - **Stop and Hand over:** only a live running row offers these actions, through a trailing swipe or a long-press menu. Each asks for confirmation first. **Stop** ends the attempt and holds the item in the Inbox; **Hand over** lets the server choose another host for the next attempt (`target_host: null`). The result appears as one line under the banner and clears on the next reload.
-- **Projects:** lists projects by title with their key. Tap a project to see its epics, open epics first in rank order and closed epics in a collapsed **Closed (n)** section. Status capsules are amber for `waiting_on_you`, `your_hands` and `blocked`, green for `running` and `in_progress`, and muted otherwise. Both lists pull to refresh; Projects do not auto-poll.
+- **Roadmap:** the project pill in the nav bar (for example `CND ▾`) opens the project list and remembers the project you last viewed. The nav bar shows **N running**. The filter chips **All**, **Needs you**, **Autopilot**, **Standard** and **Paused** show live counts. All groups epics Autopilot, then Standard, then Paused, with waiting epics first. Each epic card shows its key, title, done/total, mode, running count and a **Chat** button with an amber badge for waiting decisions. Open features show a status pill and `after KEY` blocker chips, and **N tasks** expands their tasks. Finished features collapse under **✓ N done**. **Unplaced / Intake** sits at the bottom. Tapping an epic, feature or task opens its Ticket Quick-View. A Plane project keeps the plain epic list. The Roadmap pulls to refresh and does not auto-poll.
 - **Refresh:** Runs polls only while the tab is visible and the app is active, using the **Auto-refresh** interval (default 30 s). Coming back to the tab or app refreshes at once (unless a refresh started under 2 s ago), Low Power Mode doubles the interval, and polling stops in the background. Pull to refresh also works.
 
 ## Settings

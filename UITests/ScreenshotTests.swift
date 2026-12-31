@@ -264,6 +264,28 @@ final class ScreenshotTests: XCTestCase {
         )
         capture("conductor", theme: theme, into: directory)
 
+        // Needs you keeps only the epic with waiting decisions (no chat sections).
+        let needsYouChip = app.buttons["epic-filter-needsYou"].firstMatch
+        XCTAssertTrue(needsYouChip.waitForExistence(timeout: 20), "Needs-you filter chip is missing")
+        XCTAssertTrue(
+            app.buttons
+                .matching(NSPredicate(format: "label CONTAINS %@", "3 decisions waiting on you"))
+                .firstMatch
+                .waitForExistence(timeout: 20),
+            "Waiting decision count for the Conductor row is missing"
+        )
+        needsYouChip.tap()
+        XCTAssertTrue(
+            app.staticTexts["Conductor iOS UX Overhaul"].firstMatch.waitForExistence(timeout: 20),
+            "Needs-you list must keep CND-4897"
+        )
+        XCTAssertFalse(
+            app.staticTexts["Core Seam Hardening & RSI v2"].firstMatch.exists,
+            "Needs-you list must hide CND-4970"
+        )
+        capture("conductor-needs-you", theme: theme, into: directory)
+        app.buttons["epic-filter-all"].firstMatch.tap()
+
         app.tabBars.buttons["Runs"].tap()
         XCTAssertTrue(app.staticTexts["CND-101"].waitForExistence(timeout: 20), "Runs fixture is missing")
         capture("runs", theme: theme, into: directory)
@@ -555,25 +577,64 @@ final class ScreenshotTests: XCTestCase {
             "Desk strip must open the first epic chat"
         )
 
-        // Runs -> Projects -> project -> running epic.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["Desk"].waitForExistence(timeout: 20))
+        // Runs -> Roadmap: switcher, running badge, mode headers and the waiting Chat badge.
         app.tabBars.buttons["Runs"].tap()
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 20))
-        app.buttons["Projects"].firstMatch.tap()
-        let projectRow = app.staticTexts["Conductor"].firstMatch
-        XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "Projects fixture is missing")
-        projectRow.tap()
+        app.buttons["Roadmap"].firstMatch.tap()
         XCTAssertTrue(
-            app.staticTexts["CND-4897"].firstMatch.waitForExistence(timeout: 20),
-            "Project epic row is missing"
+            app.buttons["roadmap-project-switcher"].waitForExistence(timeout: 20),
+            "Roadmap project switcher is missing"
         )
         XCTAssertTrue(
-            app.staticTexts["in_progress · 2 running"].firstMatch.waitForExistence(timeout: 20),
-            "Project epic mode line is missing"
+            app.staticTexts["6 running"].firstMatch.waitForExistence(timeout: 20),
+            "Roadmap running badge is missing"
         )
-        capture("project-epics", theme: theme, into: directory)
-        app.staticTexts["Core Seam Hardening & RSI v2"].firstMatch.tap()
+        for header in ["Autopilot", "Standard", "Paused"] {
+            XCTAssertTrue(
+                app.staticTexts[header].firstMatch.waitForExistence(timeout: 20),
+                "Roadmap header \(header) is missing"
+            )
+        }
+        let unplacedHeader = app.staticTexts["Unplaced / Intake"].firstMatch
+        scrollTo(unplacedHeader, in: app)
+        XCTAssertTrue(unplacedHeader.exists, "Roadmap Unplaced / Intake header is missing")
+        XCTAssertTrue(
+            app.buttons
+                .matching(NSPredicate(format: "label CONTAINS %@", "3 decisions waiting on you"))
+                .firstMatch
+                .waitForExistence(timeout: 20),
+            "Roadmap Chat badge 3 is missing"
+        )
+        capture("roadmap", theme: theme, into: directory)
+
+        // Expand CND-4912's three tasks.
+        let tasksToggle = app.buttons["Show the 3 tasks of CND-4912"].firstMatch
+        scrollTo(tasksToggle, in: app)
+        tapVisible(tasksToggle, "Tasks toggle of CND-4912")
+        XCTAssertTrue(
+            app.staticTexts["CND-4922"].firstMatch.waitForExistence(timeout: 10),
+            "Expanded tasks are missing"
+        )
+        capture("roadmap-tasks", theme: theme, into: directory)
+
+        // A task row opens its Ticket Quick-View; dismiss it again.
+        let taskRow = app.staticTexts["CND-4921"].firstMatch
+        scrollTo(taskRow, in: app)
+        tapVisible(taskRow, "Roadmap task row")
+        XCTAssertTrue(
+            app.sheets.staticTexts["CND-4921"].firstMatch.waitForExistence(timeout: 20),
+            "Task Quick-View must show CND-4921"
+        )
+        app.sheets.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(
+            waitForDisappearance(app.sheets.firstMatch),
+            "Task Quick-View must dismiss"
+        )
+
+        // Chat on the running epic reaches the live chat.
+        let openChat = app.buttons["roadmap-chat-CND-4970"].firstMatch
+        scrollTo(openChat, in: app)
+        tapVisible(openChat, "Chat button of CND-4970")
         XCTAssertTrue(
             app.staticTexts.matching(liveRowPredicate).firstMatch.waitForExistence(timeout: 20),
             "Live status row is missing"

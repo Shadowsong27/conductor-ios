@@ -142,7 +142,7 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
 
 ## 6. Fixtures, screenshots, CI and docs
 
-- [ ] 6.1 Update `App/UIFixtures.swift` (design D12). Add the level-aware route lookup in
+- [x] 6.1 Update `App/UIFixtures.swift` (design D12). Add the level-aware route lookup in
   `FixtureTransport.send`, keyed and titled epic-1 features (keep 2 running and 8 done) with
   `CND-4911` waiting with blockers and `CND-4912` with 3 tasks, the paused `epic-3` / `CND-4300`,
   `unplaced` with `CND-5241`, the `?level=task` route and one task by-key route. Then grep
@@ -154,7 +154,7 @@ job run in the PR's `macos-15` CI jobs (`ci.yml`); read their results with `gh p
   Validation: the `ui-evidence` job is green, and the artifact holds `notion-light-` and
   `catppuccin-frappe-` versions of `roadmap`, `roadmap-tasks`, `conductor` and
   `conductor-needs-you`.
-- [ ] 6.2 In `ci.yml`, replace `project-epics` with `roadmap roadmap-tasks` in the screen loop,
+- [x] 6.2 In `ci.yml`, replace `project-epics` with `roadmap roadmap-tasks` in the screen loop,
   add `conductor-needs-you`, and change "of 61" to "of 65". Change 61 to 65 in `AGENTS.md`.
   Rewrite the README "Runs & Projects tab" section as "Runs & Roadmap" (switcher with memory,
   chips, cards, tasks, done footer, Unplaced / Intake, Quick-View taps) (design D12).
