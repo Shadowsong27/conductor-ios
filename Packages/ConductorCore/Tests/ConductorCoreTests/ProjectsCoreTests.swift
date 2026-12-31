@@ -458,10 +458,10 @@ private final class RouteTransport: HTTPTransport, @unchecked Sendable {
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
         let path = request.url?.path ?? ""
-        lock.lock()
-        recorded.append(request)
-        let response = routes[path]
-        lock.unlock()
+        let response: HTTPResponse? = lock.withLock {
+            recorded.append(request)
+            return routes[path]
+        }
         guard let response else {
             throw StubError.exhausted
         }
