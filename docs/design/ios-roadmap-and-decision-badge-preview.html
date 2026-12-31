@@ -1,0 +1,1448 @@
+<!doctype html>
+<html lang="en" data-theme="catppuccin-frappe">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Conductor iOS — Mobile Roadmap, Decision Badges & Desk Quick-View Preview</title>
+<style>
+  :root {
+    --sans: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, monospace;
+    --r-lg: 8px;
+    --r-md: 6px;
+    --r-pill: 9999px;
+
+    /* Locked iOS Typography Scale */
+    --t-h1: 19px;
+    --t-h2: 17px;
+    --t-h3: 15.5px;
+    --t-body: 15px;
+    --t-control: 13px;
+    --t-code: 13px;
+    --t-meta: 12px;
+    --t-badge: 11px;
+  }
+
+  /* Conductor Web Themes (exact palette tokens) */
+  html[data-theme="notion-light"] {
+    --sidebar: #f2f2ef; --bg: #fafaf9; --card: #ffffff; --popover: #ffffff;
+    --fg: #37352f; --muted: #6b6964; --border: #e6e6e3; --accent: #efefed;
+    --primary: #2383e2; --primary-fg: #ffffff; --code: #f7f6f3;
+    --success: #0f7b6c; --warning: #d9730d; --warning-fg: #ffffff; --destructive: #d44c47;
+  }
+  html[data-theme="catppuccin-frappe"] {
+    --sidebar: #232634; --bg: #292c3c; --card: #303446; --popover: #3a3f54;
+    --fg: #c6d0f5; --muted: #b5bfe2; --border: #454a60; --accent: #414559;
+    --primary: #ca9ee6; --primary-fg: #292c3c; --code: #232634;
+    --success: #a6d189; --warning: #ef9f76; --warning-fg: #232634; --destructive: #e78284;
+  }
+  html[data-theme="catppuccin-mocha"] {
+    --sidebar: #11111b; --bg: #181825; --card: #1e1e2e; --popover: #292a3d;
+    --fg: #cdd6f4; --muted: #bac2de; --border: #36384d; --accent: #313244;
+    --primary: #cba6f7; --primary-fg: #1e1e2e; --code: #181825;
+    --success: #a6e3a1; --warning: #fab387; --warning-fg: #181825; --destructive: #f38ba8;
+  }
+  html[data-theme="notion-dark"] {
+    --sidebar: #141414; --bg: #191919; --card: #212121; --popover: #2a2a2a;
+    --fg: #e0e0e0; --muted: #a6a6a6; --border: #303030; --accent: #2c2c2c;
+    --primary: #529cca; --primary-fg: #191919; --code: #252525;
+    --success: #4dab9a; --warning: #ffa344; --warning-fg: #191919; --destructive: #ff7369;
+  }
+  html[data-theme="tokyo-night"] {
+    --sidebar: #13141c; --bg: #1a1b26; --card: #222433; --popover: #2b2e42;
+    --fg: #c0caf5; --muted: #a9b1d6; --border: #363b54; --accent: #292e42;
+    --primary: #7aa2f7; --primary-fg: #1a1b26; --code: #16161e;
+    --success: #9ece6a; --warning: #ff9e64; --warning-fg: #1a1b26; --destructive: #f7768e;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    font-family: var(--sans); font-size: var(--t-body); line-height: 1.45;
+    background: color-mix(in srgb, var(--sidebar) 72%, #000 28%);
+    color: var(--fg);
+  }
+  button { font-family: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  .mono { font-family: var(--mono); }
+  .hidden { display: none !important; }
+
+  /* Top Review Strip */
+  .review-bar {
+    position: sticky; top: 0; z-index: 60;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 8px 12px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .rb-tag {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+    border-radius: 5px; padding: 2px 7px;
+  }
+  .rb-btn {
+    padding: 5px 9px; border-radius: var(--r-md);
+    border: 1px solid transparent; color: var(--muted); font-size: 12px; font-weight: 500;
+  }
+  .rb-btn.active { background: var(--card); color: var(--fg); border-color: var(--border); font-weight: 600; }
+  .rb-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+  .rb-select {
+    background: var(--card); color: var(--fg); border: 1px solid var(--border);
+    border-radius: var(--r-md); padding: 4px 8px; font-size: 12px; font-family: inherit;
+  }
+  .rb-reset {
+    padding: 4px 8px; border-radius: var(--r-md);
+    border: 1px solid var(--border); background: var(--card);
+    color: var(--muted); font-size: 11.5px;
+  }
+
+  .stage {
+    display: flex; justify-content: center; align-items: flex-start;
+    padding: 18px 12px 32px;
+  }
+
+  /* iPhone Frame */
+  .iphone {
+    width: 390px; height: 844px; max-width: 100%;
+    border-radius: 40px; overflow: hidden; position: relative;
+    background: var(--bg); color: var(--fg);
+    border: 8px solid #121216;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.08);
+    display: flex; flex-direction: column;
+  }
+  @media (max-width: 460px) {
+    .stage { padding: 0; }
+    .iphone { width: 100vw; height: calc(100dvh - 82px); border: none; border-radius: 0; box-shadow: none; }
+    .status-bar { display: none !important; }
+  }
+
+  .status-bar {
+    height: 40px; flex-shrink: 0; padding: 0 20px;
+    background: var(--sidebar);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 600;
+  }
+  .notch { width: 104px; height: 22px; border-radius: 12px; background: #000; }
+
+  .nav-bar {
+    min-height: 46px; flex-shrink: 0; padding: 6px 12px;
+    background: var(--sidebar); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .nav-title {
+    flex: 1; min-width: 0; font-size: 16px; font-weight: 650;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .nav-key {
+    font-family: var(--mono); font-size: var(--t-control); font-weight: 650;
+    color: var(--primary); margin-right: 6px;
+  }
+  .nav-back {
+    color: var(--primary); font-size: 14px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 2px; padding-right: 4px;
+  }
+
+  /* Project Switcher Pill */
+  .proj-switcher {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 10px; border-radius: var(--r-md);
+    background: var(--card); border: 1px solid var(--border);
+    font-size: var(--t-control); font-weight: 600; color: var(--fg);
+  }
+  .proj-switcher .pk { font-family: var(--mono); color: var(--primary); }
+
+  /* HARN-5336 Numeric Corner Badge */
+  .badge-anchor { position: relative; display: inline-flex; }
+  .corner-badge {
+    position: absolute; top: -6px; right: -6px;
+    min-width: 17px; height: 17px; padding: 0 4px;
+    border-radius: 999px;
+    background: var(--warning); color: var(--warning-fg);
+    font-family: var(--mono); font-size: 10px; font-weight: 700; line-height: 17px;
+    text-align: center; font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 2px var(--card);
+    pointer-events: none;
+  }
+  .corner-badge.on-sidebar { box-shadow: 0 0 0 2px var(--sidebar); }
+
+  .inline-warn-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 20px; padding: 0 6px;
+    border-radius: 999px;
+    background: var(--warning); color: var(--warning-fg);
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .inline-run-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 20px; padding: 0 7px; border-radius: 999px;
+    background: color-mix(in srgb, var(--success) 15%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--success) 38%, var(--border));
+    color: var(--success);
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+  }
+
+  /* Toolbar Buttons */
+  .tb-btn {
+    height: 30px; padding: 0 8px; border-radius: var(--r-md);
+    background: var(--card); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    font-size: var(--t-meta); font-weight: 500; color: var(--fg);
+  }
+  .tb-btn.icon-only { width: 30px; padding: 0; }
+  .tb-btn:hover { background: var(--accent); }
+
+  /* Segmented Sub-tabs */
+  .sub-strip {
+    padding: 7px 12px; background: var(--sidebar); border-bottom: 1px solid var(--border);
+  }
+  .seg {
+    display: flex; padding: 2px; border-radius: var(--r-md);
+    background: var(--bg); border: 1px solid var(--border);
+  }
+  .seg button {
+    flex: 1; height: 28px; border-radius: 4px;
+    font-size: var(--t-meta); font-weight: 500; color: var(--muted);
+  }
+  .seg button.active { background: var(--card); color: var(--fg); font-weight: 600; }
+
+  /* Mode & Attention Filter Chip Strip */
+  .chip-row {
+    display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px 6px;
+    flex-shrink: 0; scrollbar-width: none;
+    background: var(--bg);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip {
+    flex-shrink: 0; height: 28px; padding: 0 10px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--border);
+    font-size: var(--t-meta); font-weight: 500; color: var(--muted);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .chip-dot { width: 6px; height: 6px; border-radius: 99px; flex-shrink: 0; }
+  .chip.active {
+    background: color-mix(in srgb, var(--primary) 16%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+    color: var(--fg); font-weight: 600;
+  }
+  .chip.active.warn {
+    background: color-mix(in srgb, var(--warning) 16%, var(--card));
+    border-color: color-mix(in srgb, var(--warning) 48%, var(--border));
+  }
+  .chip.active.std {
+    background: color-mix(in srgb, var(--success) 16%, var(--card));
+    border-color: color-mix(in srgb, var(--success) 48%, var(--border));
+  }
+  .chip-cnt { font-family: var(--mono); font-size: 10.5px; color: var(--muted); font-weight: 600; }
+  .chip-cnt.warn { color: var(--warning); font-weight: 700; }
+
+  /* Scroll body */
+  .screen {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 16px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+
+  .sec-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 2px 0;
+    font-size: var(--t-badge); font-weight: 650; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--muted);
+  }
+  .sec-hdr-left { display: inline-flex; align-items: center; gap: 6px; }
+  .sec-dot { width: 7px; height: 7px; border-radius: 99px; }
+
+  /* Mobile Roadmap Epic Card */
+  .epic-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--r-lg); overflow: visible;
+  }
+  .epic-card-top {
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .epic-hdr-row { display: flex; align-items: center; gap: 7px; }
+  .epic-key { font-family: var(--mono); font-size: var(--t-meta); font-weight: 650; flex-shrink: 0; }
+  .epic-key.auto { color: var(--primary); }
+  .epic-key.std { color: var(--success); }
+  .epic-key.paused { color: var(--muted); }
+  .epic-title {
+    flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .epic-prog { font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .epic-actions-row { display: flex; align-items: center; gap: 6px; }
+  .mode-pill {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border);
+  }
+  .mode-pill.auto {
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 14%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  }
+  .mode-pill.std {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 14%, var(--card));
+    border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+  }
+  .mode-pill.paused { color: var(--muted); background: var(--bg); }
+
+  .chat-launch-btn {
+    height: 28px; padding: 0 9px; border-radius: var(--r-md);
+    background: var(--bg); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: var(--t-meta); font-weight: 600; color: var(--fg);
+    flex-shrink: 0;
+  }
+  .chat-launch-btn:hover { background: var(--accent); border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+
+  /* Features & Expandable Tasks inside Roadmap Epic Card */
+  .feat-list { border-top: 1px solid var(--border); display: flex; flex-direction: column; }
+  .feat-item {
+    border-bottom: 1px solid var(--border); padding: 9px 12px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .feat-item:last-child { border-bottom: none; }
+  .feat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .feat-key { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--primary); }
+  .feat-title-btn {
+    text-align: left; font-size: 13px; font-weight: 500; color: var(--fg); line-height: 1.35;
+  }
+  .feat-title-btn:hover { color: var(--primary); }
+  .feat-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .blocker-chip {
+    font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+    background: var(--bg); border: 1px solid var(--border);
+    padding: 1px 6px; border-radius: 4px;
+  }
+  .tasks-toggle {
+    margin-left: auto;
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600; color: var(--primary);
+  }
+  .status-pill {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 1px 6px; border-radius: 999px;
+  }
+  .status-pill.run { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
+  .status-pill.wait { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning); }
+  .status-pill.done { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+  .status-pill.plan { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+
+  .task-stack {
+    margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--border);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .task-row {
+    width: 100%; text-align: left;
+    display: flex; align-items: center; gap: 7px;
+    padding: 5px 8px; border-radius: var(--r-md);
+    background: var(--bg); border: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .task-row:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+  .task-dot { width: 6px; height: 6px; border-radius: 99px; flex-shrink: 0; }
+  .task-dot.done { background: var(--success); }
+  .task-dot.run { background: var(--primary); }
+  .task-dot.wait { background: var(--warning); }
+  .task-dot.plan { background: var(--muted); opacity: 0.5; }
+  .task-key { font-family: var(--mono); font-size: 10.5px; color: var(--muted); flex-shrink: 0; }
+  .task-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+
+  .done-footer { border-top: 1px solid var(--border); padding: 7px 12px; }
+  .done-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+
+  /* Conductor Tab Epic Row */
+  .cond-epic-row {
+    width: 100%; text-align: left;
+    padding: 10px 12px; border-radius: var(--r-lg);
+    background: var(--card); border: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .cond-epic-row.has-wait { border-color: color-mix(in srgb, var(--warning) 42%, var(--border)); }
+  .cond-dot { width: 8px; height: 8px; border-radius: 99px; flex-shrink: 0; }
+  .empty-card {
+    padding: 20px 12px; text-align: center; font-size: var(--t-control); color: var(--muted);
+    background: var(--card); border: 1px dashed var(--border); border-radius: var(--r-lg);
+  }
+
+  /* Chat thread & Autopilot Action Card in Epic Chat */
+  .user-row { display: flex; justify-content: flex-end; }
+  .user-bubble {
+    max-width: 85%; padding: 9px 13px; border-radius: 16px 16px 4px 16px;
+    background: var(--primary); color: var(--primary-fg);
+    font-size: var(--t-body); line-height: 1.45;
+  }
+  .assistant-msg { display: flex; flex-direction: column; gap: 8px; }
+  .speaker-hdr { display: flex; gap: 6px; font-family: var(--mono); font-size: var(--t-meta); }
+  .speaker-hdr .key { color: var(--primary); font-weight: 600; }
+  .speaker-hdr .age { color: var(--muted); }
+  .md-p { margin: 0; font-size: var(--t-body); line-height: 1.48; }
+  .ticket-chip {
+    display: inline-flex; align-items: center;
+    font-family: var(--mono); font-size: 12px; font-weight: 600;
+    color: var(--primary); padding: 0 5px; border-radius: 4px;
+    background: color-mix(in srgb, var(--primary) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+  }
+
+  .tool-group {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--r-lg); padding: 8px 11px;
+    display: flex; align-items: center; gap: 8px;
+    font-size: var(--t-control); font-weight: 500;
+  }
+
+  /* Autopilot Action Card with Quick-View Desk Trigger (matches HARN-5307!) */
+  .ap-action-card {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--warning) 42%, var(--border));
+    border-radius: var(--r-lg); padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .ap-action-card.settled { border-color: var(--border); opacity: 0.72; }
+  .ap-act-hd { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .ap-act-title { font-size: 13px; font-weight: 600; color: var(--fg); }
+  .ap-act-body { font-size: 12.5px; color: var(--muted); line-height: 1.42; }
+  .desk-qv-btn {
+    align-self: flex-start;
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 28px; padding: 0 10px; border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--warning) 14%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--warning) 38%, var(--border));
+    color: var(--warning); font-size: 12px; font-weight: 600;
+  }
+
+  /* Claude-style composer at bottom of Epic Chat */
+  .composer-dock { padding: 6px 10px 10px; background: var(--bg); flex-shrink: 0; }
+  .claude-composer {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 22px; padding: 10px 12px 8px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .claude-input {
+    width: 100%; background: transparent; border: none; outline: none; resize: none;
+    color: var(--fg); font-family: inherit; font-size: var(--t-body);
+  }
+  .claude-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .inline-picker {
+    height: 28px; padding: 0 9px; border-radius: 999px;
+    background: var(--bg); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: var(--t-control); font-weight: 500;
+  }
+  .send-btn {
+    width: 30px; height: 30px; border-radius: 999px;
+    background: var(--accent); color: var(--muted);
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
+  }
+
+  /* Existing Conductor iOS Bottom Tab Bar Design System */
+  .tab-bar {
+    height: 62px; flex-shrink: 0; padding: 4px 6px 10px;
+    background: var(--sidebar); border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-around;
+  }
+  .tab-btn {
+    position: relative; flex: 1; height: 46px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    color: var(--muted); font-size: 10.5px; font-weight: 500; border-radius: var(--r-md);
+  }
+  .tab-btn.active { color: var(--primary); font-weight: 650; }
+  .tab-badge {
+    position: absolute; top: 1px; right: 12px;
+    min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-pill);
+    background: var(--warning); color: var(--warning-fg);
+    font-family: var(--mono); font-size: 10px; font-weight: 700; line-height: 16px;
+    text-align: center;
+  }
+
+  /* =====================================================================
+     UNIFIED QUICK-VIEW SHEET (HARN-5307 Desk Decision + HARN-5279 Ticket)
+     ===================================================================== */
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 35;
+    background: rgba(12, 14, 22, 0.56);
+    display: flex; align-items: flex-end;
+  }
+  .sheet {
+    width: 100%; background: var(--popover); border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    display: flex; flex-direction: column;
+    max-height: 86%; overflow: hidden;
+  }
+  .qv-head {
+    flex-shrink: 0; padding: 10px 12px;
+    background: var(--card); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .qv-head-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .qv-back {
+    height: 26px; padding: 0 8px 0 5px; border-radius: var(--r-md);
+    border: 1px solid var(--border); background: var(--bg);
+    font-size: 11.5px; font-weight: 500; color: var(--fg);
+  }
+  .qv-level {
+    font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em;
+    padding: 2px 7px; border-radius: 999px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+  }
+  .qv-level.desk {
+    background: color-mix(in srgb, var(--warning) 14%, var(--card));
+    border-color: color-mix(in srgb, var(--warning) 38%, var(--border));
+    color: var(--warning);
+  }
+  .qv-key { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--fg); }
+  .qv-open-desk {
+    height: 26px; padding: 0 8px; border-radius: var(--r-md);
+    border: 1px solid var(--border); background: var(--bg);
+    font-size: 11.5px; font-weight: 500; color: var(--fg); white-space: nowrap;
+  }
+  .qv-close {
+    width: 26px; height: 26px; border-radius: var(--r-md);
+    color: var(--muted); font-size: 14px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  .qv-scroll {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 12px 14px 16px; background: var(--bg);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .qv-crumb {
+    display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
+    padding: 2px 6px; border-radius: 5px; font-size: 11.5px; color: var(--muted);
+    background: var(--card); border: 1px solid var(--border);
+  }
+  .qv-crumb .ck { font-family: var(--mono); color: var(--primary); font-weight: 600; }
+  .qv-title { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.32; color: var(--fg); }
+  .qv-sub { margin: -4px 0 0; font-size: 12px; color: var(--muted); }
+
+  .surface-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  .surface-sec { padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; }
+  .surface-sec + .surface-sec { border-top: 1px solid var(--border); }
+  .s-lbl {
+    font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .s-body { font-size: 13px; line-height: 1.48; color: var(--fg); margin: 0; }
+  .s-bullets { margin: 0; padding-left: 16px; font-size: 12.5px; line-height: 1.45; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+
+  /* HARN-5307 Selectable Numbered Option Cards (uniform 1px borders!) */
+  .dk-opts { display: flex; flex-direction: column; gap: 7px; }
+  .dk-opt {
+    width: 100%; text-align: left; padding: 10px 11px; border-radius: var(--r-lg);
+    border: 1px solid var(--border); background: var(--card);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .dk-opt.picked {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  }
+  .dk-opt-hd { display: flex; align-items: flex-start; gap: 8px; }
+  .dk-num {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    width: 20px; height: 20px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .dk-opt.picked .dk-num { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+  .dk-opt-lbl { flex: 1; font-size: 13px; font-weight: 550; line-height: 1.38; color: var(--fg); }
+  .rec-pill {
+    font-size: 10px; font-weight: 650; padding: 1px 6px; border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 14%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+    color: var(--primary); flex-shrink: 0;
+  }
+  .dk-cons {
+    margin: 0; padding-left: 28px; font-size: 12px; color: var(--muted); line-height: 1.4;
+  }
+  .dk-rec-why {
+    padding: 6px 9px; border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--primary) 10%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+    font-size: 12px; color: var(--fg); line-height: 1.4;
+  }
+
+  .qv-footer {
+    flex-shrink: 0; padding: 10px 12px 16px;
+    background: var(--card); border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .qv-note {
+    width: 100%; height: 34px; padding: 0 10px; border-radius: var(--r-md);
+    background: var(--bg); border: 1px solid var(--border);
+    color: var(--fg); font-family: inherit; font-size: 13px; outline: none;
+  }
+  .qv-send {
+    width: 100%; height: 38px; border-radius: var(--r-md);
+    background: var(--primary); color: var(--primary-fg);
+    font-size: 13.5px; font-weight: 600;
+  }
+  .qv-send:disabled { opacity: 0.45; }
+
+  .undo-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 11px; border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--success) 14%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--success) 38%, var(--border));
+    font-size: 12.5px; color: var(--fg);
+  }
+  .undo-btn {
+    padding: 4px 10px; border-radius: var(--r-md);
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 12px; font-weight: 600; color: var(--fg);
+  }
+
+  /* Compact Decision List Row inside Epic Inbox Sheet */
+  .dec-card {
+    width: 100%; text-align: left;
+    padding: 10px 11px; border-radius: var(--r-lg);
+    background: var(--card); border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .dec-card:hover { border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); }
+  .dec-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+  .dec-key { font-family: var(--mono); font-weight: 650; color: var(--primary); }
+  .kind-pill {
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    padding: 1px 6px; border-radius: 999px;
+    background: color-mix(in srgb, var(--warning) 15%, var(--card));
+    color: var(--warning);
+  }
+  .kind-pill.hands {
+    background: color-mix(in srgb, var(--primary) 15%, var(--card));
+    color: var(--primary);
+  }
+  .dec-age { margin-left: auto; font-family: var(--mono); color: var(--muted); }
+  .dec-title { font-size: 13.5px; font-weight: 500; color: var(--fg); line-height: 1.35; }
+  .sheet-footer-btn {
+    width: 100%; height: 36px; border-radius: var(--r-md);
+    background: var(--card); border: 1px solid var(--border);
+    font-size: var(--t-control); font-weight: 600; color: var(--primary);
+  }
+</style>
+</head>
+<body>
+
+<div class="review-bar">
+  <span class="rb-tag">HARN-4897 · iOS Parity</span>
+  <button class="rb-btn active" id="nav-roadmap" onclick="setScreen('roadmap')">Mobile Roadmap</button>
+  <button class="rb-btn" id="nav-chat" onclick="setScreen('chat')">Epic Chat + Quick-View</button>
+  <button class="rb-btn" id="nav-conductor" onclick="setScreen('conductor')">Conductor List</button>
+  <span class="rb-sep"></span>
+  <select class="rb-select" aria-label="Theme" onchange="document.documentElement.dataset.theme=this.value">
+    <option value="catppuccin-frappe">Catppuccin Frappé</option>
+    <option value="notion-light">Notion Light</option>
+    <option value="catppuccin-mocha">Catppuccin Mocha</option>
+    <option value="notion-dark">Notion Dark</option>
+    <option value="tokyo-night">Tokyo Night</option>
+  </select>
+  <button class="rb-reset" onclick="resetDemo()">Reset Demo</button>
+</div>
+
+<div class="stage">
+  <div class="iphone">
+    <div class="status-bar">
+      <span>9:41</span>
+      <div class="notch"></div>
+      <span>5G 100%</span>
+    </div>
+
+    <!-- ============ SCREEN 1: MOBILE ROADMAP (Runs -> Roadmap) ============ -->
+    <div id="screen-roadmap" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="nav-bar">
+        <button class="proj-switcher" onclick="toggleProject()">
+          <span class="pk" id="rm-proj-key">HARN</span>
+          <span id="rm-proj-name">Harness Improvements</span>
+          <span style="color:var(--muted);font-size:11px;">▾</span>
+        </button>
+        <div style="flex:1;"></div>
+        <span class="inline-run-badge">4 running</span>
+      </div>
+      <div class="sub-strip">
+        <div class="seg">
+          <button>Runs</button>
+          <button class="active">Roadmap</button>
+        </div>
+      </div>
+      <div class="chip-row" id="rm-chips"></div>
+      <div class="screen" id="rm-list"></div>
+      <nav class="tab-bar" id="tabbar-rm"></nav>
+    </div>
+
+    <!-- ============ SCREEN 2: EPIC CHAT + HARN-5336 BADGE + HARN-5307 QUICK-VIEW ============ -->
+    <div id="screen-chat" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="nav-bar">
+        <button class="nav-back" onclick="setScreen('roadmap')">‹ Roadmap</button>
+        <div class="nav-title"><span class="nav-key" id="chat-epic-key">HARN-4897</span><span id="chat-epic-title">iOS UX Overhaul</span></div>
+        <div class="badge-anchor" id="chat-inbox-wrap">
+          <button class="tb-btn icon-only" onclick="openInboxSheet()" title="Waiting decisions">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+          </button>
+          <span class="corner-badge on-sidebar" id="chat-inbox-badge">3</span>
+        </div>
+        <button class="tb-btn" title="Brief & Log">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span class="mono">4</span>
+        </button>
+        <button class="tb-btn icon-only" title="Sessions">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+        </button>
+      </div>
+      <div class="sub-strip" style="display:flex;align-items:center;gap:8px;">
+        <div class="seg" style="flex:1;max-width:236px;">
+          <button>Paused</button>
+          <button>Standard</button>
+          <button class="active" style="color:var(--primary);">Autopilot</button>
+        </div>
+        <div style="flex:1;"></div>
+        <span class="mono" style="font-size:11px;color:var(--muted);padding:3px 8px;border-radius:99px;background:var(--card);border:1px solid var(--border);">28%</span>
+      </div>
+      <div class="screen" id="chat-thread"></div>
+      <div class="composer-dock">
+        <div class="claude-composer">
+          <textarea class="claude-input" rows="1" placeholder="Message HARN-4897…"></textarea>
+          <div class="claude-toolbar">
+            <div style="display:flex;gap:6px;">
+              <span class="inline-picker">Claude · Opus 4.6 ▾</span>
+              <span class="inline-picker"><span style="color:var(--muted);font-size:12px;">Effort</span> High ▾</span>
+            </div>
+            <button class="send-btn" disabled>↑</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ SCREEN 3: CONDUCTOR TAB (Mode Filter Chips + Grouped Sections) ============ -->
+    <div id="screen-conductor" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="nav-bar">
+        <div class="nav-title">Conductor</div>
+        <button class="tb-btn icon-only" title="New chat">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        </button>
+      </div>
+      <div class="chip-row" id="cond-chips"></div>
+      <div class="screen" id="cond-list"></div>
+      <nav class="tab-bar" id="tabbar-cond"></nav>
+    </div>
+
+    <!-- ============ UNIFIED QUICK-VIEW & INBOX SHEET ============ -->
+    <div id="sheet-backdrop" class="sheet-backdrop hidden" onclick="if(event.target===this) closeSheet()">
+      <div class="sheet" id="sheet-root"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const ICONS = {
+    code: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
+    desk: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
+    conductor: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>`,
+    runs: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>`,
+    settings: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    chatSm: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+  };
+
+  const INITIAL_EPICS = [
+    {
+      id: "e1", key: "HARN-4897", project: "HARN", mode: "autopilot",
+      title: "Conductor iOS UX Overhaul & Visual Parity Guards",
+      goal: "Deliver visual and UX parity between Conductor iOS and Conductor Web, upgrade Coding Chat & Epic Chat ergonomics, and enforce Simulator visual evidence.",
+      done: 12, total: 15, running: 2, doneOpen: false,
+      features: [
+        {
+          id: "f1", key: "HARN-5173", status: "running", tasksOpen: true,
+          title: "iOS chat polish: Claude composer, Model/Effort, typography & tool steps",
+          goal: "Align Coding Chat, New Coding Chat, and Epic Chat on iOS with Claude Code's above-keyboard composer, equal side-by-side Model/Effort pickers, strict typography scale, collapsed count-first tool groups, and editable queued messages.",
+          blockers: [],
+          tasks: [
+            { id: "t1", key: "HARN-5184", title: "Unified iOS typography tokens & Markdown headings", status: "done", goal: "Lock H1 19pt > H2 17pt > H3 15.5pt > Body 15pt across all chat surfaces." },
+            { id: "t2", key: "HARN-5185", title: "Claude-style floating composer & side-by-side Model/Effort", status: "running", goal: "Unified floating rounded composer card above iOS keyboard with integrated Model & Effort triggers." },
+            { id: "t3", key: "HARN-5186", title: "Editable queued messages & count-first tool groups", status: "planned", goal: "Default-collapsed count-first tool steps and Edit action on queued cards." },
+          ]
+        },
+        {
+          id: "f2", key: "HARN-5181", status: "waiting", tasksOpen: false,
+          title: "Live Coding Chat tool events carry redacted input/result previews",
+          goal: "Preserve bounded redacted inputText, resultText, and resultChars on live SSE contract events so expanded read_file shows path + line range during streaming.",
+          blockers: ["after HARN-5174"],
+          linkedDecisionId: "d1",
+          tasks: [
+            { id: "t4", key: "HARN-5182", title: "Pass inputText/resultText through contract.project()", status: "waiting", goal: "Update chat_engine.contract.project() with unit test coverage." },
+            { id: "t5", key: "HARN-5183", title: "Bump chat-engine-py dependency in agentic-conductor", status: "planned", goal: "Update pyproject.toml & uv.lock after chat-engine-py 0.2.6 publishes." },
+          ]
+        },
+        {
+          id: "f3", key: "HARN-5002", status: "done", tasksOpen: false,
+          title: "Conductor iOS Epic Chat: steer and monitor epics",
+          goal: "Native iOS Epic Chat with mode strip, Brief & Log sheet, and session switcher.",
+          blockers: [], tasks: []
+        },
+      ],
+      decisions: [
+        {
+          id: "d1", key: "HARN-5181", kind: "Decision", age: "14m",
+          title: "Publish chat-engine-py 0.2.6 to unblock live read_file previews?",
+          summary: [
+            "PR #48 passed all unit and redaction tests on shadowsongs-hub/chat-engine-py.",
+            "agentic-conductor needs 0.2.6 on PyPI before HARN-5183 can bump uv.lock."
+          ],
+          recWhy: "Lowest-friction path; redaction caps are unchanged (500 / 2000 chars) and all tests are green.",
+          options: [
+            { num: 1, label: "Approve & publish 0.2.6 now", rec: true, cons: "Unblocks HARN-5183 immediately; live iOS tool details work end-to-end." },
+            { num: 2, label: "Hold until HARN-5173 merges first", rec: false, cons: "Delays live SSE testing on iOS Simulator until next wave." },
+            { num: 3, label: "Decline and keep stored-only previews", rec: false, cons: "Expanded read_file stays blank during active streaming turns." }
+          ]
+        },
+        {
+          id: "d2", key: "HARN-5173", kind: "Your hands", age: "42m",
+          title: "Review Dark-mode Simulator evidence for Claude-style composer",
+          summary: [
+            "Light & Dark 390×844 snapshots passed visual parity checks.",
+            "Needs quick operator eye-check on keyboard spacing before merge."
+          ],
+          recWhy: "Layout matches docs/design/ios-chat-polish-preview.html with zero clipping.",
+          options: [
+            { num: 1, label: "Approve & merge HARN-5173", rec: true, cons: "Merges PR into conductor-ios main and marks feature done." },
+            { num: 2, label: "Request spacing tweak", rec: false, cons: "Sends a follow-up revision note back to the builder." }
+          ]
+        },
+        {
+          id: "d3", key: "HARN-4897", kind: "Approval", age: "2h",
+          title: "Allow epic-owner to auto-merge snapshot follow-up PRs",
+          summary: [
+            "Three snapshot-update PRs waited on manual merge this week.",
+            "Scoped strictly to UITests/Snapshots changes with green Simulator CI."
+          ],
+          recWhy: "Reduces repetitive human rubber-stamping while keeping app code gated.",
+          options: [
+            { num: 1, label: "Approve scoped auto-merge rule", rec: true, cons: "Only snapshot-only PRs under HARN-4897 auto-merge after green CI." },
+            { num: 2, label: "Deny — keep manual review on all iOS PRs", rec: false, cons: "No policy change; operator approves each PR manually." }
+          ]
+        },
+      ]
+    },
+    {
+      id: "e2", key: "HARN-4350", project: "HARN", mode: "autopilot",
+      title: "Fleet · Execution host process lifecycle and resource hygiene",
+      goal: "Prevent orphaned host processes, leaked worktrees, and uncapped test pools across joined hosts.",
+      done: 7, total: 9, running: 1, doneOpen: false,
+      features: [
+        {
+          id: "f4", key: "HARN-5104", status: "running", tasksOpen: false,
+          title: "Reap orphaned tmux sessions on hostd reconnect",
+          goal: "Safely reap orphaned tmux sessions after grace window without interrupting active runs.",
+          blockers: [],
+          linkedDecisionId: "d4",
+          tasks: [
+            { id: "t6", key: "HARN-5105", title: "Detect detached tmux sessions with dead parent PIDs", status: "done", goal: "Scan host SQLite registry vs tmux list-sessions on startup." },
+            { id: "t7", key: "HARN-5106", title: "Apply 15m grace window before cleanup", status: "running", goal: "Avoid killing sessions during brief daemon/hostd restarts." },
+          ]
+        },
+        { id: "f5", key: "HARN-5089", status: "done", tasksOpen: false, title: "Cap concurrent Vitest workers on execution hosts", goal: "Enforce maxWorkers=2 on execution hosts.", blockers: [], tasks: [] },
+      ],
+      decisions: [
+        {
+          id: "d4", key: "HARN-5104", kind: "Decision", age: "1h",
+          title: "Keep 15-minute grace period before killing orphan host processes?",
+          summary: ["Brief hostd reconnects take < 90s; 15m gives ample safety margin."],
+          recWhy: "Balances leak hygiene with zero false kills during deploy restarts.",
+          options: [
+            { num: 1, label: "Use 15-minute grace window", rec: true, cons: "Safe across all manual deploys and network blips." },
+            { num: 2, label: "Tighten to 5 minutes", rec: false, cons: "Faster cleanup, tighter margin during slow restarts." }
+          ]
+        },
+      ]
+    },
+    {
+      id: "e3", key: "HARN-4970", project: "HARN", mode: "standard",
+      title: "Conductor Core Seam Hardening & Native Autopilot RSI v2",
+      goal: "Harden cross-seam contracts and wave-scoped RSI.",
+      done: 6, total: 8, running: 1, doneOpen: false,
+      features: [
+        {
+          id: "f6", key: "HARN-5093", status: "running", tasksOpen: false,
+          title: "Autopilot steering refuses real red-line crossings, not ordinary words",
+          goal: "Replace brittle keyword checks with semantic guard classification.",
+          blockers: [],
+          tasks: [{ id: "t8", key: "HARN-5094", title: "Semantic red-line classifier unit tests", status: "running", goal: "Cover ordinary phrasing vs true policy crossings." }]
+        },
+        { id: "f7", key: "HARN-4994", status: "done", tasksOpen: false, title: "Every open gate stays visible and every Desk option is executable", goal: "Desk gate parity.", blockers: [], tasks: [] },
+      ],
+      decisions: []
+    },
+    {
+      id: "e5", key: "HARN-4610", project: "HARN", mode: "standard",
+      title: "Planner, Triager & Transcript Execution Hygiene",
+      goal: "Keep planner and triager transcripts lean and accurate.",
+      done: 4, total: 6, running: 0, doneOpen: false,
+      features: [
+        { id: "f8", key: "HARN-5112", status: "waiting", tasksOpen: false, title: "Drop legacy fallback parser once all hosts are on v0.2.6", goal: "Remove dead pre-v0.2.5 code path.", blockers: [], linkedDecisionId: "d5", tasks: [] },
+      ],
+      decisions: [
+        {
+          id: "d5", key: "HARN-4610", kind: "Decision", age: "3h",
+          title: "Drop legacy fallback parser once all hosts are on v0.2.6?",
+          summary: ["All joined hosts already run >= 0.2.5; legacy parser adds 240 lines of dead code."],
+          recWhy: "Safe cleanup with zero active hosts using the legacy path.",
+          options: [
+            { num: 1, label: "Drop legacy parser", rec: true, cons: "Cleaner codebase and faster unit suite." },
+            { num: 2, label: "Keep for one more release", rec: false, cons: "Extra rollback cushion for 1 release." }
+          ]
+        },
+      ]
+    },
+    {
+      id: "e4", key: "HARN-2836", project: "HARN", mode: "paused",
+      title: "v4 · Public release (open source)",
+      goal: "Prepare public OSS repo, onboarding docs, and clean Docker quickstart.",
+      done: 2, total: 6, running: 0, doneOpen: false,
+      features: [
+        { id: "f9", key: "HARN-5019", status: "planned", tasksOpen: false, title: "Clean onboarding docs & Docker compose quickstart", goal: "One-command local setup guide.", blockers: [], tasks: [] },
+      ],
+      decisions: []
+    }
+  ];
+
+  let epics = JSON.parse(JSON.stringify(INITIAL_EPICS));
+  let activeScreen = "roadmap";
+  let rmFilter = "all";
+  let condFilter = "all";
+  let activeEpicId = "e1";
+
+  // Quick-view navigation stack (supports Back drilling between Inbox -> Desk Decision <-> Ticket/Epic!)
+  let sheetStack = []; // items: { type: 'inbox', epicId } | { type: 'desk', epicId, decId, picked, note, undo } | { type: 'ticket', level, key, title, status, goal, parentEpicId, blockers, linkedDecisionId }
+
+  function totalWaiting() { return epics.reduce((sum, e) => sum + e.decisions.length, 0); }
+  function countMode(m) { return epics.filter(e => e.mode === m).length; }
+  function fmtBadge(n) { return n > 99 ? "99+" : String(n); }
+  function findEpic(id) { return epics.find(e => e.id === id); }
+  function findDecision(decId) {
+    for (const e of epics) {
+      const d = e.decisions.find(x => x.id === decId);
+      if (d) return { epic: e, decision: d };
+    }
+    return null;
+  }
+
+  function setScreen(name) {
+    activeScreen = name;
+    ["roadmap", "chat", "conductor"].forEach(s => {
+      document.getElementById("screen-" + s).classList.toggle("hidden", s !== name);
+      document.getElementById("nav-" + s).classList.toggle("active", s === name);
+    });
+    closeSheet();
+    renderAll();
+  }
+
+  function openEpicChat(epicId) { activeEpicId = epicId; setScreen("chat"); }
+  function toggleTasks(epicId, featId) {
+    const ep = findEpic(epicId);
+    const f = ep?.features.find(x => x.id === featId);
+    if (f) f.tasksOpen = !f.tasksOpen;
+    renderRoadmap();
+  }
+  function toggleDone(epicId) {
+    const ep = findEpic(epicId);
+    if (ep) ep.doneOpen = !ep.doneOpen;
+    renderRoadmap();
+  }
+  function setRmFilter(f) { rmFilter = f; renderRoadmap(); }
+  function setCondFilter(f) { condFilter = f; renderConductor(); }
+  function resetDemo() {
+    epics = JSON.parse(JSON.stringify(INITIAL_EPICS));
+    closeSheet();
+    renderAll();
+  }
+
+  function renderFilterChips(containerId, active, onClickFn) {
+    const waitingTotal = totalWaiting();
+    const chips = [
+      { id: "all", label: "All", cnt: epics.length, dot: null, cls: "" },
+      { id: "waiting", label: "Needs you", cnt: waitingTotal, dot: "var(--warning)", cls: "warn", warnCnt: true },
+      { id: "autopilot", label: "Autopilot", cnt: countMode("autopilot"), dot: "var(--primary)", cls: "" },
+      { id: "standard", label: "Standard", cnt: countMode("standard"), dot: "var(--success)", cls: "std" },
+      { id: "paused", label: "Paused", cnt: countMode("paused"), dot: "var(--muted)", cls: "" },
+    ];
+    document.getElementById(containerId).innerHTML = chips.map(c => `
+      <button class="chip ${active === c.id ? 'active ' + c.cls : ''}" onclick="${onClickFn}('${c.id}')">
+        ${c.dot ? `<span class="chip-dot" style="background:${c.dot};"></span>` : ''}
+        <span>${c.label}</span>
+        ${c.cnt > 0 ? `<span class="chip-cnt ${c.warnCnt ? 'warn' : ''}">${c.cnt}</span>` : ''}
+      </button>
+    `).join("");
+  }
+
+  function filterEpics(filter) {
+    return epics.filter(e => {
+      if (filter === "waiting") return e.decisions.length > 0;
+      if (filter === "autopilot" || filter === "standard" || filter === "paused") return e.mode === filter;
+      return true;
+    });
+  }
+
+  function renderTabBar(containerId, currentTab) {
+    const deskCount = totalWaiting();
+    const tabs = [
+      { id: "code", label: "Code", icon: ICONS.code, badge: 0 },
+      { id: "desk", label: "Desk", icon: ICONS.desk, badge: deskCount },
+      { id: "conductor", label: "Conductor", icon: ICONS.conductor, badge: 0, click: "setScreen('conductor')" },
+      { id: "runs", label: "Runs", icon: ICONS.runs, badge: 0, click: "setScreen('roadmap')" },
+      { id: "settings", label: "Settings", icon: ICONS.settings, badge: 0 },
+    ];
+    document.getElementById(containerId).innerHTML = tabs.map(t => `
+      <button class="tab-btn ${t.id === currentTab ? 'active' : ''}" ${t.click ? `onclick="${t.click}"` : ''}>
+        ${t.badge > 0 ? `<span class="tab-badge">${fmtBadge(t.badge)}</span>` : ''}
+        ${t.icon}
+        <span>${t.label}</span>
+      </button>
+    `).join("");
+  }
+
+  function statusPillHtml(st) {
+    const cls = st === "done" ? "done" : st === "running" ? "run" : st === "waiting" ? "wait" : "plan";
+    const lbl = st === "waiting" ? "Needs you" : st === "running" ? "Running" : st === "done" ? "Done" : "Planned";
+    return `<span class="status-pill ${cls}">${lbl}</span>`;
+  }
+
+  function roadmapCardHtml(e) {
+    const modeCls = e.mode === "autopilot" ? "auto" : e.mode === "standard" ? "std" : "paused";
+    const modeLbl = e.mode === "autopilot" ? "Autopilot" : e.mode === "standard" ? "Standard" : "Paused";
+    const badge = e.decisions.length > 0 ? `<span class="corner-badge">${fmtBadge(e.decisions.length)}</span>` : "";
+    const openFeats = e.features.filter(f => f.status !== "done");
+    const doneFeats = e.features.filter(f => f.status === "done");
+
+    const openHtml = openFeats.map(f => {
+      const blockers = f.blockers.map(b => `<span class="blocker-chip">${b}</span>`).join("");
+      const taskBtn = f.tasks.length > 0
+        ? `<button class="tasks-toggle" onclick="toggleTasks('${e.id}','${f.id}')">${f.tasks.length} ${f.tasks.length === 1 ? 'task' : 'tasks'} ${f.tasksOpen ? '▾' : '▸'}</button>`
+        : "";
+      const taskList = f.tasksOpen && f.tasks.length > 0 ? `
+        <div class="task-stack">
+          ${f.tasks.map(t => {
+            const dotCls = t.status === "done" ? "done" : t.status === "running" ? "run" : t.status === "waiting" ? "wait" : "plan";
+            return `<button class="task-row" onclick="openTicketQV('${e.id}','${f.id}','${t.id}')">
+              <span class="task-dot ${dotCls}"></span>
+              <span class="task-key">${t.key}</span>
+              <span class="task-title">${t.title}</span>
+            </button>`;
+          }).join("")}
+        </div>` : "";
+      return `
+        <div class="feat-item">
+          <div class="feat-top">
+            <button class="feat-key" onclick="openTicketQV('${e.id}','${f.id}',null)">${f.key}</button>
+            ${statusPillHtml(f.status)}
+          </div>
+          <button class="feat-title-btn" onclick="openTicketQV('${e.id}','${f.id}',null)">${f.title}</button>
+          ${(blockers || taskBtn) ? `<div class="feat-foot">${blockers}${taskBtn}</div>` : ''}
+          ${taskList}
+        </div>`;
+    }).join("");
+
+    const doneHtml = doneFeats.length > 0 ? `
+      <div class="done-footer">
+        <button class="done-toggle" onclick="toggleDone('${e.id}')">
+          <span>${e.doneOpen ? '▾' : '▸'}</span>
+          <span>✓ ${doneFeats.length} done</span>
+        </button>
+        ${e.doneOpen ? `<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">
+          ${doneFeats.map(f => `<button class="task-row" onclick="openTicketQV('${e.id}','${f.id}',null)">
+            <span class="task-dot done"></span>
+            <span class="task-key">${f.key}</span>
+            <span class="task-title">${f.title}</span>
+          </button>`).join("")}
+        </div>` : ''}
+      </div>` : "";
+
+    return `
+      <div class="epic-card">
+        <div class="epic-card-top">
+          <div class="epic-hdr-row">
+            <button class="epic-key ${modeCls}" onclick="openEpicQV('${e.id}')">${e.key}</button>
+            <button class="epic-title" style="text-align:left;" onclick="openEpicQV('${e.id}')">${e.title}</button>
+            <span class="epic-prog">${e.done}/${e.total}</span>
+          </div>
+          <div class="epic-actions-row">
+            <span class="mode-pill ${modeCls}">${modeLbl}</span>
+            ${e.running > 0 ? `<span class="mono" style="font-size:11px;color:var(--success);">${e.running} running</span>` : ''}
+            <div style="flex:1;"></div>
+            <div class="badge-anchor">
+              <button class="chat-launch-btn" onclick="openEpicChat('${e.id}')">
+                ${ICONS.chatSm}<span>Chat</span>
+              </button>
+              ${badge}
+            </div>
+          </div>
+        </div>
+        ${openHtml ? `<div class="feat-list">${openHtml}</div>` : ''}
+        ${doneHtml}
+      </div>`;
+  }
+
+  function renderGroupedSections(list, filter, cardRenderer) {
+    if (list.length === 0) return `<div class="empty-card">No epics match this filter.</div>`;
+    if (filter !== "all") {
+      return [...list].sort((a, b) => b.decisions.length - a.decisions.length).map(cardRenderer).join("");
+    }
+    const groups = [
+      { mode: "autopilot", title: "Autopilot", dot: "var(--primary)" },
+      { mode: "standard", title: "Standard", dot: "var(--success)" },
+      { mode: "paused", title: "Paused", dot: "var(--muted)" },
+    ];
+    return groups.map(g => {
+      const items = list.filter(e => e.mode === g.mode).sort((a, b) => b.decisions.length - a.decisions.length);
+      if (items.length === 0) return "";
+      return `
+        <div class="sec-hdr">
+          <span class="sec-hdr-left"><span class="sec-dot" style="background:${g.dot};"></span>${g.title}</span>
+          <span>${items.length}</span>
+        </div>
+        ${items.map(cardRenderer).join("")}`;
+    }).join("");
+  }
+
+  function renderRoadmap() {
+    renderFilterChips("rm-chips", rmFilter, "setRmFilter");
+    const shown = filterEpics(rmFilter);
+    document.getElementById("rm-list").innerHTML = `
+      ${renderGroupedSections(shown, rmFilter, roadmapCardHtml)}
+      ${rmFilter === "all" ? `
+        <div class="sec-hdr" style="margin-top:6px;"><span>Unplaced / Intake</span><span>1</span></div>
+        <div class="task-row" style="background:var(--card);">
+          <span class="task-dot plan"></span>
+          <span class="task-key">HARN-5241</span>
+          <span class="task-title">Mobile roadmap pull-to-refresh offline cache</span>
+        </div>` : ''}`;
+  }
+
+  function condRowHtml(e) {
+    const dotCol = e.mode === "autopilot" ? "var(--primary)" : e.mode === "standard" ? "var(--success)" : "var(--muted)";
+    const hasWait = e.decisions.length > 0;
+    return `
+      <button class="cond-epic-row ${hasWait ? 'has-wait' : ''}" onclick="openEpicChat('${e.id}')">
+        <span class="cond-dot" style="background:${dotCol};"></span>
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="mono" style="font-size:12px;font-weight:650;color:${dotCol};">${e.key}</span>
+            <span style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${e.title}</span>
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px;">
+            ${e.mode} · ${e.running} running · ${e.done}/${e.total} done
+          </div>
+        </div>
+        ${hasWait ? `<span class="inline-warn-badge">${fmtBadge(e.decisions.length)}</span>` : `<span style="color:var(--muted);font-size:12px;">›</span>`}
+      </button>`;
+  }
+
+  function renderConductor() {
+    renderFilterChips("cond-chips", condFilter, "setCondFilter");
+    const shown = filterEpics(condFilter);
+    document.getElementById("cond-list").innerHTML = `
+      ${renderGroupedSections(shown, condFilter, condRowHtml)}
+      ${condFilter === "all" ? `
+        <div class="sec-hdr" style="margin-top:8px;"><span>Conductor Chats</span><span>1 open</span></div>
+        <div class="cond-epic-row">
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13.5px;font-weight:600;">Session #14 · Main Conductor</div>
+            <div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px;">conductor · active 12m ago</div>
+          </div>
+          <span style="color:var(--muted);font-size:12px;">›</span>
+        </div>` : ''}`;
+  }
+
+  function renderChat() {
+    const ep = findEpic(activeEpicId) || epics[0];
+    document.getElementById("chat-epic-key").textContent = ep.key;
+    document.getElementById("chat-epic-title").textContent = ep.title;
+    const n = ep.decisions.length;
+    document.getElementById("chat-inbox-wrap").classList.toggle("hidden", n === 0);
+    document.getElementById("chat-inbox-badge").textContent = fmtBadge(n);
+
+    const firstDec = ep.decisions[0];
+    const firstFeat = ep.features[0];
+    const actionCard = firstDec ? `
+      <div class="ap-action-card">
+        <div class="ap-act-hd">
+          <span class="ap-act-title">Handed off to Desk · ${firstDec.key}</span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">${firstDec.age}</span>
+        </div>
+        <div class="ap-act-body">${firstDec.title}</div>
+        <button class="desk-qv-btn" onclick="openDeskQV('${ep.id}','${firstDec.id}',true)">Review Desk item →</button>
+      </div>` : `
+      <div class="ap-action-card settled">
+        <div class="ap-act-hd"><span class="ap-act-title">All human items for ${ep.key} resolved</span></div>
+        <div class="ap-act-body">Notice the Inbox corner badge disappears at 0 (muted healthy zero), synced with Desk and Roadmap.</div>
+      </div>`;
+
+    document.getElementById("chat-thread").innerHTML = `
+      <div class="user-row">
+        <div class="user-bubble">Check what's waiting on me for ${ep.key} and keep the work rolling.</div>
+      </div>
+      <div class="assistant-msg">
+        <div class="speaker-hdr"><span class="key">${ep.key}</span><span class="age">2m ago</span></div>
+        <div class="tool-group">
+          <span style="color:var(--success);font-weight:700;">✓</span>
+          <span>3 steps <span style="color:var(--muted);font-weight:400;">· 2 reads, 1 check</span></span>
+          <span style="margin-left:auto;color:var(--muted);font-size:11px;">▾</span>
+        </div>
+        <p class="md-p">
+          ${firstFeat ? `<button class="ticket-chip" onclick="openTicketQV('${ep.id}','${firstFeat.id}',null)">${firstFeat.key}</button> is moving cleanly. ` : ''}
+          ${n > 0 ? `Tap the <strong>Inbox badge (${n})</strong> in the top bar or the card below to open the <strong>Desk Quick-View pop-up</strong> right here without leaving the chat.` : `Nothing waiting on you right now.`}
+        </p>
+        ${actionCard}
+      </div>`;
+  }
+
+  /* ======== UNIFIED QUICK-VIEW SHEET STACK (HARN-5307 + HARN-5279) ======== */
+  function openInboxSheet() {
+    sheetStack = [{ type: "inbox", epicId: activeEpicId }];
+    renderSheet();
+  }
+
+  function openDeskQV(epicId, decId, reset = false) {
+    const found = findDecision(decId);
+    if (!found) return;
+    const rec = found.decision.options.find(o => o.rec)?.num ?? found.decision.options[0]?.num ?? 1;
+    const entry = { type: "desk", epicId: found.epic.id, decId, picked: rec, note: "", answered: null };
+    if (reset) sheetStack = [entry];
+    else sheetStack.push(entry);
+    renderSheet();
+  }
+
+  function openEpicQV(epicId, push = false) {
+    const ep = findEpic(epicId);
+    if (!ep) return;
+    const entry = {
+      type: "ticket", level: "Epic", key: ep.key, title: ep.title,
+      status: ep.mode, goal: ep.goal, parentEpicId: null,
+      blockers: [], linkedDecisionId: ep.decisions[0]?.id ?? null, epicId: ep.id
+    };
+    if (push) sheetStack.push(entry);
+    else sheetStack = [entry];
+    renderSheet();
+  }
+
+  function openTicketQV(epicId, featId, taskId, push = false) {
+    const ep = findEpic(epicId);
+    const f = ep?.features.find(x => x.id === featId);
+    if (!ep || !f) return;
+    let entry;
+    if (taskId) {
+      const t = f.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      entry = {
+        type: "ticket", level: "Task", key: t.key, title: t.title,
+        status: t.status, goal: t.goal, parentEpicId: ep.id, parentKey: f.key,
+        blockers: [], linkedDecisionId: f.linkedDecisionId ?? null, epicId: ep.id
+      };
+    } else {
+      entry = {
+        type: "ticket", level: "Feature", key: f.key, title: f.title,
+        status: f.status, goal: f.goal, parentEpicId: ep.id, parentKey: ep.key,
+        blockers: f.blockers, linkedDecisionId: f.linkedDecisionId ?? null, epicId: ep.id
+      };
+    }
+    if (push) sheetStack.push(entry);
+    else sheetStack = [entry];
+    renderSheet();
+  }
+
+  function popSheet() {
+    sheetStack.pop();
+    if (sheetStack.length === 0) closeSheet();
+    else renderSheet();
+  }
+
+  function closeSheet() {
+    sheetStack = [];
+    document.getElementById("sheet-backdrop").classList.add("hidden");
+  }
+
+  function pickOption(num) {
+    const top = sheetStack[sheetStack.length - 1];
+    if (top && top.type === "desk") {
+      top.picked = num;
+      renderSheet();
+    }
+  }
+
+  function submitDeskAnswer() {
+    const top = sheetStack[sheetStack.length - 1];
+    if (!top || top.type !== "desk") return;
+    const found = findDecision(top.decId);
+    if (!found) return;
+    const chosen = found.decision.options.find(o => o.num === top.picked);
+    top.answered = {
+      epicId: found.epic.id,
+      decision: found.decision,
+      chosenLabel: chosen?.label ?? `Option ${top.picked}`
+    };
+    // Remove from open decisions immediately (with Undo supported!)
+    found.epic.decisions = found.epic.decisions.filter(d => d.id !== top.decId);
+    renderAll();
+    renderSheet();
+  }
+
+  function undoDeskAnswer() {
+    const top = sheetStack[sheetStack.length - 1];
+    if (!top || top.type !== "desk" || !top.answered) return;
+    const ep = findEpic(top.answered.epicId);
+    if (ep) ep.decisions.unshift(top.answered.decision);
+    top.answered = null;
+    renderAll();
+    renderSheet();
+  }
+
+  function renderSheet() {
+    if (sheetStack.length === 0) { closeSheet(); return; }
+    const top = sheetStack[sheetStack.length - 1];
+    const hasBack = sheetStack.length > 1;
+    const root = document.getElementById("sheet-root");
+
+    if (top.type === "inbox") {
+      const ep = findEpic(top.epicId) || epics[0];
+      const rows = ep.decisions.length === 0
+        ? `<div class="empty-card">All caught up for ${ep.key}.</div>`
+        : ep.decisions.map(d => `
+          <button class="dec-card" onclick="openDeskQV('${ep.id}','${d.id}',false)">
+            <div class="dec-meta">
+              <span class="dec-key">${d.key}</span>
+              <span class="kind-pill ${d.kind === 'Your hands' ? 'hands' : ''}">${d.kind}</span>
+              <span class="dec-age">${d.age}</span>
+            </div>
+            <div class="dec-title">${d.title}</div>
+          </button>`).join("");
+      root.innerHTML = `
+        <div class="qv-head">
+          <div class="qv-head-l">
+            <span class="qv-level desk">Desk</span>
+            <span class="qv-key">${ep.key}</span>
+            <span style="font-size:12px;color:var(--muted);">· ${ep.decisions.length} waiting</span>
+          </div>
+          <button class="qv-close" onclick="closeSheet()">✕</button>
+        </div>
+        <div class="qv-scroll">
+          ${rows}
+          <button class="sheet-footer-btn" onclick="closeSheet()">Open all on Desk ↗</button>
+        </div>`;
+    } else if (top.type === "desk") {
+      const found = findDecision(top.decId);
+      const dec = found ? found.decision : top.answered?.decision;
+      const ep = findEpic(top.epicId);
+      if (!dec || !ep) { popSheet(); return; }
+      const answeredBanner = top.answered ? `
+        <div class="undo-banner">
+          <span><strong>Sent:</strong> ${top.answered.chosenLabel}</span>
+          <button class="undo-btn" onclick="undoDeskAnswer()">Undo</button>
+        </div>` : "";
+      const optsHtml = dec.options.map(o => `
+        <button class="dk-opt ${top.picked === o.num ? 'picked' : ''}" ${top.answered ? 'disabled' : ''} onclick="pickOption(${o.num})">
+          <div class="dk-opt-hd">
+            <span class="dk-num">${o.num}</span>
+            <span class="dk-opt-lbl">${o.label}</span>
+            ${o.rec ? `<span class="rec-pill">Recommended</span>` : ''}
+          </div>
+          <p class="dk-cons">${o.cons}</p>
+        </button>`).join("");
+      root.innerHTML = `
+        <div class="qv-head">
+          <div class="qv-head-l">
+            ${hasBack ? `<button class="qv-back" onclick="popSheet()">‹ Back</button>` : ''}
+            <span class="qv-level desk">${dec.kind}</span>
+            <span class="qv-key">${dec.key}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button class="qv-open-desk" onclick="closeSheet()">Desk ↗</button>
+            <button class="qv-close" onclick="closeSheet()">✕</button>
+          </div>
+        </div>
+        <div class="qv-scroll">
+          <button class="qv-crumb" onclick="openEpicQV('${ep.id}', true)">
+            <span class="ck">${ep.key}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px;">${ep.title}</span>
+            <span>›</span>
+          </button>
+          <h3 class="qv-title">${dec.title}</h3>
+          <p class="qv-sub">Waiting ${dec.age} · answer applies immediately</p>
+          ${answeredBanner}
+          <div class="surface-card">
+            <div class="surface-sec">
+              <div class="s-lbl">Context</div>
+              <ul class="s-bullets">${dec.summary.map(s => `<li>${s}</li>`).join("")}</ul>
+            </div>
+          </div>
+          <div class="dk-rec-why"><strong>Why #1:</strong> ${dec.recWhy}</div>
+          <div class="dk-opts">${optsHtml}</div>
+        </div>
+        ${top.answered ? '' : `
+          <div class="qv-footer">
+            <input class="qv-note" placeholder="Optional note…" value="${top.note}" oninput="sheetStack[sheetStack.length-1].note=this.value" />
+            <button class="qv-send" onclick="submitDeskAnswer()">Send answer</button>
+          </div>`}`;
+    } else if (top.type === "ticket") {
+      const linked = top.linkedDecisionId ? findDecision(top.linkedDecisionId) : null;
+      root.innerHTML = `
+        <div class="qv-head">
+          <div class="qv-head-l">
+            ${hasBack ? `<button class="qv-back" onclick="popSheet()">‹ Back</button>` : ''}
+            <span class="qv-level">${top.level}</span>
+            <span class="qv-key">${top.key}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button class="qv-close" onclick="closeSheet()">✕</button>
+          </div>
+        </div>
+        <div class="qv-scroll">
+          ${top.parentEpicId ? `<button class="qv-crumb" onclick="openEpicQV('${top.parentEpicId}', true)"><span class="ck">${top.parentKey}</span><span>Parent ›</span></button>` : ''}
+          <h3 class="qv-title">${top.title}</h3>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${statusPillHtml(top.status)}
+            ${top.blockers.map(b => `<span class="blocker-chip">${b}</span>`).join("")}
+          </div>
+          <div class="surface-card">
+            <div class="surface-sec">
+              <div class="s-lbl">Goal</div>
+              <p class="s-body">${top.goal}</p>
+            </div>
+          </div>
+          ${linked ? `
+            <button class="dec-card" style="border-color:color-mix(in srgb,var(--warning) 45%,var(--border));" onclick="openDeskQV('${linked.epic.id}','${linked.decision.id}',false)">
+              <div class="dec-meta">
+                <span class="kind-pill">${linked.decision.kind}</span>
+                <span class="dec-key">${linked.decision.key}</span>
+                <span class="dec-age">Tap to answer ›</span>
+              </div>
+              <div class="dec-title">${linked.decision.title}</div>
+            </button>` : ''}
+        </div>`;
+    }
+    document.getElementById("sheet-backdrop").classList.remove("hidden");
+  }
+
+  function toggleProject() {
+    const k = document.getElementById("rm-proj-key");
+    const n = document.getElementById("rm-proj-name");
+    if (k.textContent === "HARN") { k.textContent = "HXL"; n.textContent = "Hexline"; }
+    else { k.textContent = "HARN"; n.textContent = "Harness Improvements"; }
+  }
+
+  function renderAll() {
+    renderRoadmap();
+    renderChat();
+    renderConductor();
+    renderTabBar("tabbar-rm", "runs");
+    renderTabBar("tabbar-cond", "conductor");
+  }
+
+  renderAll();
+</script>
+</body>
+</html>

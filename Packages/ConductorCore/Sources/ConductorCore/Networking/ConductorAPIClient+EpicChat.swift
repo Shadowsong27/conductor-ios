@@ -259,6 +259,31 @@ extension ConductorAPIClient {
         )
         return response.epics
     }
+
+    /// Every task of the project, read in pages of 1000 until the server's `total` is reached.
+    /// An empty page also ends the read, so a server that under-reports `total` cannot loop.
+    public func projectTasks(projectID: String) async throws -> [RoadmapTask] {
+        let segment = try Self.percentEncodedSegment(projectID)
+        var tasks: [RoadmapTask] = []
+        var offset = 0
+        while true {
+            let page: RoadmapTaskPage = try await get(
+                "/api/tracker/v1/projects/\(segment)/items",
+                query: [
+                    URLQueryItem(name: "level", value: "task"),
+                    URLQueryItem(name: "include_goal", value: "false"),
+                    URLQueryItem(name: "limit", value: "1000"),
+                    URLQueryItem(name: "offset", value: String(offset)),
+                ]
+            )
+            tasks.append(contentsOf: page.items)
+            offset += page.items.count
+            if page.items.isEmpty || offset >= page.total {
+                break
+            }
+        }
+        return tasks
+    }
 }
 
 private struct RoadmapResponse: Decodable, Sendable {

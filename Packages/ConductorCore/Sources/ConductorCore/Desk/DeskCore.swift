@@ -160,6 +160,12 @@ public final class DeskCore {
         else {
             return nil
         }
+        return Self.answerBody(decision: decision, draft: draft)
+    }
+
+    /// The answer a draft produces for a decision, or nil when the draft is empty.
+    /// Shared with `QuickViewCore` so both sheets apply the same rule.
+    public static func answerBody(decision: DeskDecision, draft: AnswerDraft) -> AnswerBody? {
         let words = draft.words.trimmingCharacters(in: .whitespacesAndNewlines)
         let option = decision.options.first { $0.id == draft.picked }
         if words.isEmpty && option == nil {
@@ -241,7 +247,7 @@ public final class DeskCore {
         }
     }
 
-    private static func initialPick(for decision: DeskDecision) -> String? {
+    static func initialPick(for decision: DeskDecision) -> String? {
         guard let recommended = decision.recommendation?.optionId,
               decision.options.contains(where: { $0.id == recommended })
         else {
@@ -250,7 +256,7 @@ public final class DeskCore {
         return recommended
     }
 
-    private static func isAlreadyAnswered(_ error: ConductorAPIError) -> Bool {
+    static func isAlreadyAnswered(_ error: ConductorAPIError) -> Bool {
         guard case .server(let status, let code, _) = error else {
             return false
         }

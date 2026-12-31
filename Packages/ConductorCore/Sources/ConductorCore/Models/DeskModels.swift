@@ -29,6 +29,60 @@ public struct DeskDecisionList: Decodable, Equatable, Sendable {
     }
 }
 
+public struct DeskForegroundList: Decodable, Equatable, Sendable {
+    public let foreground: [DeskDecision]
+
+    enum CodingKeys: String, CodingKey {
+        case foreground
+    }
+
+    public init(foreground: [DeskDecision]) {
+        self.foreground = foreground
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        foreground = try container.decode([DeskDecision].self, forKey: .foreground)
+    }
+}
+
+/// The epic a Desk decision belongs to (the row's `epic` brief). Lenient like Web `parseBrief`:
+/// a missing or blank `id` or `title` makes the whole ref absent.
+public struct DeskEpicRef: Decodable, Equatable, Sendable {
+    public let id: String
+    public let key: String?
+    public let title: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case key
+        case title
+    }
+
+    public init(id: String, key: String?, title: String) {
+        self.id = id
+        self.key = key
+        self.title = title
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard let id = trimmedNonEmpty(container.lenientOptionalString(forKey: .id)),
+              let title = trimmedNonEmpty(container.lenientOptionalString(forKey: .title))
+        else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: container.codingPath,
+                    debugDescription: "epic is missing id or title"
+                )
+            )
+        }
+        self.id = id
+        self.title = title
+        key = trimmedNonEmpty(container.lenientOptionalString(forKey: .key))
+    }
+}
+
 public struct DeskDecision: Decodable, Equatable, Sendable {
     public let id: String
     public let kind: String
@@ -41,6 +95,7 @@ public struct DeskDecision: Decodable, Equatable, Sendable {
     public let members: [DeskMember]
     public let oldestFiledAt: Date?
     public let chat: DeskDecisionChat?
+    public let epic: DeskEpicRef?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -54,6 +109,7 @@ public struct DeskDecision: Decodable, Equatable, Sendable {
         case members
         case oldestFiledAt = "oldest_filed_at"
         case chat
+        case epic
     }
 
     private struct ProjectRef: Decodable {
@@ -80,7 +136,8 @@ public struct DeskDecision: Decodable, Equatable, Sendable {
         projectKey: String?,
         members: [DeskMember],
         oldestFiledAt: Date?,
-        chat: DeskDecisionChat?
+        chat: DeskDecisionChat?,
+        epic: DeskEpicRef? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -93,6 +150,7 @@ public struct DeskDecision: Decodable, Equatable, Sendable {
         self.members = members
         self.oldestFiledAt = oldestFiledAt
         self.chat = chat
+        self.epic = epic
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,6 +167,7 @@ public struct DeskDecision: Decodable, Equatable, Sendable {
         members = try container.decodeIfPresent([DeskMember].self, forKey: .members) ?? []
         oldestFiledAt = container.lenientDate(forKey: .oldestFiledAt)
         chat = lenientDecode(DeskDecisionChat.self, from: container, forKey: .chat)
+        epic = lenientDecode(DeskEpicRef.self, from: container, forKey: .epic)
     }
 
     public var title: String {
