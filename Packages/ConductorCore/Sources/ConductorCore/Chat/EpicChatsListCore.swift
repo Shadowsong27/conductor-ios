@@ -183,8 +183,8 @@ public final class EpicChatsListCore {
         }
 
         rows.sort { lhs, rhs in
-            let leftRank = Self.modeRank(lhs.mode)
-            let rightRank = Self.modeRank(rhs.mode)
+            let leftRank = lhs.mode.sectionRank
+            let rightRank = rhs.mode.sectionRank
             if leftRank != rightRank {
                 return leftRank < rightRank
             }
@@ -258,14 +258,6 @@ public final class EpicChatsListCore {
             }
             state.rows[current].repliedAt = nil
             return
-        }
-    }
-
-    private static func modeRank(_ mode: EpicMode) -> Int {
-        switch mode {
-        case .autopilot: return 0
-        case .standard: return 1
-        case .paused: return 2
         }
     }
 }

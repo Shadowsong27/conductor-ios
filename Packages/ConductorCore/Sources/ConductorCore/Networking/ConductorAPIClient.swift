@@ -99,6 +99,11 @@ public struct ConductorAPIClient: Sendable {
         try await get("/api/v1/conductor/desk/decisions")
     }
 
+    public func deskForeground() async throws -> [DeskDecision] {
+        let list: DeskForegroundList = try await get("/api/v1/conductor/desk/foreground")
+        return list.foreground
+    }
+
     public func answerDecision(
         id: String,
         text: String,

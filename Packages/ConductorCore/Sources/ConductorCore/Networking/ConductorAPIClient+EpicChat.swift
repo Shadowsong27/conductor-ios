@@ -244,6 +244,20 @@ extension ConductorAPIClient {
         )
     }
 
+    // MARK: - Tracker items
+
+    /// One tracker item with its links, by id (Ticket Quick-View, HARN-5397 D5).
+    public func trackerItem(id: String) async throws -> TicketItem {
+        let segment = try Self.percentEncodedSegment(id)
+        return try await get("/api/tracker/v1/items/\(segment)")
+    }
+
+    /// One tracker item with its links, by ticket key (Ticket Quick-View, HARN-5397 D5).
+    public func trackerItem(key: String) async throws -> TicketItem {
+        let segment = try Self.percentEncodedSegment(key)
+        return try await get("/api/tracker/v1/items/by-key/\(segment)")
+    }
+
     // MARK: - Roadmap
 
     public func projectRoadmap(
@@ -258,6 +272,31 @@ extension ConductorAPIClient {
             ]
         )
         return response.epics
+    }
+
+    /// Every task of the project, read in pages of 1000 until the server's `total` is reached.
+    /// An empty page also ends the read, so a server that under-reports `total` cannot loop.
+    public func projectTasks(projectID: String) async throws -> [RoadmapTask] {
+        let segment = try Self.percentEncodedSegment(projectID)
+        var tasks: [RoadmapTask] = []
+        var offset = 0
+        while true {
+            let page: RoadmapTaskPage = try await get(
+                "/api/tracker/v1/projects/\(segment)/items",
+                query: [
+                    URLQueryItem(name: "level", value: "task"),
+                    URLQueryItem(name: "include_goal", value: "false"),
+                    URLQueryItem(name: "limit", value: "1000"),
+                    URLQueryItem(name: "offset", value: String(offset)),
+                ]
+            )
+            tasks.append(contentsOf: page.items)
+            offset += page.items.count
+            if page.items.isEmpty || offset >= page.total {
+                break
+            }
+        }
+        return tasks
     }
 }
 

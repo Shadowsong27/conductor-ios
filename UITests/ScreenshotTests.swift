@@ -343,7 +343,77 @@ final class ScreenshotTests: XCTestCase {
         )
         let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertFalse(settingsTab.exists && settingsTab.isHittable, "The epic chat must hide the tab bar")
+        // The decision store loads after the chat; wait for the badged Inbox button so the badge is in the shot.
+        let inboxButton = app.buttons["3 decisions waiting on you for CND-4897"].firstMatch
+        XCTAssertTrue(
+            inboxButton.waitForExistence(timeout: 10),
+            "Inbox button with badge 3 is missing"
+        )
         capture("epic-chat", theme: theme, into: directory)
+
+        // Quick-View: Inbox sheet, Desk decision, ticket breadcrumb and ticket chip.
+        tapVisible(inboxButton, "Inbox button with badge 3")
+        XCTAssertTrue(
+            app.buttons["Open all on Desk ↗"].firstMatch.waitForExistence(timeout: 10),
+            "Inbox sheet is missing"
+        )
+        capture("epic-inbox-sheet", theme: theme, into: directory)
+
+        tapVisible(app.buttons.matching(identifier: "epic-inbox-row").firstMatch, "Inbox decision row")
+        XCTAssertTrue(
+            app.buttons["Send answer"].firstMatch.waitForExistence(timeout: 10),
+            "Desk Quick-View is missing"
+        )
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Why #1:")).firstMatch.exists,
+            "Why #1 is missing"
+        )
+        capture("epic-desk-quickview", theme: theme, into: directory)
+
+        tapVisible(app.buttons["qv-crumb-CND-4897"].firstMatch, "Epic breadcrumb")
+        XCTAssertTrue(
+            app.staticTexts["GOAL"].firstMatch.waitForExistence(timeout: 10),
+            "Epic Ticket Quick-View is missing"
+        )
+        XCTAssertFalse(
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Parent ›")).firstMatch.exists,
+            "An epic has no parent crumb"
+        )
+        app.buttons["‹ Back"].firstMatch.tap()
+        XCTAssertTrue(
+            app.buttons["Send answer"].firstMatch.waitForExistence(timeout: 10),
+            "Back must return to the Desk Quick-View"
+        )
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(
+            waitForDisappearance(app.buttons["Open all on Desk ↗"].firstMatch),
+            "Quick-View sheet must close"
+        )
+
+        // The chip is a link run inside the reply's single SwiftUI Text, so XCUITest does not expose
+        // it as a Link element labelled "CND-4911". The chip is the last line of that reply, at its
+        // leading edge, so tap there by position.
+        let ticketReply = app.staticTexts
+            .matching(NSPredicate(format: "label CONTAINS %@", "CND-4911 still waits"))
+            .firstMatch
+        XCTAssertTrue(
+            ticketReply.waitForExistence(timeout: 10),
+            "CND-4911 ticket reply is missing"
+        )
+        XCTAssertTrue(ticketReply.isHittable, "CND-4911 ticket reply must be hittable")
+        ticketReply.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1))
+            .withOffset(CGVector(dx: 12, dy: -10))
+            .tap()
+        XCTAssertTrue(
+            app.staticTexts["after CND-4910"].firstMatch.waitForExistence(timeout: 10),
+            "Ticket Quick-View blocker is missing"
+        )
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Tap to answer ›")).firstMatch.exists,
+            "Ticket Quick-View linked decision is missing"
+        )
+        capture("epic-ticket-quickview", theme: theme, into: directory)
+        app.buttons["Close"].firstMatch.tap()
 
         let epicComposer = app.descendants(matching: .any)
             .matching(identifier: "epic-composer")
@@ -351,7 +421,10 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(epicComposer.waitForExistence(timeout: 10), "Epic composer field is missing")
         epicComposer.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Keyboard must show while the epic composer has focus")
-        tapVisible(app.staticTexts.matching(replyPredicate).firstMatch, "Epic reply")
+        // Tap blank transcript margin: the reply's first paragraph can scroll out of view while the keyboard is up.
+        let transcript = app.scrollViews["epic-transcript"].firstMatch
+        XCTAssertTrue(transcript.waitForExistence(timeout: 10), "Epic transcript is missing")
+        transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.3)).tap()
         XCTAssertTrue(
             waitForDisappearance(app.keyboards.firstMatch, timeout: 5),
             "Tapping the epic transcript must dismiss the keyboard"
