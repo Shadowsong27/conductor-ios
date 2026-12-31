@@ -1407,4 +1407,60 @@ final class ConductorAPIClientTests: XCTestCase {
             )
         }
     }
+
+    func testDeskForegroundDecodesRowsAndFailsOnMalformedRow() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, """
+            {"foreground": [{"id": "f1", "kind": "approval", "card_kind": "foreground"}]}
+            """),
+            jsonResponse(200, "{\"foreground\": [{\"kind\": \"approval\"}]}"),
+        ])
+        let client = try makeClient(transport: transport)
+
+        let rows = try await client.deskForeground()
+        XCTAssertEqual(rows.map(\.id), ["f1"])
+        XCTAssertEqual(rows.first?.cardKind, "foreground")
+        XCTAssertEqual(
+            transport.requests[0].url?.path,
+            "/api/v1/conductor/desk/foreground"
+        )
+
+        do {
+            _ = try await client.deskForeground()
+            XCTFail("a row without an id must fail the read")
+        } catch {}
+    }
+
+    func testProjectTasksPagesUntilTotalIsReached() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, """
+            {"items": [{"id": "t1", "parent_id": "f1"}, {"id": "t2", "parent_id": "f1"}], "total": 3}
+            """),
+            jsonResponse(200, "{\"items\": [{\"id\": \"t3\", \"parent_id\": \"f1\"}], \"total\": 3}"),
+        ])
+        let client = try makeClient(transport: transport)
+
+        let tasks = try await client.projectTasks(projectID: "p1")
+        XCTAssertEqual(tasks.map(\.id), ["t1", "t2", "t3"])
+        XCTAssertEqual(transport.requests.count, 2)
+        let second = try XCTUnwrap(transport.requests.last?.url)
+        let components = try XCTUnwrap(URLComponents(url: second, resolvingAgainstBaseURL: false))
+        let query = Dictionary(
+            uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") }
+        )
+        XCTAssertEqual(query["offset"], "2")
+        XCTAssertEqual(query["level"], "task")
+        XCTAssertEqual(query["limit"], "1000")
+    }
+
+    func testProjectTasksStopsOnEmptyPage() async throws {
+        let transport = StubTransport(httpResponses: [
+            jsonResponse(200, "{\"items\": [], \"total\": 5}"),
+        ])
+        let client = try makeClient(transport: transport)
+
+        let tasks = try await client.projectTasks(projectID: "p1")
+        XCTAssertEqual(tasks, [])
+        XCTAssertEqual(transport.requests.count, 1)
+    }
 }
