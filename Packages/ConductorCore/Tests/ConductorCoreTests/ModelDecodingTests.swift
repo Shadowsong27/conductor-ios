@@ -1235,6 +1235,14 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertTrue(list.truncated)
         XCTAssertEqual(list.session?.id, "s1")
         XCTAssertEqual(list.session?.turns, 4)
+        XCTAssertNil(list.actions[0].deskDecisionId)
+
+        let deskLinked = try decode(
+            EpicActionList.self,
+            from: "{\"actions\": [{\"id\": \"h1\", \"kind\": \"handoff\", \"desk_decision_id\": \" dec-1 \"}, {\"id\": \"h2\", \"kind\": \"handoff\", \"desk_decision_id\": \"\"}]}"
+        )
+        XCTAssertEqual(deskLinked.actions[0].deskDecisionId, "dec-1")
+        XCTAssertNil(deskLinked.actions[1].deskDecisionId)
 
         let decision = try decode(
             EpicDecision.self,
@@ -1388,5 +1396,31 @@ final class ModelDecodingTests: XCTestCase {
             RoadmapTasks.counts(tasks),
             ["f1": RoadmapTaskCount(done: 2, total: 3)]
         )
+    }
+
+    func testDecodesTicketItemWithValidAndMalformedLinks() throws {
+        let item = try decode(
+            TicketItem.self,
+            from: """
+            {
+              "id": "i1", "level": "feature", "key": "CND-2", "title": "Ship it",
+              "status": "waiting_on_you", "goal": "Goal text", "parent_id": "e1",
+              "links": [
+                {"from_item_id": "b1", "to_item_id": "i1", "kind": "blocks"},
+                {"from_item_id": "b2"}
+              ]
+            }
+            """
+        )
+        XCTAssertEqual(item.status, .waitingOnYou)
+        XCTAssertEqual(item.parentId, "e1")
+        XCTAssertEqual(item.links, [TicketLink(fromItemId: "b1", toItemId: "i1", kind: "blocks")])
+
+        let bare = try decode(TicketItem.self, from: "{\"id\": \"i2\", \"status\": \"done\"}")
+        XCTAssertEqual(bare.links, [])
+        XCTAssertEqual(bare.title, "")
+        XCTAssertNil(bare.parentId)
+
+        XCTAssertThrowsError(try decode(TicketItem.self, from: "{\"key\": \"CND-9\"}"))
     }
 }

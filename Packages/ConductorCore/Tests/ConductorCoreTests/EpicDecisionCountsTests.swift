@@ -104,6 +104,25 @@ final class EpicDecisionCountsTests: XCTestCase {
         XCTAssertEqual(rows.map(\.id), ["d1", "d2", "f1"])
     }
 
+    private func rowJSON(id: String, cardKind: String, members: String, projectKey: String?) -> String {
+        let project = projectKey.map { "{\"key\": \"\($0)\"}" } ?? "null"
+        return "{\"id\": \"\(id)\", \"kind\": \"approval\", \"card_kind\": \"\(cardKind)\", \"project\": \(project), \"members\": \(members)}"
+    }
+
+    func testKindLabelAndFocusKeyTable() throws {
+        let cases: [(json: String, kind: String, focus: String)] = [
+            (rowJSON(id: "d1", cardKind: "work_order", members: "[{\"question\": \"Q\", \"item\": {\"key\": \"CND-1\"}}]", projectKey: nil), "Your hands", "CND-1"),
+            (rowJSON(id: "d2", cardKind: "foreground", members: "[]", projectKey: "CND"), "Your hands", "CND"),
+            (rowJSON(id: "d3", cardKind: "approval", members: "[]", projectKey: nil), "Approval", "d3"),
+            (rowJSON(id: "abcdef0123456789", cardKind: "decision", members: "[{\"question\": \"Q\", \"item\": {\"key\": \" \"}}]", projectKey: nil), "Decision", "abcdef01"),
+        ]
+        for testCase in cases {
+            let row = try ConductorJSON.decoder().decode(DeskDecision.self, from: Data(testCase.json.utf8))
+            XCTAssertEqual(EpicDecisionCounts.kindLabel(row), testCase.kind)
+            XCTAssertEqual(EpicDecisionCounts.focusKey(row), testCase.focus)
+        }
+    }
+
     func testBadgeTextHidesZeroAndCapsAtNinetyNinePlus() {
         XCTAssertNil(EpicDecisionCounts.badgeText(0))
         XCTAssertEqual(EpicDecisionCounts.badgeText(1), "1")

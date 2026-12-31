@@ -2,8 +2,15 @@ import Foundation
 import Combine
 import ConductorCore
 
+/// A request from an Epic Chat sheet to show the Desk tab: one decision, or the list (HARN-5397 D8).
+struct DeskRequest: Equatable {
+    let id = UUID()
+    let decisionId: String?
+}
+
 @MainActor
 final class AppSession: ObservableObject {
+    @Published var deskRequest: DeskRequest? = nil
     @Published private(set) var credentials: ServerCredentials? = nil
     @Published private(set) var summary: MobileSummary? = nil
     @Published private(set) var refreshError: String? = nil

@@ -7,6 +7,9 @@ struct DeskListView: View {
     @StateObject private var model: DeskModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var openedEpicRoute: EpicChatRoute?
+    @State private var pushedDecision: DeskDecision?
+    @State private var retriedRequestId: UUID?
+    @Binding private var deskRequest: DeskRequest?
     private let credentials: ServerCredentials
     private let transport: HTTPTransport
     private let onSummaryRefresh: () -> Void
@@ -14,10 +17,12 @@ struct DeskListView: View {
     init(
         credentials: ServerCredentials,
         transport: HTTPTransport,
+        deskRequest: Binding<DeskRequest?>,
         onSummaryRefresh: @escaping () -> Void
     ) {
         self.credentials = credentials
         self.transport = transport
+        self._deskRequest = deskRequest
         self.onSummaryRefresh = onSummaryRefresh
         _model = StateObject(
             wrappedValue: DeskModel(
@@ -65,6 +70,66 @@ struct DeskListView: View {
                 transport: transport
             )
         }
+        .navigationDestination(isPresented: isShowingPushedDecision) {
+            if let pushedDecision {
+                DecisionDetailView(
+                    model: model,
+                    decision: pushedDecision,
+                    credentials: credentials,
+                    transport: transport
+                )
+            }
+        }
+        .onAppear {
+            handleDeskRequest()
+        }
+        .onChange(of: model.state) { _, _ in
+            handleDeskRequest()
+        }
+        .onChange(of: deskRequest) { _, _ in
+            handleDeskRequest()
+        }
+    }
+
+    private var isShowingPushedDecision: Binding<Bool> {
+        Binding(
+            get: { pushedDecision != nil },
+            set: { isShowing in
+                if !isShowing {
+                    pushedDecision = nil
+                }
+            }
+        )
+    }
+
+    /// Consumes a Desk request from an Epic Chat sheet (HARN-5397 D8). The chat is popped first,
+    /// because the tab may already be selected with the chat on top of the list. A decision id is
+    /// matched only after a load has completed; when it is missing, the list reloads once.
+    private func handleDeskRequest() {
+        guard let request = deskRequest else {
+            return
+        }
+        openedEpicRoute = nil
+        guard model.state.hasLoaded, !model.state.isLoading else {
+            return
+        }
+        guard let decisionId = request.decisionId else {
+            deskRequest = nil
+            return
+        }
+        if let decision = model.state.decisions.first(where: { $0.id == decisionId }) {
+            deskRequest = nil
+            pushedDecision = decision
+            return
+        }
+        if retriedRequestId != request.id {
+            retriedRequestId = request.id
+            Task { @MainActor in
+                await model.load()
+            }
+            return
+        }
+        deskRequest = nil
     }
 
     private var listContent: some View {

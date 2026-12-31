@@ -70,6 +70,11 @@ struct RootTabView: View {
                 ThemeStore.shared.refreshBadgeAppearance()
             }
         }
+        .onChange(of: session.deskRequest) { _, request in
+            if request != nil {
+                selection = .desk
+            }
+        }
     }
 
     private var codeTab: some View {
@@ -103,6 +108,7 @@ struct RootTabView: View {
                     DeskListView(
                         credentials: credentials,
                         transport: session.transport,
+                        deskRequest: $session.deskRequest,
                         onSummaryRefresh: {
                             Task { @MainActor in
                                 await session.refreshSummary()

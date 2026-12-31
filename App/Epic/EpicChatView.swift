@@ -7,6 +7,7 @@ private enum EpicSheet: Identifiable, Hashable {
     case sessions
     case model
     case effort
+    case quickView
 
     var id: String {
         switch self {
@@ -18,6 +19,8 @@ private enum EpicSheet: Identifiable, Hashable {
             return "model"
         case .effort:
             return "effort"
+        case .quickView:
+            return "quick-view"
         }
     }
 }
@@ -34,6 +37,8 @@ private struct EpicScrollTrigger: Equatable {
 @MainActor
 struct EpicChatView: View {
     @StateObject private var model: EpicChatModel
+    @StateObject private var quickView: QuickViewModel
+    @EnvironmentObject private var session: AppSession
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var composerFocused: Bool
 
@@ -64,6 +69,15 @@ struct EpicChatView: View {
                 transport: transport
             )
         )
+        _quickView = StateObject(
+            wrappedValue: QuickViewModel(
+                client: ConductorAPIClient(
+                    baseURL: credentials.serverURL,
+                    token: credentials.token,
+                    transport: transport
+                )
+            )
+        )
     }
 
     var body: some View {
@@ -84,6 +98,7 @@ struct EpicChatView: View {
                 titleView
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
+                inboxButton
                 briefButton
                 sessionsButton
             }
@@ -91,6 +106,15 @@ struct EpicChatView: View {
         .toolbar(.hidden, for: .tabBar)
         .task {
             await model.activate()
+        }
+        .task {
+            let summary = session
+            quickView.afterAnswer = {
+                Task { @MainActor in
+                    await summary.refreshSummary()
+                }
+            }
+            await quickView.refresh()
         }
         .onAppear {
             isVisible = true
@@ -135,6 +159,34 @@ struct EpicChatView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
+    }
+
+    /// The Inbox button, shown only while this epic has open decisions (board `#inbox` hidden at 0).
+    @ViewBuilder
+    private var inboxButton: some View {
+        if let badge = EpicDecisionCounts.badgeText(inboxCount) {
+            Button {
+                openInbox()
+            } label: {
+                Image(systemName: "tray")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .frame(width: 32, height: 30)
+                    .overlay(alignment: .topTrailing) {
+                        CornerCountBadge(text: badge)
+                            .offset(x: 4, y: -6)
+                    }
+                    .frame(minWidth: 32, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(EpicDecisionCounts.waitingText(inboxCount)) for \(route.displayKey)")
+            .accessibilityIdentifier("epic-inbox-button")
+        }
+    }
+
+    private var inboxCount: Int {
+        quickView.counts.counts[route.id] ?? 0
     }
 
     private var briefButton: some View {
@@ -456,6 +508,7 @@ struct EpicChatView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+                .environment(\.ticketKeyAction, { key in openTicket(key) })
                 .accessibilityIdentifier("epic-transcript")
                 .onAppear {
                     proxy.scrollTo(bottomID, anchor: .bottom)
@@ -571,7 +624,8 @@ struct EpicChatView: View {
                         )
                     }
                 }
-            }
+            },
+            onReviewDesk: { id in openReviewDesk(id) }
         )
     }
 
@@ -709,6 +763,12 @@ struct EpicChatView: View {
             epicModelSheet
         case .effort:
             epicEffortSheet
+        case .quickView:
+            QuickViewSheet(
+                model: quickView,
+                route: route,
+                onOpenDesk: { decisionId in openDeskFromSheet(decisionId) }
+            )
         }
     }
 
@@ -828,7 +888,39 @@ struct EpicChatView: View {
         }
     }
 
+    /// Inbox button: the epic's open decisions, refreshed on open.
+    private func openInbox() {
+        quickView.open(.inbox(epicId: route.id))
+        presentSheet(.quickView)
+        Task { @MainActor in
+            await quickView.refresh()
+        }
+    }
+
+    /// A hand-off card's "Review Desk item" button (a fresh stack, board `openDeskQV(..., true)`).
+    private func openReviewDesk(_ decisionId: String) {
+        quickView.open(.desk(decisionId: decisionId))
+        presentSheet(.quickView)
+    }
+
+    /// A ticket chip in the transcript.
+    private func openTicket(_ key: String) {
+        quickView.open(.ticket(QuickViewTicket(level: .task, id: key, key: key)))
+        presentSheet(.quickView)
+    }
+
+    /// "Desk ↗" or "Open all on Desk ↗": close the sheet, then show the Desk tab (HARN-5397 D8).
+    private func openDeskFromSheet(_ decisionId: String?) {
+        quickView.close()
+        sheet = nil
+        let request = DeskRequest(decisionId: decisionId)
+        Task { @MainActor in
+            session.deskRequest = request
+        }
+    }
+
     private func handleSheetDismiss() {
+        quickView.close()
         model.clearActionError()
         if focusComposerAfterSheet {
             focusComposerAfterSheet = false
@@ -842,12 +934,20 @@ struct EpicChatView: View {
         switch phase {
         case .background, .inactive:
             model.deactivate()
+            if phase == .background {
+                Task { @MainActor in
+                    await quickView.flush()
+                }
+            }
         case .active:
             guard isVisible else {
                 return
             }
             Task { @MainActor in
                 await model.wake()
+            }
+            Task { @MainActor in
+                await quickView.refresh()
             }
         @unknown default:
             break
