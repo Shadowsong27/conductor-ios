@@ -632,9 +632,9 @@ final class ScreenshotTests: XCTestCase {
         )
 
         // Chat on the running epic reaches the live chat.
-        let openChat = app.buttons["roadmap-chat-CND-4970"].firstMatch
-        scrollTo(openChat, in: app)
-        tapVisible(openChat, "Chat button of CND-4970")
+        let roadmapChat = app.buttons["roadmap-chat-CND-4970"].firstMatch
+        scrollTo(roadmapChat, in: app)
+        tapVisible(roadmapChat, "Chat button of CND-4970")
         XCTAssertTrue(
             app.staticTexts.matching(liveRowPredicate).firstMatch.waitForExistence(timeout: 20),
             "Live status row is missing"
