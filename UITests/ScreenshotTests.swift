@@ -577,6 +577,10 @@ final class ScreenshotTests: XCTestCase {
             "Desk strip must open the first epic chat"
         )
 
+        // The pushed epic chat hides the tab bar: go back to the Desk first.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Desk"].waitForExistence(timeout: 20))
+
         // Runs -> Roadmap: switcher, running badge, mode headers and the waiting Chat badge.
         app.tabBars.buttons["Runs"].tap()
         XCTAssertTrue(app.navigationBars["Runs"].waitForExistence(timeout: 20))
