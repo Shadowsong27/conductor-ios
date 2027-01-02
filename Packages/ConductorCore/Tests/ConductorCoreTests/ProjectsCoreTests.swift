@@ -333,4 +333,142 @@ final class ProjectsCoreTests: XCTestCase {
         XCTAssertTrue(core.state.epicOverviews.isEmpty)
         XCTAssertNil(core.state.error)
     }
+
+    @MainActor
+    func testSelectedProjectPicksStoredThenFirstNonPlane() throws {
+        func project(_ id: String, _ tracker: String?) throws -> TrackerItem {
+            let trackerField = tracker.map { "\"tracker\": \"\($0)\", " } ?? ""
+            return try ConductorJSON.decoder().decode(
+                TrackerItem.self,
+                from: Data("{\"id\": \"\(id)\", \"level\": \"project\", \(trackerField)\"title\": \"\(id)\", \"status\": \"running\"}".utf8)
+            )
+        }
+        let plane = try project("p-plane", "plane")
+        let p1 = try project("p1", "native")
+        let p2 = try project("p2", "native")
+        let mixed = [plane, p1, p2]
+        let cases: [(projects: [TrackerItem], stored: String?, expected: String?)] = [
+            (mixed, "p2", "p2"),
+            (mixed, "gone", "p1"),
+            (mixed, nil, "p1"),
+            ([plane], nil, "p-plane"),
+            ([], nil, nil),
+        ]
+        for testCase in cases {
+            let selected = ProjectsCore.selectedProject(in: testCase.projects, storedID: testCase.stored)
+            XCTAssertEqual(selected?.id, testCase.expected, "stored \(testCase.stored ?? "nil")")
+        }
+    }
+
+    @MainActor
+    func testLoadRoadmapStoresTasksAndKeepsRoadmapWhenTasksFail() async throws {
+        let roadmapJSON = """
+        {"epics": [{"id": "e1", "key": "CND-1", "title": "Epic", "status": "running", "epic_mode": "standard",
+          "features": [{"id": "f1", "key": "CND-2", "status": "running"}]}],
+         "unplaced": [{"id": "u1", "key": "CND-5", "status": "waiting_external"}]}
+        """
+        let tasksJSON = itemsJSON([
+            "{\"id\": \"t1\", \"key\": \"CND-3\", \"status\": \"running\", \"parent_id\": \"f1\"}",
+            "{\"id\": \"t2\", \"key\": \"CND-4\", \"status\": \"done\", \"outcome\": \"done\", \"parent_id\": \"f1\"}",
+        ])
+        let transport = RouteTransport(routes: [
+            "/api/tracker/v1/projects/p1/roadmap": jsonResponse(200, roadmapJSON),
+            "/api/tracker/v1/projects/p1/items": serverError(),
+        ])
+        let store = InMemoryCredentialStore(
+            credentials: try credentials(origin: "https://roadmap.example.test")
+        )
+        let core = ProjectsCore(store: store, transport: transport)
+
+        await core.loadRoadmap(projectID: "p1")
+        let firstLoad = try XCTUnwrap(core.state.roadmaps["p1"])
+        XCTAssertEqual(firstLoad.roadmap.epics.count, 1)
+        XCTAssertEqual(firstLoad.tasksByFeature, [:])
+        XCTAssertNil(core.state.roadmapErrors["p1"])
+        XCTAssertTrue(core.state.loadingRoadmaps.isEmpty)
+        let roadmapRequest = try XCTUnwrap(transport.requests.first { $0.url?.path.hasSuffix("/roadmap") == true })
+        XCTAssertEqual(roadmapRequest.url?.query, "include_closed=false")
+
+        transport.setRoute("/api/tracker/v1/projects/p1/items", jsonResponse(200, tasksJSON))
+        await core.loadRoadmap(projectID: "p1")
+        XCTAssertEqual(core.state.roadmaps["p1"]?.roadmap.unplaced.map(\.id), ["u1"])
+        XCTAssertEqual(core.state.roadmaps["p1"]?.tasksByFeature["f1"]?.count, 2)
+
+        transport.setRoute("/api/tracker/v1/projects/p1/items", serverError())
+        await core.loadRoadmap(projectID: "p1")
+        XCTAssertEqual(core.state.roadmaps["p1"]?.tasksByFeature["f1"]?.count, 2)
+        XCTAssertNil(core.state.roadmapErrors["p1"])
+
+        transport.setRoute("/api/tracker/v1/projects/p1/roadmap", serverError())
+        await core.loadRoadmap(projectID: "p1")
+        XCTAssertNotNil(core.state.roadmapErrors["p1"])
+        XCTAssertEqual(core.state.roadmaps["p1"]?.roadmap.epics.count, 1)
+        XCTAssertNil(core.state.error)
+    }
+
+    @MainActor
+    func testCredentialChangeDropsLateRoadmapAnswer() async throws {
+        let old = try credentials(origin: "https://old-roadmap.example.test", token: "old-token")
+        let new = try credentials(origin: "https://new-roadmap.example.test", token: "new-token")
+        let store = InMemoryCredentialStore(credentials: old)
+        let transport = ControlledTransport()
+        let core = ProjectsCore(store: store, transport: transport)
+
+        let task = Task { await core.loadRoadmap(projectID: "proj-1") }
+        let requests = await transport.waitForRequestCount(2)
+        XCTAssertEqual(
+            Set(requests.compactMap { $0.url?.path }),
+            ["/api/tracker/v1/projects/proj-1/roadmap", "/api/tracker/v1/projects/proj-1/items"]
+        )
+        try store.save(new)
+        let roadmapIndex = try XCTUnwrap(requests.firstIndex { $0.url?.path.hasSuffix("/roadmap") == true })
+        let tasksIndex = try XCTUnwrap(requests.firstIndex { $0.url?.path.hasSuffix("/items") == true })
+        XCTAssertTrue(transport.respondJSON(at: roadmapIndex, "{\"epics\": []}"))
+        XCTAssertTrue(transport.respondJSON(at: tasksIndex, itemsJSON([])))
+        await task.value
+
+        XCTAssertEqual(core.state.credentials, new)
+        XCTAssertTrue(core.state.roadmaps.isEmpty)
+        XCTAssertNil(core.state.error)
+    }
+}
+
+/// Answers each request by its path, so the two parallel roadmap reads can be stubbed separately.
+/// A path without a route throws, as a dropped connection would.
+private final class RouteTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var routes: [String: HTTPResponse]
+    private var recorded: [URLRequest] = []
+
+    init(routes: [String: HTTPResponse]) {
+        self.routes = routes
+    }
+
+    var requests: [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func setRoute(_ path: String, _ response: HTTPResponse) {
+        lock.lock()
+        defer { lock.unlock() }
+        routes[path] = response
+    }
+
+    func send(_ request: URLRequest) async throws -> HTTPResponse {
+        let path = request.url?.path ?? ""
+        let response: HTTPResponse? = lock.withLock {
+            recorded.append(request)
+            return routes[path]
+        }
+        guard let response else {
+            throw StubError.exhausted
+        }
+        return response
+    }
+}
+
+private func serverError() -> HTTPResponse {
+    jsonResponse(500, "{\"detail\": {\"code\": \"boom\", \"message\": \"bad\"}}")
 }

@@ -15,10 +15,24 @@ final class FixtureTransport: HTTPTransport, @unchecked Sendable {
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
         let path = request.url?.path ?? ""
+        // A route keyed by `path?level=…` wins over the path alone (the task read and the epic read
+        // share one items path).
+        if let level = Self.levelQuery(request), let body = routes["\(path)?level=\(level)"] {
+            return HTTPResponse(statusCode: 200, headers: ["Content-Type": "application/json"], body: body)
+        }
         if let body = routes[path] {
             return HTTPResponse(statusCode: 200, headers: ["Content-Type": "application/json"], body: body)
         }
         return HTTPResponse(statusCode: 404, headers: [:], body: Data("{\"error\":\"no fixture\"}".utf8))
+    }
+
+    private static func levelQuery(_ request: URLRequest) -> String? {
+        guard let url = request.url,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else {
+            return nil
+        }
+        return components.queryItems?.first { $0.name == "level" }?.value
     }
 
     func lines(_ request: URLRequest) async throws -> HTTPLineStream {
@@ -938,20 +952,52 @@ enum UIFixtures {
             "default_effort": "high",
         ]
 
-        func roadmapFeature(
+        func feature(
             _ id: String,
+            key: String,
+            title: String,
             status: String = "running",
-            outcome: String? = nil
+            outcome: String? = nil,
+            blockers: [[String: Any]] = []
         ) -> [String: Any] {
-            var feature: [String: Any] = ["id": id, "status": status]
-            feature["outcome"] = outcome ?? NSNull()
-            return feature
+            var item: [String: Any] = [
+                "id": id,
+                "key": key,
+                "title": title,
+                "status": status,
+                "blockers": blockers,
+            ]
+            item["outcome"] = outcome ?? NSNull()
+            return item
         }
-        let epicOneFeatures: [[String: Any]] =
-            (0..<2).map { roadmapFeature("epic-1-run-\($0)") }
-            + (0..<8).map { roadmapFeature("epic-1-done-\($0)", outcome: "done") }
+        // CND-4911 waits on the user, with a direct blocker CND-4910 and one chain blocker that the
+        // card does not show (the chain row carries via_blocker_id).
+        let waitingFeature = feature(
+            "item-4911",
+            key: "CND-4911",
+            title: "Quota exhausted",
+            status: "waiting_on_you",
+            blockers: [
+                ["id": "item-4910", "key": "CND-4910", "title": "Wave 3 prep", "status": "running"],
+                ["id": "item-4905", "key": "CND-4905", "title": "Quota probe", "status": "running", "via_blocker_id": "item-4910"],
+            ]
+        )
+        let runningFeatures: [[String: Any]] = [
+            feature("feature-4912", key: "CND-4912", title: "Roadmap cards"),
+            feature("feature-4913", key: "CND-4913", title: "Settings polish"),
+        ]
+        let doneFeatures: [[String: Any]] = (0..<8).map { index in
+            feature("epic-1-done-\(index)", key: "CND-480\(index)", title: "Shipped wave \(index)", outcome: "done")
+        }
+        let epicOneFeatures: [[String: Any]] = [waitingFeature] + runningFeatures + doneFeatures
         let epicTwoFeatures: [[String: Any]] =
-            (0..<4).map { roadmapFeature("epic-2-run-\($0)") }
+            (0..<4).map { feature("epic-2-run-\($0)", key: "CND-498\($0)", title: "Core seam \($0)") }
+        let epicThreeFeatures: [[String: Any]] = [
+            feature("epic-3-plan-0", key: "CND-4301", title: "Archive old decisions", status: "planned"),
+        ]
+        let unplacedFeatures: [[String: Any]] = [
+            feature("item-5241", key: "CND-5241", title: "Sign-in copy intake", status: "planned"),
+        ]
         let epicOneRoadmap: [String: Any] = [
             "id": "epic-1",
             "key": "CND-4897",
@@ -972,6 +1018,44 @@ enum UIFixtures {
             "decision_count": 2,
             "features": epicTwoFeatures,
         ]
+        let epicThreeRoadmap: [String: Any] = [
+            "id": "epic-3",
+            "key": "CND-4300",
+            "title": "Desk cleanup",
+            "status": "paused",
+            "epic_mode": "paused",
+            "has_north_star_brief": false,
+            "decision_count": 0,
+            "features": epicThreeFeatures,
+        ]
+        // Three tasks under CND-4912: one done, one running, one planned.
+        func task(_ id: String, key: String, title: String, status: String, outcome: String? = nil, rank: Int) -> [String: Any] {
+            var item: [String: Any] = [
+                "id": id,
+                "key": key,
+                "title": title,
+                "status": status,
+                "parent_id": "feature-4912",
+                "rank": rank,
+            ]
+            item["outcome"] = outcome ?? NSNull()
+            return item
+        }
+        let roadmapTasks: [[String: Any]] = [
+            task("task-4921", key: "CND-4921", title: "Card header layout", status: "done", outcome: "done", rank: 1),
+            task("task-4922", key: "CND-4922", title: "Feature status pills", status: "running", rank: 2),
+            task("task-4923", key: "CND-4923", title: "Done footer toggle", status: "planned", rank: 3),
+        ]
+        let taskCND4921: [String: Any] = [
+            "id": "task-4921",
+            "level": "task",
+            "key": "CND-4921",
+            "title": "Card header layout",
+            "status": "done",
+            "outcome": "done",
+            "parent_id": "feature-4912",
+            "links": [],
+        ]
         let epicOneItem: [String: Any] = [
             "id": "epic-1",
             "level": "epic",
@@ -981,6 +1065,16 @@ enum UIFixtures {
             "status": "in_progress",
             "tracker": "native",
             "epic_mode": "autopilot",
+        ]
+        let epicThreeItem: [String: Any] = [
+            "id": "epic-3",
+            "level": "epic",
+            "key": "CND-4300",
+            "title": "Desk cleanup",
+            "rank": 3,
+            "status": "paused",
+            "tracker": "native",
+            "epic_mode": "paused",
         ]
         let epicTwoItem: [String: Any] = [
             "id": "epic-2",
@@ -1102,6 +1196,7 @@ enum UIFixtures {
             ]),
             "/api/tracker/v1/items/by-key/CND-4897": json(trackerEpicOne),
             "/api/tracker/v1/items/by-key/CND-4911": json(trackerItemCND4911),
+            "/api/tracker/v1/items/by-key/CND-4921": json(taskCND4921),
             "/api/tracker/v1/items/epic-1": json(trackerEpicOne),
             "/api/tracker/v1/items/item-4910": json(trackerItem4910),
             "/api/v1/conductor/chats": json([
@@ -1166,11 +1261,16 @@ enum UIFixtures {
                 ],
             ]),
             "/api/tracker/v1/projects/project-1/roadmap": json([
-                "epics": [epicOneRoadmap, epicTwoRoadmap],
+                "epics": [epicOneRoadmap, epicTwoRoadmap, epicThreeRoadmap],
+                "unplaced": unplacedFeatures,
             ]),
             "/api/tracker/v1/projects/project-1/items": json([
-                "items": [epicOneItem, epicTwoItem],
-                "total": 2,
+                "items": [epicOneItem, epicTwoItem, epicThreeItem],
+                "total": 3,
+            ]),
+            "/api/tracker/v1/projects/project-1/items?level=task": json([
+                "items": roadmapTasks,
+                "total": roadmapTasks.count,
             ]),
         ]
     }

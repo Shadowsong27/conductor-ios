@@ -1316,6 +1316,23 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertFalse(bareFeature.tasksClosed)
         XCTAssertEqual(bareFeature.blockedTasks, 0)
 
+        let chainFeature = try decode(
+            RoadmapFeature.self,
+            from: "{\"id\": \"f3\", \"blockers\": [{\"id\": \"b2\", \"via_blocker_id\": \"b1\"}, {\"id\": \"b3\", \"via_blocker_id\": \"\"}]}"
+        )
+        XCTAssertEqual(chainFeature.blockers.map(\.viaBlockerId), ["b1", nil])
+
+        let roadmap = try decode(ProjectRoadmap.self, from: """
+        {"epics": [{"id": "e1", "features": []}, {"id": "e2"}],
+         "unplaced": [{"id": "u1", "status": "running",
+                       "blockers": [{"id": "b2", "via_blocker_id": "b1"}]},
+                      {"status": "running"}]}
+        """)
+        XCTAssertEqual(roadmap.epics.map(\.id), ["e1", "e2"])
+        XCTAssertEqual(roadmap.unplaced.map(\.id), ["u1"])
+        XCTAssertEqual(roadmap.unplaced.first?.blockers.first?.viaBlockerId, "b1")
+        XCTAssertEqual(try decode(ProjectRoadmap.self, from: "{\"epics\": []}").unplaced, [])
+
         let taskJSON = """
         {"id": "t1", "key": "HARN-20", "title": "Task", "status": "running",
          "outcome": "done", "parent_id": "f1", "rank": 2}

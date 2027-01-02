@@ -23,6 +23,7 @@ public enum RefreshInterval: Int, CaseIterable, Sendable, Equatable, Hashable {
 public final class AppPreferences {
     public static let refreshIntervalKey = "refresh.intervalSeconds"
     public static let runsWindowKey = "runs.window"
+    public static let roadmapProjectIDKey = "roadmap.projectId"
     public static let themeModeKey = "theme.mode"
     public static let lightThemeKey = "theme.light"
     public static let darkThemeKey = "theme.dark"
@@ -54,6 +55,16 @@ public final class AppPreferences {
         }
         set {
             store.set(newValue.rawValue, forKey: Self.runsWindowKey)
+        }
+    }
+
+    /// The project the Roadmap last showed (its id). Blank or missing reads nil.
+    public var roadmapProjectID: String? {
+        get {
+            trimmedNonEmpty(store.string(forKey: Self.roadmapProjectIDKey))
+        }
+        set {
+            store.set(newValue, forKey: Self.roadmapProjectIDKey)
         }
     }
 

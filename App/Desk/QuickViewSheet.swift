@@ -5,7 +5,8 @@ import ConductorCore
 /// stack is empty (HARN-5397 D3).
 struct QuickViewSheet: View {
     @ObservedObject var model: QuickViewModel
-    let route: EpicChatRoute
+    /// The key shown in the Inbox header (the epic's key, or its title when it has none).
+    let inboxKey: String
     /// Opens the Desk tab: one decision id, or nil for the whole list.
     let onOpenDesk: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -17,7 +18,7 @@ struct QuickViewSheet: View {
                 EpicInboxBody(
                     model: model,
                     epicId: epicId,
-                    key: route.displayKey,
+                    key: inboxKey,
                     onOpenDesk: { onOpenDesk(nil) },
                     onClose: { dismiss() }
                 )

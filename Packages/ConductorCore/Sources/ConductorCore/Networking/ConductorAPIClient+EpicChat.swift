@@ -264,14 +264,21 @@ extension ConductorAPIClient {
         projectID: String,
         includeClosed: Bool = false
     ) async throws -> [RoadmapEpic] {
+        try await projectRoadmapDetail(projectID: projectID, includeClosed: includeClosed).epics
+    }
+
+    /// The project roadmap with its `unplaced` features (Mobile Roadmap, HARN-5398 D4).
+    public func projectRoadmapDetail(
+        projectID: String,
+        includeClosed: Bool = false
+    ) async throws -> ProjectRoadmap {
         let segment = try Self.percentEncodedSegment(projectID)
-        let response: RoadmapResponse = try await get(
+        return try await get(
             "/api/tracker/v1/projects/\(segment)/roadmap",
             query: [
                 URLQueryItem(name: "include_closed", value: includeClosed ? "true" : "false")
             ]
         )
-        return response.epics
     }
 
     /// Every task of the project, read in pages of 1000 until the server's `total` is reached.
@@ -297,24 +304,6 @@ extension ConductorAPIClient {
             }
         }
         return tasks
-    }
-}
-
-private struct RoadmapResponse: Decodable, Sendable {
-    let epics: [RoadmapEpic]
-
-    enum CodingKeys: String, CodingKey {
-        case epics
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let wrappers = lenientDecode(
-            [FailableDecodable<RoadmapEpic>].self,
-            from: container,
-            forKey: .epics
-        ) ?? []
-        epics = wrappers.compactMap(\.value)
     }
 }
 

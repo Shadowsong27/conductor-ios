@@ -5,7 +5,7 @@ import ConductorCore
 struct RunsTabView: View {
     private enum Page: String, CaseIterable {
         case runs = "Runs"
-        case projects = "Projects"
+        case roadmap = "Roadmap"
     }
 
     @EnvironmentObject private var session: AppSession
@@ -24,8 +24,15 @@ struct RunsTabView: View {
             switch selection {
             case .runs:
                 RunsListView(model: session.runsModel)
-            case .projects:
-                ProjectsListView(model: session.projectsModel)
+            case .roadmap:
+                if let credentials = session.credentials {
+                    RoadmapView(
+                        model: session.projectsModel,
+                        credentials: credentials,
+                        transport: session.transport
+                    )
+                    .id(credentials)
+                }
             }
         }
         .background(Theme.background.ignoresSafeArea())

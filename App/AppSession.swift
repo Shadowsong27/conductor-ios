@@ -33,6 +33,15 @@ final class AppSession: ObservableObject {
         }
     }
 
+    /// The project the Roadmap shows (HARN-5398 D2). Choosing one in the switcher sets it.
+    @Published var roadmapProjectID: String? {
+        didSet {
+            if preferences.roadmapProjectID != roadmapProjectID {
+                preferences.roadmapProjectID = roadmapProjectID
+            }
+        }
+    }
+
     let store: CredentialStore
     let transport: HTTPTransport
     let preferences: AppPreferences
@@ -62,6 +71,7 @@ final class AppSession: ObservableObject {
         self.preferences = resolvedPreferences
         self.refreshInterval = resolvedPreferences.refreshInterval
         self.runsWindow = resolvedPreferences.runsWindow
+        self.roadmapProjectID = resolvedPreferences.roadmapProjectID
         let runsModel = RunsModel(
             store: store,
             transport: transport,

@@ -163,20 +163,25 @@ public final class TicketQuickViewCore {
     }
 
     /// The status pill (Web `quickViewStatus`, with the board's labels).
-    public static func statusPill(for item: TicketItem) -> TicketStatusPill {
-        if item.outcome == "done" || item.status == .done {
+    public nonisolated static func statusPill(for item: TicketItem) -> TicketStatusPill {
+        statusPill(status: item.status, outcome: item.outcome)
+    }
+
+    /// The pill of a status and outcome, shared by tickets, roadmap features and tasks (HARN-5398 D6).
+    public nonisolated static func statusPill(status: TrackerItemStatus, outcome: String?) -> TicketStatusPill {
+        if outcome == "done" || status == .done {
             return TicketStatusPill(label: "Done", tone: .success)
         }
-        if item.outcome == "failed" || item.status == .failed {
+        if outcome == "failed" || status == .failed {
             return TicketStatusPill(label: "Failed", tone: .destructive)
         }
-        if item.outcome != nil {
+        if outcome != nil {
             return TicketStatusPill(label: "Closed", tone: .neutral)
         }
-        switch item.status {
+        switch status {
         case .cancelled, .split, .closed:
             return TicketStatusPill(label: "Closed", tone: .neutral)
-        case .running, .inProgress:
+        case .running, .inProgress, .unknown("waiting_external"):
             return TicketStatusPill(label: "Running", tone: .primary)
         case .waitingOnYou, .yourHands:
             return TicketStatusPill(label: "Needs you", tone: .warning)

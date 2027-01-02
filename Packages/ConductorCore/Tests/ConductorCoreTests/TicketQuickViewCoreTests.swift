@@ -122,6 +122,7 @@ final class TicketQuickViewCoreTests: XCTestCase {
     func testStatusPillTable() throws {
         let cases: [(json: String, label: String, tone: TicketStatusPill.Tone)] = [
             ("{\"id\": \"a\", \"status\": \"running\"}", "Running", .primary),
+            ("{\"id\": \"a\", \"status\": \"waiting_external\"}", "Running", .primary),
             ("{\"id\": \"a\", \"status\": \"waiting_on_you\"}", "Needs you", .warning),
             ("{\"id\": \"a\", \"status\": \"your_hands\"}", "Needs you", .warning),
             ("{\"id\": \"a\", \"status\": \"blocked\"}", "Blocked", .warning),

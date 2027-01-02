@@ -51,6 +51,15 @@ final class AppPreferencesTests: XCTestCase {
         preferences.themeSelection = ThemeSelection(mode: .dark, light: .gruvboxLight, dark: .nord)
         let themed = AppPreferences(store: store).themeSelection
         XCTAssertEqual(themed, ThemeSelection(mode: .dark, light: .gruvboxLight, dark: .nord))
+
+        XCTAssertNil(AppPreferences(store: InMemoryPreferenceStore()).roadmapProjectID)
+        preferences.roadmapProjectID = "p1"
+        XCTAssertEqual(AppPreferences(store: store).roadmapProjectID, "p1")
+        preferences.roadmapProjectID = "  "
+        XCTAssertNil(AppPreferences(store: store).roadmapProjectID)
+        preferences.roadmapProjectID = "p1"
+        preferences.roadmapProjectID = nil
+        XCTAssertNil(AppPreferences(store: store).roadmapProjectID)
     }
 
     func testOutOfSetStoredValuesFallBackToDefaults() {

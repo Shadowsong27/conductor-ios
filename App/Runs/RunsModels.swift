@@ -82,6 +82,9 @@ final class ProjectsModel: ObservableObject {
     @Published private(set) var isLoadingProjects = false
     @Published private(set) var hasLoadedProjects = false
     @Published private(set) var loadingEpics: Set<String> = []
+    @Published private(set) var roadmaps: [String: ProjectsCore.Roadmap] = [:]
+    @Published private(set) var roadmapErrors: [String: String] = [:]
+    @Published private(set) var loadingRoadmaps: Set<String> = []
 
     private let core: ProjectsCore
 
@@ -109,6 +112,10 @@ final class ProjectsModel: ObservableObject {
         await core.loadEpicOverviews(projectID: projectID)
     }
 
+    func loadRoadmap(projectID: String) async {
+        await core.loadRoadmap(projectID: projectID)
+    }
+
     func credentialsChanged() {
         core.credentialsChanged()
     }
@@ -122,6 +129,9 @@ final class ProjectsModel: ObservableObject {
         isLoadingProjects = state.isLoadingProjects
         hasLoadedProjects = state.hasLoadedProjects
         loadingEpics = state.loadingEpics
+        roadmaps = state.roadmaps
+        roadmapErrors = state.roadmapErrors
+        loadingRoadmaps = state.loadingRoadmaps
     }
 }
 
